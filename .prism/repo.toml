@@ -1,0 +1,61 @@
+# Prism v8 repo pack for concord_api (Rust v5.0.0 GA hardening): fast offline checks + clippy/fmt guards.
+v = 1
+repo_docs = []
+allowed_bash_prefixes = ["cargo test", "cargo check", "cargo clippy", "cargo fmt", "python3 -B tools/"]
+cache_links = [["target", "target"]]
+
+[checks.fmt]
+cmd = ["cargo", "fmt", "--all", "--", "--check"]
+tier = "fast"
+timeout_s = 60
+
+[checks.test-extras]
+cmd = ["cargo", "test", "--offline", "-p", "concord-extras", "--all-features"]
+tier = "fast"
+timeout_s = 180
+
+[checks.clippy-extras]
+cmd = ["cargo", "clippy", "--offline", "-p", "concord-extras", "--all-targets", "--all-features", "--", "-D", "warnings"]
+tier = "global"
+timeout_s = 180
+
+[checks.test-testkit]
+cmd = ["cargo", "test", "--offline", "-p", "concord-testkit", "--all-features"]
+tier = "global"
+timeout_s = 180
+
+[checks.clippy-testkit]
+cmd = ["cargo", "clippy", "--offline", "-p", "concord-testkit", "--all-targets", "--all-features", "--", "-D", "warnings"]
+tier = "global"
+timeout_s = 180
+
+[checks.test-core]
+cmd = ["cargo", "test", "--offline", "-p", "concord-core", "--all-features"]
+tier = "global"
+timeout_s = 180
+
+[checks.clippy-core]
+cmd = ["cargo", "clippy", "--offline", "-p", "concord-core", "--all-targets", "--all-features", "--", "-D", "warnings"]
+tier = "global"
+timeout_s = 180
+
+[checks.check-workspace]
+cmd = ["cargo", "check", "--offline", "--workspace", "--all-targets", "--all-features"]
+tier = "global"
+timeout_s = 180
+
+[[guard]]
+paths = ["concord-extras/**"]
+add_checks = ["clippy-extras"]
+
+[[guard]]
+paths = ["concord-testkit/**"]
+add_checks = ["test-testkit", "clippy-testkit"]
+
+[[guard]]
+paths = ["concord-core/**"]
+add_checks = ["test-core", "clippy-core"]
+
+[[guard]]
+paths = ["concord-macros/**", "concord-api/**", "tests/**"]
+add_checks = ["check-workspace"]
