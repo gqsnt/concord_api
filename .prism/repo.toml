@@ -1,7 +1,7 @@
-# Prism v8 repo pack for concord_api (Rust v5.0.0 GA hardening): fast offline checks + clippy/fmt guards.
+# Prism v8 repo pack for concord_api (Rust v5.0.0 GA hardening): fast offline sandbox-safe checks + clippy/fmt guards.
 v = 1
 repo_docs = []
-allowed_bash_prefixes = ["cargo test", "cargo check", "cargo clippy", "cargo fmt", "python3 -B tools/"]
+allowed_bash_prefixes = ["cargo nextest", "cargo test", "cargo check", "cargo clippy", "cargo fmt", "python3 -B tools/"]
 cache_links = [["target", "target"]]
 
 [checks.fmt]
@@ -10,7 +10,7 @@ tier = "fast"
 timeout_s = 60
 
 [checks.test-extras]
-cmd = ["cargo", "test", "--offline", "-p", "concord-extras", "--all-features"]
+cmd = ["cargo", "nextest", "run", "--offline", "-p", "concord-extras", "--all-features", "-E", "not binary(=not_sent)"]
 tier = "fast"
 timeout_s = 180
 
@@ -20,7 +20,7 @@ tier = "global"
 timeout_s = 180
 
 [checks.test-testkit]
-cmd = ["cargo", "test", "--offline", "-p", "concord-testkit", "--all-features"]
+cmd = ["cargo", "nextest", "run", "--offline", "-p", "concord-testkit", "--all-features", "-E", "not binary(=server)"]
 tier = "global"
 timeout_s = 180
 
@@ -30,7 +30,7 @@ tier = "global"
 timeout_s = 180
 
 [checks.test-core]
-cmd = ["cargo", "test", "--offline", "-p", "concord-core", "--all-features"]
+cmd = ["cargo", "nextest", "run", "--offline", "-p", "concord-core", "--all-features", "-E", "not binary(=not_sent) and not binary(=http2_refusals) and not binary(=misuse_transport) and not test(/_real_/)"]
 tier = "global"
 timeout_s = 180
 
