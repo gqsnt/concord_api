@@ -3,6 +3,7 @@ v = 1
 repo_docs = []
 allowed_bash_prefixes = ["cargo nextest", "cargo test", "cargo check", "cargo clippy", "cargo fmt", "python3 -B tools/"]
 cache_links = [["target", "target"]]
+writable_cache_links = ["target"]
 
 [checks.fmt]
 cmd = ["cargo", "fmt", "--all", "--", "--check"]
