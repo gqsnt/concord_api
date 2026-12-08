@@ -24,7 +24,7 @@
 //! | `limit` (feature `limit`) | `Limit`, `Bucket`, `Window`, header learners | `concord_core::Middleware` |
 //! | [`transfer`] | `at(call, url)`, a checked returned URL | `concord_core::page::Call` |
 //! | [`page`] | `by_offset`, `by_offset_limit`, `by_offset_total`, `by_page`, `by_cursor`, `by_link`, `by_next_url`, and `Paging`, which they return | `concord_core::page::{Call, Slot, Pager}` |
-//! | the root | [`basic`], [`bearer`] | `concord_core::Secret` |
+//! | the root | [`basic`], [`bearer`], [`api_key`] | `concord_core::Secret` |
 //! | `tower` (feature `tower`) | `Tower` | `concord_core::Transport` |
 //!
 //! With the `multipart` feature, use `multipart()` in a `body` statement to send
@@ -91,6 +91,18 @@ pub fn basic(user: impl Into<Secret>, password: impl Into<Secret>) -> Secret {
 /// The returned [`Secret`] keeps the token redacted in `Debug` output.
 pub fn bearer(token: impl Into<Secret>) -> Secret {
     Secret::new(format!("Bearer {}", &*token.into().expose()))
+}
+
+/// Returns the value of a header that carries an API key after a scheme prefix:
+/// `api_key("ApiKey", key)` gives `ApiKey <key>`.
+///
+/// With an empty `prefix`, the key itself is returned unchanged.
+/// The returned [`Secret`] keeps the credentials redacted in `Debug` output.
+pub fn api_key(prefix: &str, key: impl Into<Secret>) -> Secret {
+    if prefix.is_empty() {
+        return key.into();
+    }
+    Secret::new(format!("{prefix} {}", &*key.into().expose()))
 }
 
 /// Base64 with padding (RFC 4648, section 4).

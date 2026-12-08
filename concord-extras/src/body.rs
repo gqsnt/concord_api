@@ -57,6 +57,16 @@ pub fn text(value: impl Into<String>) -> Body {
     Body::new(value.into(), "text/plain; charset=utf-8")
 }
 
+/// Creates a repeatable UTF-8 body with the content type `text/html; charset=utf-8`.
+pub fn html(value: impl Into<String>) -> Body {
+    Body::new(value.into(), "text/html; charset=utf-8")
+}
+
+/// Creates a repeatable UTF-8 body with the content type `application/xml; charset=utf-8`.
+pub fn xml(value: impl Into<String>) -> Body {
+    Body::new(value.into(), "application/xml; charset=utf-8")
+}
+
 /// Creates a repeatable binary body with the content type `application/octet-stream`.
 pub fn octets(data: impl Into<bytes::Bytes>) -> Body {
     Body::new(data, "application/octet-stream")

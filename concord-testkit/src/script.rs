@@ -141,6 +141,20 @@ impl Script {
             .body(body)
     }
 
+    /// Scripts a 204 response with no body.
+    /// The response is added when the [`Answer`] is dropped.
+    pub fn no_content(&self) -> Answer<'_> {
+        self.answer(204)
+    }
+
+    /// Scripts a 201 response with a JSON content type and the given body.
+    /// The response is added when the [`Answer`] is dropped.
+    pub fn created_json(&self, body: impl Into<Bytes>) -> Answer<'_> {
+        self.answer(201)
+            .header("content-type", "application/json")
+            .body(body)
+    }
+
     /// Scripts a failure with `error` for the next attempt. It is added when the [`Failure`]
     /// is dropped.
     pub fn fail(&self, error: TransportError) -> Failure<'_> {
@@ -166,6 +180,11 @@ impl Script {
     /// instant.
     pub fn requests(&self) -> Vec<Request> {
         self.lock().requests.clone()
+    }
+
+    /// Returns how many requests the script has received, like `self.requests().len()`.
+    pub fn request_count(&self) -> usize {
+        self.lock().requests.len()
     }
 
     /// Returns how many scripted attempts have not been played.
