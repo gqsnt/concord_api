@@ -1,4 +1,4 @@
-//! Calls to a URL that the API returned, such as an upload URL: [`at`] and [`at_call`].
+//! Check and use a URL that the API returned with [`is_valid_url`], [`at`] and [`at_call`].
 //!
 //! Describe the upload host separately, with its own base and without the API's
 //! credentials or middleware. [`at`] checks the URL text as it was returned, then calls
@@ -199,6 +199,16 @@ impl StdError for TransferError {
     }
 }
 
+/// Returns whether a returned URL passes the URL text checks used by [`at`] and [`at_call`].
+///
+/// This checks for an absolute HTTP(S) URL with no user information or fragment and
+/// requires its spelling to survive URL and HTTP URI parsing. Origin checks still
+/// run when the engine builds the request.
+#[must_use]
+pub fn is_valid_url(url: &str) -> bool {
+    validate_url(url).is_ok()
+}
+
 /// Checks the URL text, then returns `call.at_url(url)`, through the public `Call` trait.
 ///
 /// No request is built or sent here. The helper cannot inspect the call's base or
@@ -242,6 +252,11 @@ impl StdError for TransferError {
 /// ```
 #[must_use = "send the validated call to perform the transfer"]
 pub fn at<C: Call>(call: C, url: &str) -> Result<C, TransferError> {
+    validate_url(url)?;
+    Ok(call.at_url(url))
+}
+
+fn validate_url(url: &str) -> Result<(), TransferError> {
     if url.len() > 65_534 {
         return Err(TransferError::UrlTooLong);
     }
@@ -288,7 +303,7 @@ pub fn at<C: Call>(call: C, url: &str) -> Result<C, TransferError> {
     if serialized_uri != url {
         return Err(TransferError::ChangedUrl);
     }
-    Ok(call.at_url(url))
+    Ok(())
 }
 
 /// Checks a returned URL as [`at`] does, using the client's error type for a refusal.
