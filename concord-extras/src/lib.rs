@@ -1,7 +1,7 @@
 //! What Concord ships next to its core.
 //!
 //! JSON, form and optional gzip and multipart writers, bounded readers (including records), eight pagers,
-//! HTTP Basic, credential renewal (`auth`), request signing (`sign`), shared limits (`limit`), returned-URL checks
+//! HTTP Basic and Bearer authentication, credential renewal (`auth`), request signing (`sign`), shared limits (`limit`), returned-URL checks
 //! ([`transfer`]), and an adapter for `tower`. These extensions use the public traits of
 //! `concord-core`. Body writers use
 //! [`concord_core::body::Bounded`] and [`concord_core::body::WriteError`] to keep
@@ -24,7 +24,7 @@
 //! | `limit` (feature `limit`) | `Limit`, `Bucket`, `Window`, header learners | `concord_core::Middleware` |
 //! | [`transfer`] | `at(call, url)`, a checked returned URL | `concord_core::page::Call` |
 //! | [`page`] | `by_offset`, `by_offset_limit`, `by_offset_total`, `by_page`, `by_cursor`, `by_link`, `by_next_url`, and `Paging`, which they return | `concord_core::page::{Call, Slot, Pager}` |
-//! | the root | `basic(user, password)` | `concord_core::Secret` |
+//! | the root | [`basic`], [`bearer`] | `concord_core::Secret` |
 //! | `tower` (feature `tower`) | `Tower` | `concord_core::Transport` |
 //!
 //! With the `multipart` feature, use `multipart()` in a `body` statement to send
@@ -84,6 +84,13 @@ pub fn basic(user: impl Into<Secret>, password: impl Into<Secret>) -> Secret {
     let (user, password) = (user.into(), password.into());
     let pair = format!("{}:{}", &*user.expose(), &*password.expose());
     Secret::new(format!("Basic {}", base64(pair.as_bytes())))
+}
+
+/// Returns the value of an `Authorization` header for Bearer authentication.
+///
+/// The returned [`Secret`] keeps the token redacted in `Debug` output.
+pub fn bearer(token: impl Into<Secret>) -> Secret {
+    Secret::new(format!("Bearer {}", &*token.into().expose()))
 }
 
 /// Base64 with padding (RFC 4648, section 4).
