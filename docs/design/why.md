@@ -1,77 +1,62 @@
 # Why Concord
 
-*[Concord](../../README.md) · [docs](../README.md) · design · next: [alternatives](alternatives.md)*
+*[Concord](../../README.md) · [docs](../README.md) · design · next [alternatives](alternatives.md)*
 
-This page explains why Concord exists, for a developer deciding whether to adopt it.
+When you add an operation to a Rust client, what do you have to know about the service? What else do you have to remember about the way your team writes clients?
 
-A REST API is a tree, and a hand-written client either loses that structure or keeps it at the cost of much structural code. With Concord, you describe the tree, and a macro generates the client. The macro handles the tree and nothing else: what an API *does* beyond one request (paging, retrying, signing) is ordinary Rust, and the HTTP library stays reachable underneath.
+Concord tries to make the answer to the second question small. You describe where an operation belongs, what callers can ask for and how to interpret the reply. The macro uses those decisions to build the interface and the request together.
 
-## A REST API is a tree
+[How I got to Concord](../design.html) is the longer argument. It starts with [four flat methods](../../tests/real-apis/tests/design/flat.rs), then works through [twelve implementations of an endpoint trait](../../tests/real-apis/tests/design/endpoints.rs). At forty operations, which relationships can a caller still see? Open the essay in a browser to follow the changes and inspect the resulting declaration.
 
-In a REST API, most facts do not belong to one endpoint: a key, a host or a format applies to everything below the level where it is set. In these two Riot API endpoints, the key, host, route and JSON format all come from the levels above:
+## Consider a small patch
 
-```text
-https://{route}.api.riotgames.com        the key in a header, JSON everywhere
-└─ lol/match/v5/matches                  route: americas | asia | europe | sea
-   ├─ by-puuid/{puuid}/ids               GET → list of match ids
-   └─ {id}                               GET → one match
+The [Riot client](../examples/riot.md) already lists a player's matches and looks up a match by ID. Add the timeline of a game. Suppose the caller got the ID from a teammate. They know the region and the match ID. Asking them for the player who played it would be a mistake.
+
+Here's the addition inside `scope matches(..region)`.
+
+```rust
+GET timeline(id: MatchId) -> Option<Timeline> {
+    path "{id}/timeline";
+    status { 404 => None }
+}
 ```
 
-Client code is usually not a tree, and most of the difficulty of writing a client comes from that gap.
+And here's the call a reader can predict from it.
 
-## Why hand-written clients fall short
+```rust
+let matches = riot.matches(Region::Europe);
+let game = matches.get(&id).await?;
+let events = matches.timeline(&id).await?;
+```
 
-There are two common ways to write a client by hand:
+The author of the patch has made a few consequential decisions. A reviewer with the provider's docs open can check each one.
 
-| | Flat: one function per endpoint | Scoped: one type per level |
-|---|---|---|
-| API structure | Lost: the tree exists only in your head. | Kept in the code. |
-| Reading or writing one endpoint | Easy: everything is in one function. | Hard: the endpoint is spread over several types. |
-| Adding an endpoint | Risky: nothing says which rules apply. | The rules apply, but you must find your way through the levels. |
-| Changing a shared rule | One edit per endpoint, and one is easily missed. | One edit. |
-| Deleting an endpoint | Free. | Costly, and an empty level is left behind. |
-| Mental load | Light while the client is small. | Heavy. |
-| Amount of code | The same facts repeated in every leaf. | A lot of structural code. |
-
-So people write flat clients, or a company pays a team to maintain an SDK. A request builder used directly, as with `reqwest`, takes less code than a type for each level, but nothing checks that each request carries what its level requires, such as the key or the format.
-
-Flat code has **locality**, everything about one endpoint in one place, but not the **structure** of the API. Scoped code has the structure but not locality. Hand-written code cannot have both, because in a programming language, structure costs code: types, constructors, forwarding methods and copies of shared values.
-
-## Describe the API as a tree, and generate the code
-
-In a nested description, structure costs only indentation. An endpoint takes a few lines inside the block of its scope, and everything else that applies to it is in the enclosing blocks: neither copied nor far away.
-
-So the problem is the representation, not REST. REST is a small, closed world: methods, paths, query strings, headers, bodies and statuses.
-
-Web pages had the same problem: a page is a tree, and although you can build it with function calls, people ended up writing it as a tree (Leptos, Vue, React). Concord does the same for REST: you write the API as a nested description, and a macro generates the real structs and methods (see [the macro](../internals/macro.md)). Because the macro reads the description, it can promise that secrets are never shown and values stay where the description puts them.
-
-## The ten requirements for the description
-
-| # | Requirement |
+| Question | Where to look |
 |---|---|
-| R1 | The tree of the API is visible in the text. |
-| R2 | You can understand one endpoint by reading it and its parents. |
-| R3 | Adding an endpoint takes a few lines, and the rules of its scope apply automatically. |
-| R4 | A rule shared by many endpoints is written once. |
-| R5 | An exception to an inherited rule is always written out, never implied. |
-| R6 | Deleting an endpoint or a level means deleting its lines. |
-| R7 | To use an endpoint, a caller needs to read only its signature. |
-| R8 | The macro generates real structs and methods from the description, and the compiler checks them. |
-| R9 | The language is small enough to learn to read from one example. |
-| R10 | You can always go down one layer: to a Rust value, to the HTTP library, or to a function that replaces the network. |
+| Which host serves the request? | `matches` takes `..region`. Its `Region` selects the host. |
+| Which version does it use? | The scope owns `lol/match/v5/matches`. The method adds the ID and `timeline`. |
+| Does it accept paging options? | Only the history list brings in `..history`. The timeline call has no `.count(…)` setter. |
+| What if the game has expired? | The new method gives a 404 the meaning `None`. A 404 on the list remains a refusal. |
+| Will the reply decode? | The client selects `Json`. Rust checks the reader against the type. The author still has to check `Timeline` against real data. |
 
-## What Concord handles, and what it leaves to Rust and the HTTP library
+The most useful decision here is **where the method lives**. Its position determines which handle offers it and which request rules it inherits. There is no separate forwarding method to keep in sync.
 
-The macro handles the tree and nothing else. Each concept it understands must be defined in relation to all the others, so a macro that understood all of HTTP (how a body is read, how a redirect is followed, how a stream is split into records) would need a rule for every pair of them. Concord is therefore responsible for little.
+## Read the same code six months later
 
-| Who | What |
-|---|---|
-| **Concord** | The tree. Where each input goes on the wire. Which type comes back. And two timeouts, so that a silent server cannot hold a call forever (see [the two timeouts](../guide/calling.md#timeouts)). |
-| **Rust** | The data types (plain `serde` structs). Every behaviour, as a value with one job: writing a body, reading a response, fetching the next page, processing a request on its way out (signing it, for example). The macro knows none of them: the ones Concord ships (`json`, `Json`, `by_offset`) live in a separate crate and are written like your own. |
-| **The HTTP library** (`reqwest`) | Connections, TLS, proxies. It stays reachable underneath: you can supply your own client and get the built request. |
+If the whole match family moves, change one prefix. A new endpoint under `matches` gets it too. If the timeline stays on the old version, the declaration has to change shape. Shorten the parent path and put the version on each affected operation until the paths agree again. The caller can keep using `matches.timeline(&id)`.
 
-So the description states the **facts** of the API: this key goes in that header, this endpoint is paginated, this `POST` is safe to send twice. It contains no policy: the application chooses how often to retry when it builds the client.
+Other changes cut across branches. The time filter belongs to histories in both League of Legends and Teamfight Tactics. In the [description](../../tests/real-apis/src/riot/description.rs), `part history` keeps the optional input, its wire name `startTime` and the paging rule together. Each list that opts in names the part. Sharing that rule adds no level to the caller's interface.
 
-This is also the test for a new statement in the description language. If it says where something goes in the request, or what type comes back, it may belong. If it says what to *do*, it belongs in a Rust value, and the language only needs a place to name that value.
+## Which mistakes become harder?
 
-Each tradeoff is documented with the alternative and an escape hatch for when you need it: see [the tradeoffs](scope.md#the-tradeoffs). An escape hatch requires code in your project, but never a fork of Concord.
+A child can't quietly replace a header set by its parent. An explicit `override` also fails to compile when the inherited header disappears. The [pull request example](../../concord-api/examples/pull_request.rs) uses this rule to ask for a diff instead of JSON at the same address.
+
+An incorrect media type can still be a valid header. A stale path can still return a 404 that the client interprets as absence. Check the actual request and the meaning of the reply against evidence independent of the declaration. The [offline tests](../../tests/real-apis/tests/design.rs) illustrate what a fake can check.
+
+## When the trade is worthwhile
+
+For a few independent operations, flat methods with good helpers are hard to beat. An endpoint trait can share execution and preserve each operation's result type. A private constructor can enforce a common prefix. If those are enough, keep them.
+
+Concord becomes useful when the same relationships keep turning up in client construction, method signatures, request assembly and code review. In exchange, contributors learn the declaration syntax, compile generated Rust and maintain the mapping as the service changes. You still write the data types, provider-specific Rust and application workflows.
+
+[How to model an API](../guide/model.md) · [How generation works](../internals/macro.md) · [Scope and limits](scope.md)

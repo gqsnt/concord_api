@@ -1253,7 +1253,7 @@ tbody td.col-concord { background: color-mix(in srgb, var(--pine-soft) 50%, var(
 
 <header class="ribbon">
   <div class="ribbon-inner">
-    <a class="brand" href="#top" aria-label="Concord design monograph">
+    <a class="brand" href="#top" aria-label="Concord guide">
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <rect x="2.5" y="2.5" width="19" height="19" rx="4" stroke="currentColor" stroke-width="1.8"/>
         <path d="M8 7.5v9M8 10.5h7M8 15.5h5" stroke="var(--cobalt)" stroke-width="1.8" stroke-linecap="round"/>
@@ -1310,9 +1310,9 @@ tbody td.col-concord { background: color-mix(in srgb, var(--pine-soft) 50%, var(
 
 <section class="hero">
   <div class="hero-inner">
-    <p class="hero-kicker">Practical Handbook · Concord 5.0.0-rc.1</p>
+    <p class="hero-kicker">Practical handbook · 5.0.0-rc.1 + unreleased</p>
     <h1>The Concord guide</h1>
-    <p class="lede">How to describe an HTTP API with <code>concord::api!</code>, call and test the generated client, configure auth, retries, pagination, limits, and transports, fix compiler errors, and write your own extensions. For why Concord works this way, read the <a href="design.html">design monograph</a>.</p>
+    <p class="lede">Start with a bookshop, inspect a request and test a response. Then follow the links below for the part of your client you’re working on. For the design behind the language, read <a href="design.html">How I got to Concord</a>.</p>
 
     <nav class="task-grid" aria-label="Jump by task">
       <a class="task-card is-pine" href="#start">
@@ -1381,9 +1381,9 @@ tbody td.col-concord { background: color-mix(in srgb, var(--pine-soft) 50%, var(
 <main>
 
 
-<p>Concord is a Rust library with one macro, <code>concord::api!</code>. You write a nested description of an HTTP API—its hosts, paths, credentials, and what its responses mean—and the macro generates a typed client over <code>reqwest</code>. This page is a working handbook: come here to build or look up something and leave having done it. Where a rule reflects a deliberate design trade-off, links point back to the <a href="design.html">design monograph</a>.</p>
+<p><code>concord::api!</code> generates a Rust client over <code>reqwest</code>. Read the signatures to see the choices a caller makes. Read each block with its parents and named parts to see the request those choices produce.</p>
 
-<p>Every piece of Rust on this page was compiled, and every claim about what goes out on the wire was checked by a test. Concord is at release candidate <code>5.0.0-rc.1</code>, on GitHub and not yet published to crates.io.</p>
+<p>This guide follows the repository, including <a href="../CHANGELOG.md#unreleased">changes since 5.0.0-rc.1</a>. For a small offline example with a fake transport, run <code>cargo run -p concord-api --example pull_request</code>.</p>
 
 <div class="part-divider">Part I · Foundations</div>
 <h2 id="start"><span class="h2-meta">CHAPTER 01 · First client</span><a class="anchor" href="#start">Start</a></h2>
@@ -1536,7 +1536,7 @@ concord::<span class="m">api!</span> {
 
 <h2 id="describe"><span class="h2-meta">CHAPTER 02 · The language</span><a class="anchor" href="#describe">Describe an API</a></h2>
 
-<p>The entire description language is three node kinds (<code>client</code>, <code>scope</code>, endpoint), one cross-cutting declaration (<code>part</code>), and twelve statements. Here they are together on a slice of GitHub's API:</p>
+<p>In this slice of GitHub, a caller keeps a repository handle and can ask for its issues, inspect a pull request or upload a release asset. Start with <code>scope repo</code> and follow one operation. The <a href="design.html#exceptions-are-written">design essay</a> explains why changing the parent header can break a child that requests a diff.</p>
 
 <div class="thread">
 <figure class="spec role-desc"><figcaption class="spec-head"><span class="spec-left"><span class="role-badge">Declaration</span><span class="spec-title">A slice of GitHub</span></span><span class="spec-src">g02_tree.rs</span></figcaption><pre><code><span class="k">use</span> concord::bytes::<span class="t">Bytes</span>;
@@ -1631,7 +1631,7 @@ concord::<span class="m">api!</span> {
 
 <h3 id="the-tree-and-inheritance"><a class="anchor" href="#the-tree-and-inheritance">The tree and inheritance</a></h3>
 
-<p>Two inheritance rules govern every statement (<a href="design.html#exceptions-are-written">design rationale</a>):</p>
+<p>Read <code>diff</code> from the inside out. It specifies a reader and an Accept header, while <code>pull</code> and <code>repo</code> supply the path. Notice that only the header needs <a href="design.html#exceptions-are-written"><code>override</code></a>.</p>
 
 <ul>
   <li><strong>Single-value statements</strong> (<code>base</code>, <code>read</code>, <code>idle_timeout</code>): nearest wins. Writing <code>read Binary;</code> on <code>diff</code> replaces the client's <code>read Json;</code> for that endpoint alone.</li>
@@ -1922,7 +1922,7 @@ concord::<span class="m">api!</span> {
 
 <h2 id="responses"><span class="h2-meta">CHAPTER 04 · Responses &amp; streams</span><a class="anchor" href="#responses">Responses and streams</a></h2>
 
-<p>One rule covers every response (<a href="design.html#what-a-status-means">design rationale</a>): <strong>a <code>2xx</code> is decoded by the nearest reader into the return type after <code>-&gt;</code>, and every other status becomes a <code>Refused</code> error.</strong> A <code>status</code> block declares every exception:</p>
+<p>A <a href="design.html#what-a-status-means">status arm</a> can give a specific response a domain meaning. If no arm matches, an ordinary successful <code>2xx</code> response uses the nearest reader when the endpoint declares a result. Other unmatched statuses become <code>Refused</code> errors. The rules for <code>HEAD</code> and empty responses follow below.</p>
 
 <div class="matrix-wrap">
   <table>
@@ -1943,7 +1943,7 @@ concord::<span class="m">api!</span> {
 
 <div class="insight">
   <span class="insight-label">Spell Option and Result literally after -&gt;</span>
-  <p>Do not hide <code>Option&lt;T&gt;</code> or <code>Result&lt;T, E&gt;</code> behind a type alias after <code>-&gt;</code>. Because the macro checks token spelling rather than resolved types, an alias like <code>type MaybeNumber = Option&lt;u32&gt;</code> or <code>type DomainNumber = Result&lt;u32, String&gt;</code> compiles as an opaque <code>Deserialize</code> type and silently changes runtime decoding: <code>200 null</code> fails with <code>Mismatch</code> under <code>Option&lt;u32&gt;</code> yet decodes as <code>Ok(None)</code> behind an alias, and <code>200 7</code> succeeds as <code>Ok(Ok(7))</code> under <code>Result&lt;u32, String&gt;</code> yet fails with <code>Mismatch</code> behind an alias (<a href="design.html#is-not-option">design note</a>).</p>
+  <p>An alias like <code>type MaybeNumber = Option&lt;u32&gt;</code> hides the outer wrapper. Using <code>-&gt; MaybeNumber</code> fails at compile time. Write <code>-&gt; Option&lt;u32&gt;</code> so an unmatched success reads a number and wraps it in <code>Some</code>. This check also applies to an outer <code>Result</code>. A nested type like <code>Vec&lt;Option&lt;u32&gt;&gt;</code> goes to the reader intact. See <a href="design.html#what-a-status-means">what a status means</a>.</p>
 </div>
 
 <p>Match <code>2xx</code> (not just <code>201</code>) when building a custom wrapper type like <code>Created</code> below—otherwise another <code>2xx</code> status would fall through to the default rule and fail trying to decode <code>Created</code> directly. An endpoint with no <code>-&gt;</code> returns <code>()</code> and skips reading the body (so <code>204</code> needs no arm); under an arrow with <code>read Json</code>, add <code>204 =&gt; None</code> for empty responses. A <code>HEAD</code> endpoint with a return type has no body and must include a <code>2xx</code> arm.</p>
@@ -2234,7 +2234,7 @@ caused by: name could not be decoded</code></pre></figure>
 
 <div class="insight">
   <span class="insight-label">Secret boundaries to keep in mind</span>
-  <p><code>{e}</code> and <code>{e:?}</code> never print URLs, headers, bodies, or secrets, making them safe for default logs. However, <code>e.details()</code> intentionally prints detailed retained evidence—headers plus the decoded <code>problem</code> (or, when no problem was decoded, the retained raw body bytes), plus reader diagnostics and error sources—<code>e.source()</code> preserves whatever a custom transport, middleware, or body writer put there, and a raw <code>reqwest::Response</code> from <code>send_raw()</code> prints its URL in <code>{:?}</code> (<a href="design.html#what-it-costs">full security boundary notes</a>).</p>
+  <p><code>{e}</code> and <code>{e:?}</code> never print URLs, headers, bodies, or secrets, making them safe for default logs. However, <code>e.details()</code> intentionally prints detailed retained evidence—headers plus the decoded <code>problem</code> (or, when no problem was decoded, the retained raw body bytes), plus reader diagnostics and error sources—<code>e.source()</code> preserves whatever a custom transport, middleware, or body writer put there, and a raw <code>reqwest::Response</code> from <code>send_raw()</code> prints its URL in <code>{:?}</code> (<a href="guide/promises.md#where-the-promises-stop">where the promises stop</a>).</p>
 </div>
 
 <h3 id="an-error-inside-a-200-envelopes"><a class="anchor" href="#an-error-inside-a-200-envelopes">An error inside a <code>200</code> (envelopes)</a></h3>
@@ -2955,7 +2955,7 @@ concord::<span class="m">api!</span> {
 
 <h2 id="testing"><span class="h2-meta">CHAPTER 11 · Verification</span><a class="anchor" href="#testing">Testing</a></h2>
 
-<p>Pick the cheapest testing layer that verifies what you care about (<a href="design.html#verification">four verification checks</a>):</p>
+<p>Pick the cheapest testing layer that verifies what you care about (<a href="design.html#verification">what a fake can catch</a>):</p>
 
 <ol>
   <li><strong>Inspect the built request (<code>.request()</code> / <code>.into_request()</code>):</strong> synchronous, no Tokio runtime, no transport—ideal for checking URLs, percent-encoding, query keys, headers, and serialized bodies against provider docs (runs <em>before</em> middleware).</li>
@@ -2997,20 +2997,19 @@ concord::<span class="m">api!</span> {
 <div class="part-divider">Part IV · Scale, extensions &amp; reference</div>
 <h2 id="large-api"><span class="h2-meta">CHAPTER 12 · Real APIs</span><a class="anchor" href="#large-api">Describing a large real API</a></h2>
 
-<p>A sixty-endpoint description uses the exact same twelve statements as a four-endpoint one. What changes is the <em>order of work</em>. Here is the order proven across the ten real APIs in the repository's <code>tests/real-apis</code>:</p>
+<p>Before naming the scopes, sketch two or three calls that belong together. In the Riot client below, once you choose a region, you can list a player’s matches and look up a match without choosing the region again. Both calls share the match path. Only the list needs a pager.</p>
 
 <ol>
-  <li><strong>Start with client-wide truths:</strong> default credential, default <code>read</code>, <code>problem</code> type, and any shared middleware. Read the provider's errors page before writing a single endpoint.</li>
-  <li><strong>Extract cross-cutting <code>part</code>s next:</strong> multiple host families (<code>part region</code> / <code>part platform</code>), secondary auth (<code>part player</code>), pagination blocks, shared query filters, or idempotency keys on every write.</li>
-  <li><strong>Mirror the provider's reference in scopes:</strong> one <code>scope</code> per section, in the same order, so reviewing against the docs stays a straight line-by-line scan.</li>
-  <li><strong>Use newtypes for distinct IDs:</strong> because required inputs are positional and <code>Arg</code> never coerces <code>&amp;str</code> into your types, <code>Puuid</code> and <code>MatchId</code> cannot be swapped at compile time.</li>
-  <li><strong>Decide non-<code>2xx</code> meanings endpoint by endpoint:</strong> a lookup's <code>404</code> is usually <code>Option::None</code>; a list's <code>404</code> usually signals a broken route and stays an error.</li>
-  <li><strong>State repeatability honestly:</strong> <code>idempotent;</code> on a keyed <code>POST</code>, <code>idempotent false;</code> on an appending <code>PUT</code> or stateful poll.</li>
-  <li><strong>Keep everything else in ordinary Rust beside the macro:</strong> serde types, <code>pub fn retry()</code>, <code>pub fn quota()</code>, and response helpers.</li>
+  <li><strong>Choose what the caller can keep.</strong> Here <code>riot.matches(Region::Europe)</code> is useful on its own. A version segment such as <code>v5</code> can stay in the path. Adding a new scope changes the caller’s method chain.</li>
+  <li><strong>Check the defaults against an exception.</strong> Start with the shared key, <code>read Json</code>, <code>problem</code> and quota middleware. The signed-in account operation uses a different credential. Its <code>player</code> part removes the inherited key.</li>
+  <li><strong>Share rules across groups.</strong> Accounts and matches both use a regional host. Give them <code>..region</code>. League data uses <code>..platform</code>. Keeping the two route types distinct lets Rust reject a platform where a region is required.</li>
+  <li><strong>Use newtypes for distinct IDs.</strong> A player ID and a match ID can both travel as text. Declaring <code>Puuid</code> and <code>MatchId</code> keeps them distinct in Rust.</li>
+  <li><strong>Decide what each status means.</strong> The match lookup maps a <code>404</code> to <code>None</code>. The history list leaves it as an error. Verify that distinction with the provider before relying on it.</li>
+  <li><strong>Check repeatability separately from retry policy.</strong> Confirm what a provider guarantees for a repeated write before marking it <code>idempotent</code>. The application chooses when to retry.</li>
 </ol>
 
 <div class="thread">
-<figure class="spec role-desc"><figcaption class="spec-head"><span class="spec-left"><span class="role-badge">Declaration</span><span class="spec-title">Riot Games API in the recommended order</span></span><span class="spec-src">g13_large.rs</span></figcaption><pre><code><span class="k">use</span> concord::{by_offset, by_page, json, <span class="t">Json</span>, <span class="t">Secret</span>};
+<figure class="spec role-desc"><figcaption class="spec-head"><span class="spec-left"><span class="role-badge">Declaration</span><span class="spec-title">Riot Games · shared routes and credentials</span></span><span class="spec-src">g13_large.rs</span></figcaption><pre><code><span class="k">use</span> concord::{by_offset, by_page, json, <span class="t">Json</span>, <span class="t">Secret</span>};
 
 concord::<span class="m">api!</span> {
     <span class="c">/// League of Legends and Riot accounts.</span>
@@ -3039,7 +3038,7 @@ concord::<span class="m">api!</span> {
             <span class="d">paginate</span> by_page(page, <span class="n">1</span>);
         }
 
-        <span class="c">// 3. One scope for each group of the provider's reference, in its order.</span>
+        <span class="c">// 3. Each scope retains the route for a family of operations.</span>
         <span class="c">/// account-v1.</span>
         <span class="d">scope</span> account(..region) {
             <span class="d">path</span> <span class="s">"riot/account/v1/accounts"</span>;
@@ -3197,13 +3196,13 @@ concord::<span class="m">api!</span> {
   <li>Record uncertainties directly in <code>///</code> doc comments so callers see them in rustdoc.</li>
   <li>Put <code>#[deprecated(note = "…")]</code> on retiring endpoints to warn callers at compile time.</li>
   <li>Remember the scope tree is public API: moving an endpoint to a different scope is a breaking change unless you wrap the client behind your own facade. Because Concord is at <code>5.0.0-rc.1</code> with breaking changes already queued in <code>Unreleased</code>, pin a git revision in <code>Cargo.toml</code> if stability matters.</li>
-  <li>Author-measured synthetic first-check compile times scale with endpoint count (<a href="design.html#what-it-costs">full benchmark notes</a>): &lt; 1 s for 62 endpoints (Riot), ~8 s and &lt; 1 GiB at 1,000 synthetic endpoints, ~30 s and 2.5 GiB at 3,000 (with dependencies built; incremental leaf vs. part edits are not separately measured).</li>
+  <li>Measure the cost of generating and checking a client with <code>just weight</code>. The <a href="internals/macro.md#size-and-compile-time">measurement notes</a> describe the workload and which dependencies were already built.</li>
   <li>Multiple <code>concord::api!</code> clients coexist cleanly in one crate (e.g. an identity token client beside the main API client, or an unauthenticated upload-host client).</li>
 </ul>
 
 <h2 id="extend"><span class="h2-meta">CHAPTER 13 · Custom extensions</span><a class="anchor" href="#extend">Extend Concord</a></h2>
 
-<p>The macro knows no wire format, authentication protocol, or pagination scheme (<a href="design.html#the-macro-knows-no-format">architecture diagram</a>). Every built-in reader, writer, pager, and middleware uses the same five public extension points—three traits (<code>Reader</code>, <code>Middleware</code>, <code>Transport</code>), the <code>Pager</code>/<code>Paging</code> family, and plain body-writer functions (<code>IntoBody</code> is sealed)—shown here on one <code>Ledger</code> client:</p>
+<p>The macro knows no wire format, authentication protocol, or pagination scheme (<a href="design.html#the-macro-knows-no-format">how readers fit into the client</a>). Every built-in reader, writer, pager, and middleware uses the same five public extension points—three traits (<code>Reader</code>, <code>Middleware</code>, <code>Transport</code>), the <code>Pager</code>/<code>Paging</code> family, and plain body-writer functions (<code>IntoBody</code> is sealed)—shown here on one <code>Ledger</code> client:</p>
 
 <figure class="spec role-desc"><figcaption class="spec-head"><span class="spec-left"><span class="role-badge">Declaration</span><span class="spec-title">A client using custom Reader, body writer, Pager, and Middleware</span></span><span class="spec-src">g12_extend.rs</span></figcaption><pre><code><span class="k">use</span> concord::<span class="t">Json</span>;
 
@@ -3736,9 +3735,9 @@ concord::<span class="m">api!</span> {
 <footer class="closing-cta">
   <div>
     <h3 id="curious-why-concord-works-this-way"><a class="anchor" href="#curious-why-concord-works-this-way">Curious why Concord works this way?</a></h3>
-    <p>The design monograph walks through four levels of hand-written Rust clients, where each one bends, and the trade-offs behind every rule in this guide.</p>
+    <p>Start with four methods on a Rust struct. Follow the same dashboard through two releases, a typed executor and the decisions that led to Concord.</p>
   </div>
-  <a class="cta-btn" href="design.html">Read the design monograph &rarr;</a>
+  <a class="cta-btn" href="design.html">Read the design essay &rarr;</a>
 </footer>
 
 </main>

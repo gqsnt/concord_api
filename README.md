@@ -21,6 +21,8 @@ let open = Tasks::new().list().done(false).await?;
 
 An endpoint's signature becomes the method that the caller sees; the block that follows it describes the HTTP request that the call sends. For example, `Tasks::list` returns `tasks::Call<tasks::List>`. `Json` reads a response and `json` writes a body. Both are ordinary Rust items, not keywords: the macro has no built-in data format, so your own function or type can take their place.
 
+For a few independent operations, a method per request can be the simplest client to maintain. [Why Concord](docs/design/why.md) looks at what changes when one new operation has to fit an existing family. Open [How I got to Concord](docs/design.html) in a browser to trace a call through the declaration and review a change that affects several branches.
+
 ## What you get
 
 - **Typed inputs and responses.** Each endpoint becomes a method, with an argument for each required input and a setter named after each optional one. [Describe an API](docs/guide/describing-an-api.md)

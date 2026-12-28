@@ -10,7 +10,9 @@ When Concord rejects a description, the message points at your own token, says w
 
 Some mistakes get no message from this page. A mistake inside your own Rust (`read Jsno;`, a type that does not fit, a struct that holds a `Secret` in `json(x)`, a generic parameter of an enclosing function in a type (E0401: `api!` generates items), `?` in `paginate`, `idempotent`, `idle_timeout` or `middleware`) is reported by `rustc`, in words that the traits of the core provide where they can (the macro, [The messages that are `rustc`'s](../internals/macro.md#the-messages-that-are-rustcs)). A line that is outside the grammar and that no message below names (`body client.f { … }`: the word before the block is a path) gets the parser's own message, at the token where it stopped (`expected ;`).
 
-`rustc` reports five more kinds of mistake. The first and the fourth use Concord's words, and the others use the compiler's own.
+Generated code also lets `rustc` check the following cases.
+
+- **An alias hides a standard wrapper after the arrow.** The compile-time check reports ``write `Option` literally after the arrow`` or ``write `Result` literally after the arrow``. Spell the outer type as `Option<T>` or `Result<T, E>`, or use a [canonical path](contracts.md#c1-the-description). For an unrelated type with the same name, the message is ``this output is a custom type named `Option` or `Result`; qualify its path after the arrow``. Use a path such as `model::Option<T>`.
 
 - **A secret that would follow a change of `base`** ([rule 16](rules.md)): `a secret does not follow a change of base`. At an entry, the note is `` declare this entry again with `override`, or remove it, under the new `base` ``. At a placeholder in a `path` (a `path` cannot be written again or removed), the message is `a secret in a path does not follow a change of base`, and its note is `` declare this `path` under each `base` that needs it, not on an ancestor of those bases ``.
 - **A call that does not meet an endpoint's rule.**
