@@ -188,6 +188,8 @@ def cargo(*args, cwd=OUT):
 
 def write_project():
     OUT.mkdir(parents=True, exist_ok=True)
+    # Keep detached documentation probes on the workspace dependency resolution.
+    shutil.copy2(ROOT / "Cargo.lock", OUT / "Cargo.lock")
     (OUT / "Cargo.toml").write_text('[workspace]\nresolver = "2"\nmembers = ["api", "caller"]\n')
     for name, source in [("api", API), ("caller", USER)]:
         crate = OUT / name

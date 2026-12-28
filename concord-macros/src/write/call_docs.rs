@@ -159,6 +159,8 @@ concord = {{ package = "concord-api", path = {:?} }}
                 repo.join("concord-api")
             ),
         )?;
+        // Resolve against the locked workspace dependencies, even on a fresh offline CI cache.
+        fs::copy(repo.join("Cargo.lock"), work.join("Cargo.lock"))?;
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let output = Command::new(cargo)
             .current_dir(&work)
