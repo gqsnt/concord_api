@@ -55,6 +55,7 @@ jobs:
           just fmt
           rustfmt --edition 2021 --check tools/consumer.rs
           python3 -B -m unittest discover -s tools
+          python3 -B -m unittest discover -s tools/mutations
           just links
           python3 -B tools/site.py --revision "$GITHUB_SHA"
       - name: Workspace and feature checks

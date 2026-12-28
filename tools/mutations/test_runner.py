@@ -51,12 +51,13 @@ class RunnerTests(unittest.TestCase):
         poison = self.root / "worker-1/target/debug/mutated-binary"
         poison.parent.mkdir(parents=True)
         poison.write_text("compiled mutated source, misleading old mtime")
-        with patch.object(mutate, "ROOT", self.root), patch.object(mutate, "invoke", self.invoke):
+        with patch.dict(os.environ), patch.object(mutate, "ROOT", self.root), patch.object(mutate, "invoke", self.invoke):
+            os.environ.pop("CARGO_BUILD_JOBS", None)
             worker = mutate.Worker(1, self.args())
         self.assertFalse(poison.exists())
         self.assertEqual((worker.source / "concord-core/src/lib.rs").read_text(), "unmutated source")
         self.assertEqual((worker.source / "docs/reference/messages.md").read_text(), "macro catalogue fixture")
-        self.assertIn(str(self.root / "rustlib"), worker.env["LD_LIBRARY_PATH"])
+        self.assertEqual(worker.rustlib, str(self.root / "rustlib"))
         self.assertEqual(worker.env["CARGO_BUILD_JOBS"], "4")
 
     def test_socket_target_is_excluded_only_without_the_explicit_flag(self):
@@ -169,6 +170,90 @@ with (root / 'lock').open('a') as lock:
         self.assertEqual(by_id["M271"]["checks"], ["macro-compiler"])
         self.assertEqual(by_id["M275"]["checks"], ["generated-tour"])
         self.assertEqual(by_id["M280"]["checks"], ["macro-unused-calls"])
+
+    def test_watchdog_expiry_is_inconclusive_and_real_failures_are_caught(self):
+        args = self.args(sockets=True)
+        args.build_timeout = 420
+        mutation = dict(id="M99", area="test", file="concord-core/src/lib.rs",
+                        find="unmutated", replace="mutated", checks=["macro-compiler"])
+        with patch.object(mutate, "ROOT", self.root), patch.object(mutate, "invoke", self.invoke):
+            worker = mutate.Worker(1, args)
+        source = worker.source / mutation["file"]
+        artifact = dict(reason="compiler-artifact", executable="/fake-test",
+                        filenames=[], profile={"test": True}, package_id="core",
+                        target={"name": "dummy"},
+                        manifest_path=str(worker.source / "concord-core/Cargo.toml"))
+
+        for stage, reason, expected in (
+                ("build-timeout", "build timeout", "inconclusive"),
+                ("runtime-timeout", "timeout in concord-core::dummy", "inconclusive"),
+                ("probe-timeout", "macro-compiler regression check (timeout)", "inconclusive"),
+                ("compile-error", "compile error", "caught"),
+                ("test-failure", "concord-core::dummy::check_contract", "caught"),
+                ("probe-failure", "macro-compiler regression check", "caught")):
+            with self.subTest(stage=stage):
+                budgets = []
+
+                def invoke(command, cwd, env, log, timeout):
+                    budgets.append(timeout)
+                    if command[:2] == ["cargo", "test"] and "--no-run" in command:
+                        if stage == "build-timeout":
+                            return -9, True
+                        if stage == "compile-error":
+                            return 1, False
+                        log.write_text(json.dumps(artifact) + "\n")
+                        return 0, False
+                    if command[0] == "/fake-test":
+                        self.assertIn(str(self.root / "rustlib"), env["LD_LIBRARY_PATH"].split(os.pathsep))
+                        if stage == "runtime-timeout":
+                            return -9, True
+                        if stage == "test-failure":
+                            log.write_text("test check_contract ... FAILED\n")
+                            return 1, False
+                        log.write_text("test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
+                        return 0, False
+                    return (-9, True) if stage == "probe-timeout" else (1, False)
+
+                with patch.object(mutate, "ROOT", self.root), patch.object(mutate, "invoke", invoke):
+                    result = worker.mutate(mutation)
+                self.assertEqual(result["status"], expected)
+                self.assertEqual(result["reason"], reason)
+                self.assertEqual(source.read_text(), "unmutated source")
+                self.assertEqual(budgets[0], 420)
+                if len(budgets) > 1:
+                    self.assertEqual(budgets[1], 10)
+                if len(budgets) > 2:
+                    self.assertEqual(budgets[2], 420)
+
+    def test_inconclusive_mutation_and_baseline_are_release_failures(self):
+        args = self.args(sockets=True)
+        args.jobs = 1
+        mutation = dict(id="M99", area="test", checks=[])
+        result = dict(id="M99", area="test", status="inconclusive",
+                      reason="build timeout", passed=0, skipped=0, seconds=1)
+        with patch.object(mutate, "ROOT", self.root), patch.object(mutate, "RUN_LOCK_FD", None), \
+                patch.object(mutate, "copy_sources"), patch.object(mutate, "Worker") as worker:
+            worker.return_value.suite.return_value = (None, 1, 0)
+            worker.return_value.mutate.return_value = result
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(mutate.run(args, [mutation]), 1)
+            self.assertIn("inconclusive: 1", output.getvalue())
+            self.assertEqual(json.loads((self.root / "last-run.json").read_text())["results"], [result])
+
+            worker.reset_mock()
+            worker.return_value.suite.side_effect = mutate.WatchdogTimeout("build timeout")
+            with self.assertRaisesRegex(mutate.RunnerError, "baseline-1 failed: build timeout"):
+                mutate.run(args, [mutation])
+            worker.return_value.mutate.assert_not_called()
+            self.assertEqual(json.loads((self.root / "last-run.json").read_text())["baselines"][0]["failure"],
+                             "build timeout")
+
+    def test_default_build_watchdog_leaves_runtime_deadline_unchanged(self):
+        with patch.object(sys, "argv", ["mutate.py", "M01"]), patch.object(mutate, "run", return_value=0) as run:
+            self.assertEqual(mutate.main(), 0)
+            args = run.call_args.args[0]
+            self.assertEqual(args.build_timeout, 420)
+            self.assertEqual(args.timeout, 10)
 
     def test_listing_needs_no_baseline_build(self):
         with patch.object(sys, "argv", ["mutate.py", "--list"]), redirect_stdout(io.StringIO()), patch.object(mutate, "run") as run:

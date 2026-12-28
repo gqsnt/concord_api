@@ -43,6 +43,15 @@ class RunnerError(Exception):
     """An invalid catalog or baseline/infrastructure failure, not a caught mutant."""
 
 
+class WatchdogTimeout(RunnerError):
+    """An expired external watchdog is not evidence that a semantic check failed."""
+
+    def __init__(self, reason, passed=0, skipped=0):
+        super().__init__(reason)
+        self.passed = passed
+        self.skipped = skipped
+
+
 def positive(text):
     value = int(text)
     if value < 1:
@@ -220,7 +229,7 @@ class Worker:
             code, timeout = invoke(command, self.source, self.env, build_log,
                                    self.args.build_timeout)
             if timeout:
-                return "build timeout", 0, 0
+                raise WatchdogTimeout("build timeout")
             if code:
                 return "compile error", 0, 0
         binaries = {}
@@ -266,7 +275,7 @@ class Worker:
             output = log.read_text(encoding="utf-8", errors="replace")
             prefix = f"{package}::{target}"
             if timeout:
-                return f"timeout in {prefix}", passed, skipped
+                raise WatchdogTimeout(f"timeout in {prefix}", passed, skipped)
             if code:
                 failed = re.search(r"^test (\S+) \.\.\. FAILED", output, re.MULTILINE)
                 if failed:
@@ -309,8 +318,10 @@ class Worker:
             log = logs / f"check-{check}.log"
             log.write_text("", encoding="utf-8")
             code, timeout = invoke(command, self.source, env, log, self.args.build_timeout)
-            if code or timeout:
-                return f"{check} regression check" + (" (timeout)" if timeout else ""), passed, skipped
+            if timeout:
+                raise WatchdogTimeout(f"{check} regression check (timeout)", passed, skipped)
+            if code:
+                return f"{check} regression check", passed, skipped
         return None, passed, skipped
 
     def mutate(self, mutation):
@@ -332,6 +343,9 @@ class Worker:
                     reason, passed, skipped = self.suite(mutation["id"], mutation.get("checks", ()))
                     result.update(status="caught" if reason else "survived", reason=reason,
                                   passed=passed, skipped=skipped)
+                except WatchdogTimeout as error:
+                    result.update(status="inconclusive", reason=str(error),
+                                  passed=error.passed, skipped=error.skipped)
                 finally:
                     path.write_bytes(original)
         result["seconds"] = round(time.monotonic() - started, 3)
@@ -341,6 +355,8 @@ class Worker:
 def line(result):
     if result["status"] == "caught":
         return f"{result['id']} caught by {result['reason']}"
+    if result["status"] == "inconclusive":
+        return f"{result['id']} INCONCLUSIVE: {result['reason']}"
     return f"{result['id']} {result['status'].upper()}"
 
 
@@ -387,10 +403,14 @@ def run(args, mutations):
                 baselines = [pool.submit(worker.suite, f"baseline-{i + 1}", checks)
                              for i, worker in enumerate(workers)]
                 for i, future in enumerate(baselines):
-                    reason, passed, skipped = future.result()
+                    try:
+                        reason, passed, skipped = future.result()
+                    except WatchdogTimeout as error:
+                        reason, passed, skipped = str(error), error.passed, error.skipped
                     metadata["baselines"].append(dict(worker=i + 1, passed=passed, skipped=skipped,
                                                        failure=reason, seconds=round(time.monotonic() - baseline_started, 3)))
                     if reason:
+                        (ROOT / "last-run.json").write_text(json.dumps(metadata, indent=2) + "\n")
                         raise RunnerError(f"baseline-{i + 1} failed: {reason}; see target/mutants/logs/")
                 pending = queue.Queue()
                 for mutation in mutations:
@@ -413,12 +433,13 @@ def run(args, mutations):
                     results.extend(future.result())
             results.sort(key=lambda result: (result["id"][0], int(result["id"][1:])))
             counts = {status: sum(item["status"] == status for item in results)
-                      for status in ("caught", "survived", "stale")}
+                      for status in ("caught", "survived", "stale", "inconclusive")}
             emit(f"mutants: {len(results)}, caught: {counts['caught']}, "
-                 f"survived: {counts['survived']}, stale: {counts['stale']}, socket-only: {len(socket_only)}")
+                 f"survived: {counts['survived']}, stale: {counts['stale']}, "
+                 f"inconclusive: {counts['inconclusive']}, socket-only: {len(socket_only)}")
             metadata["results"] = results
             (ROOT / "last-run.json").write_text(json.dumps(metadata, indent=2) + "\n")
-            return int(bool(counts["survived"] or counts["stale"]))
+            return int(bool(counts["survived"] or counts["stale"] or counts["inconclusive"]))
 
 
 def main():
@@ -433,8 +454,8 @@ def main():
     parser.add_argument("--skip-test", action="append", default=[], metavar="NAME",
                         help="explicit libtest skip filter (repeatable; default: none beyond socket tests)")
     parser.add_argument("--timeout", type=positive, default=10, help="seconds per test binary (default: 10)")
-    parser.add_argument("--build-timeout", type=positive, default=180,
-                        help="seconds per compilation (default: 180)")
+    parser.add_argument("--build-timeout", type=positive, default=420,
+                        help="seconds per compilation or nested compiler probe (default: 420)")
     args = parser.parse_args()
     args.with_sockets = os.environ.get("CONCORD_SKIP_SOCKETS") != "1"
     if args.jobs != 1:
