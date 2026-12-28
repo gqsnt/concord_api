@@ -79,7 +79,7 @@ use concord_core::Secret;
 /// Returns the value of an `Authorization` header for HTTP Basic:
 /// `headers { "authorization" = basic(user, password); }`.
 ///
-/// It is a [`Secret`], so the header is marked sensitive and is never printed.
+/// It is a [`Secret`], so the header is marked sensitive and the value is redacted in default `Debug` output.
 pub fn basic(user: impl Into<Secret>, password: impl Into<Secret>) -> Secret {
     let (user, password) = (user.into(), password.into());
     let pair = format!("{}:{}", &*user.expose(), &*password.expose());

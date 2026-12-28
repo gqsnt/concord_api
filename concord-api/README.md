@@ -79,7 +79,7 @@ Without `with_transport`, the client sends requests through `concord::Http`, Con
 - **A token that is renewed, and limits.** `auth::Renewed` (feature `auth`) and `limit::Limit` (feature `limit`) are middleware: one renews an expiring token for all the calls that wait for it, the other holds calls after a `429` that has a `Retry-After`, and keeps budgets. Neither sends a request twice.
 - **A refresh token that rotates, and signing.** `auth::Rotating` (feature `rotating`) is for a refresh token that the server replaces at each exchange: it saves each new pair before either token is used, and the application polls its `RotationDriver`, since Concord starts no task. `sign::SigV4` (feature `sign`) signs each attempt with AWS Signature Version 4.
 - **Body writers.** `body::text`, `body::html`, `body::xml` and `body::octets` need no feature. Other writers include `json`, `form`, `bracket_form` for nested keys, `gzip`, `multipart_mixed`, `multipart_related` and `json_lines`. Each builds its body before the request is sent.
-- **Secrets.** An input of type `Secret` is sent on the wire. `Debug` and the printed error show names, never values.
+- **Secrets.** An input of type `Secret` is sent on the wire. `Secret` redacts its own `Debug` output, and default error formatting and retry logs omit payload values. Raw wire evidence, explicit error details and testkit captures may contain values.
 - **Timeouts.** The default `idle_timeout` allows 30 seconds waiting for a response head or the next body chunk. `with_timeout` bounds the whole call.
 - **Redirects.** Concord's own client follows no redirects: a `3xx` is the response.
 - **Tests.** `with_transport(fake(...))` replaces the network with a function.

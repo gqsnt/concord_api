@@ -129,7 +129,7 @@ class Worker:
         temporary.mkdir(parents=True, exist_ok=True)
         self.env = dict(os.environ, CARGO_NET_OFFLINE="true", CARGO_TERM_COLOR="never",
                         CARGO_TARGET_DIR=str(self.home / "target"), TMPDIR=str(temporary),
-                        CARGO_BUILD_JOBS="4")
+                        CARGO_BUILD_JOBS=os.environ.get("CARGO_BUILD_JOBS", "4"))
         # Do not inherit a parent libtest filter or wrapper which could skip tests.
         self.env.pop("RUST_TEST_THREADS", None)
         # Cargo normally supplies these paths when launching tests. We launch

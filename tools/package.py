@@ -109,7 +109,7 @@ def scratch_workspace(folders):
     shutil.copy2(REPO_ROOT / "Cargo.lock", CHECK / "Cargo.lock")
 
 
-def quickstart(readme):
+def quickstart(readme, version):
     text = readme.read_text(encoding="utf-8")
     dependencies = re.search(r"^```toml\n(\[dependencies\]\n.*?)^```$", text, re.M | re.S)
     section = text.partition("## Quick start\n")[2].split("\n## ", 1)[0]
@@ -117,28 +117,31 @@ def quickstart(readme):
     if not dependencies or not source:
         raise Failed(f"{readme}: expected dependencies and a runnable Quick start")
     facade = tomllib.loads(dependencies[1])["dependencies"].get("concord-api")
-    if not isinstance(facade, dict) or facade.get("path") != "../concord_api/concord-api":
-        raise Failed(f"{readme}: quick start must use the adjacent concord-api source")
+    adjacent = facade == {"path": "../concord_api/concord-api"}
+    candidate_requirement = (facade in (version, "=" + version)
+                             or facade == {"version": version}
+                             or facade == {"version": "=" + version})
+    if not (adjacent or candidate_requirement):
+        raise Failed(f"{readme}: quick start must use the adjacent source or candidate version {version}")
     return dependencies[1], source[1]
 
 
-def consumers(folders, env):
+def consumers(folders, env, version):
     # Keep the README dependency lines literal. The directory next to each app
-    # contains only archive contents, with sibling versions resolved via patches.
+    # contains only archive contents, with the literal dependencies resolved against only the extracted packages via patches.
     with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP", TARGET)) as tmp:
         root = Path(tmp)
         patches = "\n[patch.crates-io]\n"
         for crate, folder in folders.items():
             shutil.copytree(folder, root / "concord_api" / crate)
-            if crate in ("concord-core", "concord-extras", "concord-macros"):
-                patches += f'{crate} = {{ path = "../concord_api/{crate}" }}\n'
+            patches += f'{crate} = {{ path = "../concord_api/{crate}" }}\n'
         plain = """[dependencies]
 concord-api = { path = "../concord_api/concord-api", default-features = false }
 tokio = { version = "1", features = ["macros", "rt"] }
 """
         for name, (dependencies, source) in {
-            "root-readme": quickstart(REPO_ROOT / "README.md"),
-            "crate-readme": quickstart(folders["concord-api"] / "README.md"),
+            "root-readme": quickstart(REPO_ROOT / "README.md", version),
+            "crate-readme": quickstart(folders["concord-api"] / "README.md", version),
             "no-defaults": (plain, (REPO_ROOT / "tools/consumer.rs").read_text()),
         }.items():
             print(f"CONSUMER: {name}", flush=True)
@@ -197,7 +200,7 @@ def main():
         for crate in PUBLISHED:
             for flags in ([], ["--no-default-features"], ["--all-features"]):
                 run(["cargo", "check", "--offline", "-p", crate, *flags], cwd=CHECK, env=env)
-        consumers(folders, env)
+        consumers(folders, env, version)
     except (Failed, OSError, KeyError, tarfile.TarError, tomllib.TOMLDecodeError) as error:
         print(f"PACKAGE: FAILED ({error})", flush=True)
         return 1

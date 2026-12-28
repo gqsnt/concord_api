@@ -22,14 +22,14 @@ The work is split as it is for [retries](retries.md) and [pages](pages.md): the 
 | A signature | `middleware Signed::new(key.clone());` ([a signature](#a-signature)). |
 | A token that expires and must be renewed | Nothing in the description: `concord::auth::Renewed`, a middleware layer that Concord ships, added with `with_middleware(…)` ([a token that is renewed](#a-token-that-is-renewed)). |
 
-**Its type is what makes it a credential.** The input is a `concord::Secret`, and a value that holds a `Secret` stays secret wherever it is placed:
+**Its type is what makes it a credential.** The input is a `concord::Secret`. Concord tracks sensitive values during request construction; the actual credential is still sent on the wire:
 
 | | |
 |---|---|
 | In a header | The header is marked sensitive, so `reqwest` and `http` do not print its value. |
-| In a query, a path or a `base` | It becomes part of the URL. Concord never prints a URL. A `reqwest::Response` that you get from `send_raw()` shows its URL in `{:?}`. |
+| In a query, a path or a `base` | It becomes part of the URL. Concord’s default error and retry log omit that URL. Raw `reqwest` requests/responses and testkit captures can expose it. |
 | In a next-page URL | A query pair whose value is a `Secret` is also sent when the call moves to a next-page URL (`by_link()`, `by_next_url(…)`), because a server does not put your key in its links. |
-| In an error, a log, `{:?}` | Never. A `Secret` prints as `Secret(…)` and has no `Display`. |
+| In default error formatting, the retry log, or `{:?}` on the `Secret` itself | Redacted. A `Secret` prints as `Secret(…)` and has no `Display`. Explicit details, raw wire evidence and testkit captures can expose values. |
 | In a template | `"Bearer {token}"` with a secret in a placeholder is secret as a whole. |
 | Under another `base` | It does not follow: [a secret stays with its base](#a-secret-stays-with-its-base). |
 

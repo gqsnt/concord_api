@@ -1,5 +1,7 @@
 # concord-testkit
 
+**Fixture data:** the test kit captures requests and bodies for inspection. Captured request and upload `Debug` can show URLs, headers and body values. Use synthetic credentials and keep captured wire evidence out of production logs.
+
 Tools for testing a client that Concord generates. Concord is the crate `concord-api`,
 used as `concord` in code.
 

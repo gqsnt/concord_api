@@ -175,7 +175,7 @@ The promises cover the requests that the description builds.
 
 | # | Concord promises | It depends on |
 |---|---|---|
-| G1 | It never prints a value: errors, logs and `Debug` show names. | What Concord itself prints. `e.details()` and `request()` show values on purpose. |
+| G1 | Default error formatting, attempt logs and documented redacted `Debug` types omit payload values. | `e.details()`, raw requests/responses and testkit captures can show values on purpose. |
 | G2 | A value stays where it is placed: it cannot change the structure of the request. | The request as built. After `.edit_request(…)`, it is not checked again. |
 | G3 | Nothing declared goes to another origin; a secret does not follow a change of `base`. | Concord's own client, which follows no redirects. Your own client that follows them is outside the promise. |
 | G4 | The body of an error response is never read as the success type. | None of your arms saying otherwise. |

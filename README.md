@@ -23,7 +23,7 @@ This opening sketch assumes your own `Task` and `NewTask` types and an async cal
 
 An endpoint's signature becomes the method that the caller sees; the block that follows it describes the HTTP request that the call sends. For example, `Tasks::list` returns `tasks::Call<tasks::List>`. `Json` reads a response and `json` writes a body. Both are ordinary Rust items, not keywords: the macro has no built-in data format, so your own function or type can take their place.
 
-For a few independent operations, a method per request can be the simplest client to maintain. [Why Concord](docs/design/why.md) looks at what changes when one new operation has to fit an existing family. Open [How I got to Concord](docs/design.html) in a browser to trace a call through the declaration and review a change that affects several branches.
+For a few independent operations, a method per request can be the simplest client to maintain. [Why Concord](docs/design/why.md) looks at what changes when one new operation has to fit an existing family. Open [How I got to Concord](docs/design.html) in a local browser to trace a call through the declaration and review a change that affects several branches. The documentation artifact can be built with `python3 tools/site.py` (see [CONTRIBUTING](CONTRIBUTING.md#build-the-documentation-site)).
 
 ## What you get
 
@@ -41,7 +41,7 @@ For a few independent operations, a method per request can be the simplest clien
 
 ## Install
 
-This checkout identifies itself as `5.0.0-rc.1` and has publishing disabled.
+This checkout identifies itself as `5.0.0-rc.1` and has publishing disabled. Clone the repository (`git clone https://github.com/gqsnt/concord_api`) and check out the revision you intend to use. A local candidate must be merged or pushed before others can obtain that revision from GitHub.
 From the parent of the `concord_api` checkout, run `cargo new --edition 2021 tasks-demo`,
 then `cd tasks-demo`. Replace the empty `[dependencies]` section of `Cargo.toml` with
 the following, adjusting the path if you named the checkout differently.

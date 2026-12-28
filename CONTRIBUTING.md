@@ -20,7 +20,7 @@ The Linux jobs use the locked dependency graph and allow loopback sockets.
 |---|---|---|
 | x86-64 Linux | 1.101.0 | Format, tool tests, links, default and all-feature checks, Clippy, `just features-smoke`, workspace build, nextest including compiler fixtures, doctests, the pull request example, strict docs, packaging and consumers |
 | x86-64 Linux | 1.96 | All-feature workspace check and the full macro package tests, including diagnostics |
-| x86-64 Linux | nightly-2026-10-13 | Exact public surface comparison |
+| x86-64 Linux | nightly-2026-10-13 | Exact public surface comparison of `concord` and `concord-testkit` |
 | macOS and Windows hosted runners | 1.101.0 | Facade without defaults and the default quickstart example only |
 
 These are check configurations. The smoke jobs make no broader platform guarantee.
@@ -143,9 +143,16 @@ The workspace lints enforce these rules, and `just gate` fails on any violation:
 
 The five library crates share one version, in `[workspace.package]` of the root `Cargo.toml`, and pin each other with an exact version (`=5.0.0-rc.1`). Publishing is blocked by `publish = false`: the libraries inherit it from `[workspace.package]`. The test packages set it directly.
 
-1. Set the new version in `[workspace.package]` and in every `=` pin between the crates; add its entry to [CHANGELOG.md](CHANGELOG.md).
-2. Run `just release`. Every step must pass.
-3. Only with owner approval, enable publication for the five libraries in `[workspace.package]` and repeat qualification. Keep all test packages private. Publish in the order of the dependencies: `concord-core`, `concord-macros`, `concord-extras`, `concord-api`, `concord-testkit`.
+1. Set the new version in `[workspace.package]` and in every `=` pin between the crates; update `Cargo.lock` and move qualified Unreleased changes into its entry in [CHANGELOG.md](CHANGELOG.md) and the crate changelogs. Keep the 5.x lineage for a stable v5 release.
+2. Switch install snippets in the root and crate READMEs, guide, and Rust documentation from adjacent source paths to the candidate’s version (for example `concord-api = "5.0.0"`, or `{ version = "5.0.0", features = [...] }` where needed). Remove source-preview wording only when appropriate. The package check accepts the literal adjacent path or the exact candidate version and resolves both from its own archives. Do not claim crates.io availability before actual publication.
+3. Run `just release`. Every step must pass on the final release candidate.
+4. Only with owner approval, enable publication for the five libraries in `[workspace.package]` and repeat qualification. Keep all test packages private. Publish in dependency order: `concord-core`, `concord-macros`, `concord-extras`, `concord-api`, `concord-testkit`. Confirm each package/version is visible in the registry before its dependent package. Verify the actual registry installation from a clean consumer afterwards. The offline archive gate is not proof of registry acceptance.
+
+## Build the documentation site
+
+`python3 tools/site.py` writes only `index.html`, `guide.html`, `design.html` and `.nojekyll` under `target/pages`. Open `target/pages/index.html` locally. The builder retains links between the three pages and pins links to source and Markdown documentation to the exact Git revision. It fails on missing local pages or anchors.
+
+To publish this artifact after the candidate is approved and on `main`, choose GitHub Actions as the repository’s Pages source in Settings, then manually run the [Concord documentation workflow](.github/workflows/pages.yml) on `main`. Nothing is deployed from a pull request or automatically when a branch changes. Only after a successful deployment add the live Pages URL to the repository homepage and README.
 
 ## Licence
 
