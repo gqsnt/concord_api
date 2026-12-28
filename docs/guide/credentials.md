@@ -191,7 +191,7 @@ let documents = Documents::new()
 
 ```toml
 [dependencies]
-concord-api = { path = "../concord_api/concord-api", features = ["auth"] }
+concord-api = { version = "5.0.0", features = ["auth"] }
 ```
 
 | | |

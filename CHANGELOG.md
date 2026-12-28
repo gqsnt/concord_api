@@ -2,7 +2,7 @@
 
 This page lists what changed in each release of Concord. The five crates (`concord-api`, `concord-core`, `concord-macros`, `concord-extras`, `concord-testkit`) share one version and this single changelog.
 
-## Unreleased
+## 5.0.0
 
 Upgrading from 5.0.0-rc.1: the changes that stop a program from compiling come first, each with what to write instead, then the changes that compile and behave differently.
 

@@ -141,7 +141,7 @@ The workspace lints enforce these rules, and `just gate` fails on any violation:
 
 ## How a release is made
 
-The five library crates share one version, in `[workspace.package]` of the root `Cargo.toml`, and pin each other with an exact version (`=5.0.0-rc.1`). Publishing is blocked by `publish = false`: the libraries inherit it from `[workspace.package]`. The test packages set it directly.
+The five library crates share one version, in `[workspace.package]` of the root `Cargo.toml`, and pin each other with an exact version (`=5.0.0`). Publishing is blocked by `publish = false`: the libraries inherit it from `[workspace.package]`. The test packages set it directly.
 
 1. Set the new version in `[workspace.package]` and in every `=` pin between the crates; update `Cargo.lock` and move qualified Unreleased changes into its entry in [CHANGELOG.md](CHANGELOG.md) and the crate changelogs. Keep the 5.x lineage for a stable v5 release.
 2. Switch install snippets in the root and crate READMEs, guide, and Rust documentation from adjacent source paths to the candidate’s version (for example `concord-api = "5.0.0"`, or `{ version = "5.0.0", features = [...] }` where needed). Remove source-preview wording only when appropriate. The package check accepts the literal adjacent path or the exact candidate version and resolves both from its own archives. Do not claim crates.io availability before actual publication.

@@ -8,7 +8,7 @@ The feature is off by default:
 
 ```toml
 [dependencies]
-concord-api = { path = "../concord_api/concord-api", features = ["limit"] }
+concord-api = { version = "5.0.0", features = ["limit"] }
 ```
 
 ## The smallest limit

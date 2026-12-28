@@ -237,6 +237,6 @@ A fact of the API that every caller shares belongs in the description; state tha
 
 → [Scope and limits](../design/scope.md).
 
-This checkout reports `5.0.0-rc.1` and disables publishing. The tests use fixtures and loopback servers. Editor support inside `api! { }` has not been verified.
+This checkout reports `5.0.0` and disables publishing. The tests use fixtures and loopback servers. Editor support inside `api! { }` has not been verified.
 
 See [Alternatives](../design/alternatives.md) for why each choice was made, and for the strongest alternative to each.

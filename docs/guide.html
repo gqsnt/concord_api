@@ -1261,7 +1261,7 @@ tbody td.col-concord { background: color-mix(in srgb, var(--pine-soft) 50%, var(
         <circle cx="14.5" cy="15.5" r="1.7" fill="var(--cobalt)"/>
       </svg>
       <span>Concord</span>
-      <span class="ver">5.0.0-rc.1</span>
+      <span class="ver">5.0.0</span>
     </a>
 
     <div class="ribbon-center">
@@ -1310,7 +1310,7 @@ tbody td.col-concord { background: color-mix(in srgb, var(--pine-soft) 50%, var(
 
 <section class="hero">
   <div class="hero-inner">
-    <p class="hero-kicker">Practical handbook · 5.0.0-rc.1 + unreleased</p>
+    <p class="hero-kicker">Practical handbook · 5.0.0</p>
     <h1>The Concord guide</h1>
     <p class="lede">Start with a bookshop, inspect a request and test a response. Then follow the links below for the part of your client you’re working on. For the design behind the language, read <a href="design.html">How I got to Concord</a>.</p>
 
@@ -1383,22 +1383,22 @@ tbody td.col-concord { background: color-mix(in srgb, var(--pine-soft) 50%, var(
 
 <p><code>concord::api!</code> generates a Rust client over <code>reqwest</code>. Read the signatures to see the choices a caller makes. Read each block with its parents and named parts to see the request those choices produce.</p>
 
-<p>This guide follows the repository, including <a href="../CHANGELOG.md#unreleased">changes since 5.0.0-rc.1</a>. For a small offline example with a fake transport, run <code>cargo run -p concord-api --example pull_request</code>.</p>
+<p>This guide follows the 5.0.0 source, including <a href="../CHANGELOG.md#500">changes since 5.0.0-rc.1</a>. For a small offline example with a fake transport, run <code>cargo run -p concord-api --example pull_request</code>.</p>
 
 <div class="part-divider">Part I · Foundations</div>
 <h2 id="start"><span class="h2-meta">CHAPTER 01 · First client</span><a class="anchor" href="#start">Start</a></h2>
 
 <h3 id="add-it-to-a-project"><a class="anchor" href="#add-it-to-a-project">Add it to a project</a></h3>
 
-<p>These paths assume your project sits next to the <code>concord_api</code> checkout. Adjust the paths to match your directory names.</p>
+<p>The version dependencies below are for use once 5.0.0 is published to the registry. Until then, clone the repository and use adjacent source paths: <code>concord-api = { path = "../concord_api/concord-api" }</code> and <code>concord-testkit = { path = "../concord_api/concord-testkit" }</code>. Adjust paths to match your directory names.</p>
 
 <figure class="spec role-toml"><figcaption class="spec-head"><span class="spec-left"><span class="role-badge">Cargo.toml</span><span class="spec-title">Cargo.toml</span></span><span class="spec-src">dependencies</span></figcaption><pre><code>[dependencies]
-concord-api = { path = "../concord_api/concord-api" }
+concord-api = "5.0.0"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]
-concord-testkit = { path = "../concord_api/concord-testkit" }</code></pre></figure>
+concord-testkit = "5.0.0"</code></pre></figure>
 
 <p>The package is <code>concord-api</code>; the crate name you import in Rust is <code>concord</code>. Concord requires Rust <code>1.96</code> and a Tokio runtime to send a call. <code>json</code>, <code>form</code>, <code>rustls</code>, <code>http2</code>, and <code>system-proxy</code> are enabled by default; see <a href="#cargo-features">Cargo features</a> for the rest.</p>
 
@@ -3197,7 +3197,7 @@ concord::<span class="m">api!</span> {
   <li>Verify every endpoint with <code>.request()</code> against the provider's curl example as you add it.</li>
   <li>Record uncertainties directly in <code>///</code> doc comments so callers see them in rustdoc.</li>
   <li>Put <code>#[deprecated(note = "…")]</code> on retiring endpoints to warn callers at compile time.</li>
-  <li>Remember the scope tree is public API: moving an endpoint to a different scope is a breaking change unless you wrap the client behind your own facade. Because Concord is at <code>5.0.0-rc.1</code> with breaking changes already queued in <code>Unreleased</code>, pin a git revision in <code>Cargo.toml</code> if stability matters.</li>
+  <li>Remember the scope tree is public API: moving an endpoint to a different scope is a breaking change unless you wrap the client behind your own facade. Pin a git revision in <code>Cargo.toml</code> when using the source checkout, and review the <a href="../CHANGELOG.md#500">5.0.0 changes</a> before upgrading from the earlier release candidate.</li>
   <li>Measure the cost of generating and checking a client with <code>just weight</code>. The <a href="internals/macro.md#size-and-compile-time">measurement notes</a> describe the workload and which dependencies were already built.</li>
   <li>Multiple <code>concord::api!</code> clients coexist cleanly in one crate (e.g. an identity token client beside the main API client, or an unauthenticated upload-host client).</li>
 </ul>

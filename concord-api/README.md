@@ -4,14 +4,11 @@ Concord turns one nested description of an HTTP API into a typed Rust client.
 You write the API as a tree in `concord::api!`: a base, scopes, endpoints, and where each input goes on the wire.
 The macro generates a client type, one method for each endpoint, and one error type; `reqwest` sends the requests. An endpoint method returns the client's `Call<E>`, where `E` is the endpoint's type.
 
-This checkout identifies itself as `5.0.0-rc.1` and has publishing disabled.
-From the parent of the `concord_api` checkout, run `cargo new --edition 2021 tasks-demo`,
-then `cd tasks-demo`. Replace the empty `[dependencies]` section of `Cargo.toml` with
-the following, adjusting the path if you named the checkout differently.
+This checkout is the 5.0.0 release candidate for the stable 5.x line; registry publication is disabled until release qualification and owner approval. Clone the [repository](https://github.com/gqsnt/concord_api), check out the intended revision, and use the adjacent source path `concord-api = { path = "../concord_api/concord-api" }` until registry publication. Once 5.0.0 is published, use the version dependency below. Create a project with `cargo new --edition 2021 tasks-demo`, enter it and replace its dependencies with:
 
 ```toml
 [dependencies]
-concord-api = { path = "../concord_api/concord-api" }
+concord-api = "5.0.0"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```

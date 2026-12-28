@@ -41,14 +41,11 @@ For a few independent operations, a method per request can be the simplest clien
 
 ## Install
 
-This checkout identifies itself as `5.0.0-rc.1` and has publishing disabled. Clone the repository (`git clone https://github.com/gqsnt/concord_api`) and check out the revision you intend to use. A local candidate must be merged or pushed before others can obtain that revision from GitHub.
-From the parent of the `concord_api` checkout, run `cargo new --edition 2021 tasks-demo`,
-then `cd tasks-demo`. Replace the empty `[dependencies]` section of `Cargo.toml` with
-the following, adjusting the path if you named the checkout differently.
+This checkout is the 5.0.0 release candidate for the stable 5.x line; registry publication is disabled until release qualification and owner approval. Clone the [repository](https://github.com/gqsnt/concord_api), check out the intended revision, and use the adjacent source path `concord-api = { path = "../concord_api/concord-api" }` until registry publication. Once 5.0.0 is published, use the version dependency below. Create a project with `cargo new --edition 2021 tasks-demo`, enter it and replace its dependencies with:
 
 ```toml
 [dependencies]
-concord-api = { path = "../concord_api/concord-api" }
+concord-api = "5.0.0"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
@@ -128,7 +125,7 @@ compression, multipart, credentials, signing, limits, proxies and Tower.
 
 ## Known limits
 
-- Release candidates can break compatibility. Pin the checkout revision and review [Unreleased](CHANGELOG.md#unreleased) before updating.
+- Pin the checkout revision and review [the 5.0.0 changes](CHANGELOG.md#500) before updating from the earlier release candidate. Stable-version compatibility follows the [version policy](docs/guide/compatibility.md).
 - No test calls a real API: every test runs against a fake, a script or a local server.
 - Generated text and list setters link to a versioned docs.rs page for `concord::arg::Arg`. Until publication, run `cargo doc -p concord-api --no-deps` and open `target/doc/concord/arg/index.html`.
 - The repository checks an editor's completion of a generated call's methods and its hover on their signatures; completion and go to definition inside `api! { }` itself are not checked.

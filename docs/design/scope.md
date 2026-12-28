@@ -195,7 +195,7 @@ None of these is in Concord today, and none has been ruled out. Each can be adde
 
 ## Known limits
 
-- **Publishing is disabled.** The workspace version is `5.0.0-rc.1`.
+- **Publishing is disabled.** The workspace version is `5.0.0`.
 - **No test calls a real API.** Real waits and redirects are tested with real sockets on `127.0.0.1`. The suite also exercises a stalled TLS handshake. The descriptions of real APIs in [the examples](../examples/README.md) are compiled, not called.
 - **Editor support inside `api! { }` has not been verified.** What the macro does for an editor, and what is still unknown, is in [the editor](../internals/macro.md#the-editor).
 - **Build costs depend on client size.** See [size and compile time](../internals/macro.md#size-and-compile-time) and the [larger synthetic measurements](../../CHANGELOG.md#performance).

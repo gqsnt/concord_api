@@ -99,7 +99,7 @@ By default, `concord::Http` does not decompress: it sends no `Accept-Encoding`, 
 
 ```toml
 [dependencies]
-concord-api = { path = "../concord_api/concord-api", features = ["gzip"] }
+concord-api = { version = "5.0.0", features = ["gzip"] }
 ```
 
 ```rust

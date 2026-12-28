@@ -18,11 +18,11 @@ flavor of `#[tokio::test]`). `Script` also works on a multi-thread runtime
 one record behind a lock, the scripted attempts are played in the order the requests reach it,
 and its waits (`after`, `pause`) then take real time, since the clock is not paused.
 
-For an application next to the repository checkout, add the test kit from the same revision as the client.
+Use the same release as the client. Before registry publication, use the adjacent source dependency `concord-testkit = { path = "../concord_api/concord-testkit" }`; the version dependency below is for use after publication.
 
 ```toml
 [dev-dependencies]
-concord-testkit = { path = "../concord_api/concord-testkit" }
+concord-testkit = "5.0.0"
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 ```
 

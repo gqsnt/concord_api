@@ -5,12 +5,12 @@
 //!
 //! ```toml
 //! [dependencies]
-//! concord-api = { path = "../concord_api/concord-api" }
+//! concord-api = "5.0.0"
 //! serde = { version = "1", features = ["derive"] }
 //! tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 //!
 //! # Here for the example; in a project, under [dev-dependencies], for the tests.
-//! concord-testkit = { path = "../concord_api/concord-testkit" }
+//! concord-testkit = "5.0.0"
 //! # `test-util` enables `start_paused` for this example's virtual time.
 //! ```
 #![allow(clippy::print_stdout)] // An example prints what it shows.

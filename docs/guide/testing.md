@@ -51,11 +51,11 @@ Your own reader is tested on its own, without a client, on a response made by `c
 
 ## What to add to `Cargo.toml`
 
-`fake` and `reply` are in `concord-api`. The test kit is a separate crate, for your tests only: a dev-dependency, never a dependency of your library. Use the same checkout as the [quick start](../../README.md#install).
+`fake` and `reply` are in `concord-api`. The test kit is a separate crate, for your tests only: a dev-dependency, never a dependency of your library. Use the same release as the client. Until registry publication, follow the adjacent source path instructions in the [quick start](../../README.md#install).
 
 ```toml
 [dev-dependencies]
-concord-testkit = { path = "../concord_api/concord-testkit" }
+concord-testkit = "5.0.0"
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 ```
 

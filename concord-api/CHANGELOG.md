@@ -2,7 +2,7 @@
 
 The five crates of Concord share one version and one changelog: [CHANGELOG.md](https://github.com/gqsnt/concord_api/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 5.0.0
 
 New feature-independent body writers, reader limit accessors and a URL spelling check are available through `concord::body`, `concord::read` and `concord::transfer`. The quick start runs against a fake transport.
 
