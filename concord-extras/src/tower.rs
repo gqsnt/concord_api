@@ -205,7 +205,7 @@ mod tests {
             local: std::cell::Cell::new(0),
         });
         let mut first = Box::pin(transport.send(request(), info()));
-        let mut second = Box::pin(transport.send(request(), info()));
+        let mut second = std::pin::pin!(transport.send(request(), info()));
         assert!(pending(first.as_mut()));
         assert!(pending(second.as_mut()));
         drop(first);

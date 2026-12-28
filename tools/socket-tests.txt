@@ -154,3 +154,5 @@ wire::contracts retries::c6_2_a_body_cut_after_the_head_is_class_body_with_its_s
 wire::contracts retries::c6_2_a_body_cut_after_the_head_is_class_body_with_its_status_over_http2
 wire::contracts retries::c6_2_a_connection_dropped_before_the_head_is_connect_and_may_have_been_sent_over_http1
 wire::contracts retries::c6_2_a_connection_dropped_before_the_head_is_connect_and_may_have_been_sent_over_http2
+real-apis::design hand::endpoints::the_twelve_operations_after_the_edits
+real-apis::design hand::flat::four_reads_on_a_local_server

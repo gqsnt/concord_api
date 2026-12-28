@@ -32,6 +32,10 @@ and exact-text fixtures with `python3 -B tools/doc_examples.py` beneath
 under `target/`. Trybuild checks the full diagnostic for every fixture, including
 on Rust 1.96. The shared compiler snapshot helper selects a sibling
 `*.rust-1.NN.stderr` when that Rust minor release renders a fixture differently.
+For Rust 1.101.0, use the 1.101 snapshot when present, then the shared
+1.100 text, then the common text. This selection happens before compilation.
+A mismatch always fails the test. Other minors use only their own alternate
+and the common text.
 Keep the common snapshot and add an alternate only after checking that every
 difference comes from rustc. An intentional Concord message change requires
 reviewing the common snapshot and every alternate that covers the fixture.

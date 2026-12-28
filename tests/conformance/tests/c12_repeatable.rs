@@ -1216,7 +1216,7 @@ impl Transport for EarlyResponse {
         let body = request.body_mut().take().unwrap();
         *self.upload.lock().unwrap() = Some(std::thread::spawn(move || {
             let stream = reqwest::Response::from(http::Response::new(body)).bytes_stream();
-            let mut stream = Box::pin(stream);
+            let mut stream = std::pin::pin!(stream);
             let waker = std::task::Waker::noop();
             assert!(matches!(
                 stream.as_mut().poll_next(&mut Context::from_waker(waker)),
@@ -2098,7 +2098,7 @@ async fn c12_14_reading_and_restoring_the_placeholder_still_fails_before_any_att
         .edit_request(|request| {
             let original = request.body_mut().take().unwrap();
             let mut response = reqwest::Response::from(http::Response::new(original));
-            let read = poll_once(Box::pin(response.chunk()).as_mut());
+            let read = poll_once(std::pin::pin!(response.chunk()));
             assert!(matches!(read, Poll::Ready(Err(_))));
             let response: http::Response<reqwest::Body> = response.into();
             *request.body_mut() = Some(response.into_body());

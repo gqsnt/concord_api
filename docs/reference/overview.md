@@ -11,7 +11,7 @@ Keep this page open when you use Concord and have read the tour. It sums up what
 3. Every request is built from the description, so each promise is enforced in one place, for every endpoint.
 4. The macro knows no data format, authentication scheme or pager: `json`, `Json` and `by_offset` are ordinary Rust items, and you can replace them with your own.
 5. It is built on `reqwest`, and is async only, on Tokio.
-6. You depend on the package `concord-api` (`concord-api = "5.0.0-rc.1"`); in code, the library is named `concord`.
+6. [Depend on the package `concord-api`](../../README.md#install) and use `concord` in code.
 
 ```rust
 use concord::Json;
@@ -237,6 +237,6 @@ A fact of the API that every caller shares belongs in the description; state tha
 
 → [Scope and limits](../design/scope.md).
 
-Limits of this release, `5.0.0-rc.1`: the crates are not on crates.io yet; no test calls a real API; editor support inside `api! { }` has not been verified.
+This checkout reports `5.0.0-rc.1` and disables publishing. The tests use fixtures and loopback servers. Editor support inside `api! { }` has not been verified.
 
 See [Alternatives](../design/alternatives.md) for why each choice was made, and for the strongest alternative to each.

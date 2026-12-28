@@ -1247,7 +1247,7 @@ mod contract_tests {
                     )
                     .unwrap()
                     .send();
-                let mut sending = Box::pin(sending);
+                let mut sending = std::pin::pin!(sending);
                 // Freeze time during real I/O; advance only the retry backoff.
                 // Auto-advance could otherwise outrun the server's OS thread.
                 let response = loop {

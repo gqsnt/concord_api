@@ -4,7 +4,7 @@ For contributors checking or releasing Concord: these tools run the checks and m
 
 *[Concord](../README.md) · contributor tools*
 
-Cargo work is offline; generated reports and scratch copies stay under `target/`.
+Cargo work is offline. Generated reports and scratch copies stay under `target/` except for temporary consumer projects in CI (`RUNNER_TEMP`).
 
 Set `CONCORD_SKIP_SOCKETS=1` for `just test`, `just gate`, `just mutants --jobs 1`,
 or `just release` when local TCP sockets are unavailable. The gate reports the
@@ -19,7 +19,7 @@ available, leave the variable unset so every case and mutation runs.
 - `mutate.py`: apply one catalogue mutation to a scratch copy and require a test or compilation failure.
 - `mutations/`: source faults and runner tests; see its README to add a mutation.
 - `sockets.py` and `socket-tests.txt`: shared explicit socket selectors and server-doctest locations.
-- `package.py`: inspect, unpack, and build the five release archives without uploading them.
+- `package.py`: inspect, unpack and check the five release archives with Python 3.13 or later. Run both README quick starts and [a text call](consumer.rs) against the archived code without uploading anything.
 - `features.py`: check the feature flags passed to reqwest individually and together, and check detached crates on stable and Rust 1.96.
 - `panics.py`: inventory panic-prone production operations and check their local safety reasons.
 - `docs.py`: check public API documentation and rendered facade pages.

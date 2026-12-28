@@ -1963,7 +1963,7 @@ mod watched {
             .with_middleware(concord::limit::Limit::new().max_in_flight(1))
             .with_middleware(seeded().rejected_when(counted(&calls, false)));
         let empty = client.get().send_raw().await.unwrap();
-        let mut next = Box::pin(client.get().send());
+        let mut next = std::pin::pin!(client.get().send());
         assert_eq!(next.as_mut().now_or_never().unwrap().unwrap(), "next");
         drop(empty);
     }

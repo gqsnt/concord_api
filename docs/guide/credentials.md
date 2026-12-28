@@ -191,7 +191,7 @@ let documents = Documents::new()
 
 ```toml
 [dependencies]
-concord-api = { git = "https://github.com/gqsnt/concord_api", features = ["auth"] }
+concord-api = { path = "../concord_api/concord-api", features = ["auth"] }
 ```
 
 | | |
@@ -284,34 +284,28 @@ if let Some(RotationError::Renewal(renewal)) = RotationError::find(&error) {
 
 ### An exchange that was not sent
 
-On a call to the token endpoint described with `api!`, `.map_err(RenewalError::from_call)?` in place of `?` returns `RenewalError::NotSent` when `error.tries() == 1 && error.request_not_sent()`: the call failed on its first and only attempt, and Concord states that nothing of it was sent. A failure states it when the request was blocked before it was sent, for example by a `Limit` on the token client; when `concord::Http` recognizes the failure as one of its connector's (the connection was not made: refused, a host name not resolved, a failed TLS handshake or proxy, its connect timeout); or when a transport or middleware of your own states it with `TransportError::not_sent()`, which it may do after it opened a connection too, as long as no byte of the request was written and none can still be written. The call's error reports it only when the failure that ends the call states it, every send that Concord saw during that attempt ended with a failure that states it, no copy of the attempt's `TryInfo` is still held when the attempt ends, and no earlier attempt or page may have written anything ([C9.5](../reference/contracts.md#c9-the-transport-and-tests)). Every other error is `Failed`: with `Http`, a connection that broke after it was made; a `Connect` error from a `reqwest::Client` used as the transport; a timeout of the call or of the response; any response; and an error after a retry or on a later page. The class of an error alone never decides whether a request may be sent again.
+On a call to the token endpoint described with `api!`, `.map_err(RenewalError::from_call)?` in place of `?` returns `RenewalError::NotSent` when `error.tries() == 1 && error.request_not_sent()`: the call failed on its first and only attempt, and Concord states that nothing of it was sent. A failure states it when the request was blocked before it was sent, for example by a `Limit` on the token client, or when a transport or middleware of your own states it with `TransportError::not_sent()`, which it may do after it opened a connection too, as long as no byte of the request was written and none can still be written. The call's error reports it only when the failure that ends the call states it, every send that Concord saw during that attempt ended with a failure that states it, no copy of the attempt's `TryInfo` is still held when the attempt ends, and no earlier attempt or page may have written anything ([C9.5](../reference/contracts.md#c9-the-transport-and-tests)). Every other error becomes `Failed`. This includes connection failures and connect timeouts from `Http` or a `reqwest::Client`, a timeout of the call or response, and an error after a retry. The class of an error alone never decides whether a request may be sent again.
 
 **What "not sent" does not cover.**
 
-- `false` means "maybe sent", and includes "unknown": Concord states the fact only where it can show it. Some failures leave it `false` although no byte left: a Build error, a `reqwest::Client` of your own as the transport, a timeout of the call or of the response, a failure that `concord::Http` does not recognize as one of its connector's (an error chain that it does not expect, HTTP/3), a copy of the attempt's `TryInfo` that a middleware still holds when the attempt ends, and an earlier attempt or page that may have sent something. To trace an attempt, keep `info.endpoint()` and `info.number()`, not the `TryInfo`.
+- `false` means "maybe sent", and includes "unknown": Concord states the fact only where it can show it. Some failures leave it `false` although no byte left: a Build error, a `reqwest::Client` of your own as the transport, a timeout of the call or of the response, a connection failure in `concord::Http`, a copy of the attempt's `TryInfo` that a middleware still holds when the attempt ends, and an earlier attempt or page that may have sent something. To trace an attempt, keep `info.endpoint()` and `info.number()`, not the `TryInfo`.
 - It is about one call. `from_call` needs one attempt, so give the token client no retry policy. A call made with `concord::transfer::at` states it about itself only. Another call that carried the same refresh token is not covered.
 - A middleware layer or a transport of your own that states `not_sent()` or `blocked()`, or forwards such a failure, first accounts for every send that it made or still holds, through the chain, beside it, or with a transport of its own (the rustdoc of `concord::Middleware` says which sends Concord sees). A false statement makes the same refresh token be used twice.
-- For `concord::Http`, the statement rests on how `reqwest`, `hyper-util`, `hyper` and `h2` report a connection that could not be made, read in the versions of Concord's own `Cargo.lock` (`reqwest` 0.13.5, `hyper-util` 0.1.21, `hyper` 1.12.0, `h2` 0.4.20). The `Cargo.lock` of your application decides the versions that it builds with.
 
 **A wrong "not sent" costs the account.** It makes `Rotating` send the same refresh token again. If the server had in fact received it, that token is consumed, and a provider that sees a consumed refresh token used again usually revokes every token of the account: the user must sign in again, and every other session of the account ends with it. Say "not sent" only when you know that no byte of the request was written.
 
-An exchange written with `reqwest` directly can say it for a failed connection, under these conditions only: the exchange sends one request; the client follows no redirect and does not retry (`reqwest`'s own retries of a request are off); the request body is buffered (a form, not a stream); the client uses `reqwest`'s own connector (the example needs `reqwest`'s feature `form`), without a connector or connection layer of your own; and nothing is sent as TLS early data. Then a connection that could not be made fails before the request is written:
+For an exchange written directly with `reqwest`, disable redirects and retries and treat a send error as uncertain delivery. Neither `is_connect()` nor `is_timeout()` proves that no bytes left. Leave the marker in place and require reauthorization. With the `form` feature of `reqwest`, the exchange can send the request like this.
 
 ```rust
 let http = reqwest::Client::builder()
     .redirect(reqwest::redirect::Policy::none())
     .retry(reqwest::retry::never())
     .build()?;
-// In the exchange:
 let reply = http.post(token_url)
     .form(&[("grant_type", "refresh_token"), ("refresh_token", &*exchange.refresh().expose())])
     .send()
     .await
-    .map_err(|e| if e.is_connect() && !e.is_timeout() {
-        RenewalError::not_sent(e.without_url())                // no connection: nothing was written
-    } else {
-        RenewalError::failed(e.without_url())
-    })?;
+    .map_err(|e| RenewalError::failed(e.without_url()))?;
 ```
 
 The promise to save or return a replacement begins when the exchange future yields its pair. Concord cannot protect a pair that the author's exchange code loses before yielding it. Concord catches a panic when it destroys an author's value; if destroying that panic's payload also panics, Concord cannot contain the second panic.

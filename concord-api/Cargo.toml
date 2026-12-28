@@ -5,7 +5,6 @@ version.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-documentation = "https://docs.rs/concord-api"
 publish.workspace = true
 description = "Typed HTTP API clients from one nested description. The crate to depend on: the macro, the engine and the shipped readers, writers and pagers."
 readme = "README.md"

@@ -9,7 +9,7 @@
 //! |---|---|
 //! | `concord-macros` | [`api!`]. It knows the tree, the statements and the inputs, but nothing about the expressions on their right-hand side. |
 //! | `concord-core` | The values and traits of a call: [`Secret`], [`Base`], [`Body`], [`Reader`], [`Retry`], [`Error`], [`Pages`], [`page::Pager`], [`Middleware`], [`Transport`], [`Http`]; [`fake`] and [`reply`] for tests. |
-//! | `concord-extras` | The shipped implementations: `json`, `form`, `bracket_form`, `bracket_pairs`, `json_lines`, optional `gzip`, `multipart`, `multipart_mixed` and `multipart_related`; `Json`, [`struct@Text`], [`struct@Binary`], [`read::Stream`], `read::JsonLines`, [`read::Sse`]; [`by_offset`], [`by_offset_limit`], [`page::by_offset_total`], [`by_page`], [`by_page_bounds`], [`by_cursor`], [`by_link`], [`by_next_url`] and what they return, [`page::Paging`]; [`basic`]; optional `auth` (with rotating credentials under `rotating`), `sign` and `limit`; [`transfer`]. These use public traits and helpers, including [`Body::get_content_type`] for `gzip`. The Tower adapter uses a hidden core helper for the URL of a response, and [`transfer::at_call`] uses one to build an error in the destination client's error type. |
+//! | `concord-extras` | The shipped implementations: [`body::text`], [`body::html`], [`body::xml`], [`body::octets`], `json`, `form`, `bracket_form`, `bracket_pairs`, `json_lines`, optional `gzip`, `multipart`, `multipart_mixed` and `multipart_related`; `Json`, [`struct@Text`], [`struct@Binary`], [`read::Stream`], `read::JsonLines`, [`read::Sse`]; [`by_offset`], [`by_offset_limit`], [`page::by_offset_total`], [`by_page`], [`by_page_bounds`], [`by_cursor`], [`by_link`], [`by_next_url`] and what they return, [`page::Paging`]; [`basic`]; optional `auth` (with rotating credentials under `rotating`), `sign` and `limit`; [`transfer`]. These use public traits and helpers, including [`Body::get_content_type`] for `gzip`. The Tower adapter uses a hidden core helper for the URL of a response, and [`transfer::at_call`] uses one to build an error in the destination client's error type. |
 //!
 //! The reader `Stream` is named through its module, [`read::Stream`]: at the root, its name would
 //! clash with the `Stream` trait that most async code imports.
@@ -60,8 +60,8 @@
 //! - **A wait longer than the time left.** A wait before another attempt (the backoff, or a
 //!   `Retry-After`) that would end after the call's `timeout` is not started: the call
 //!   returns the last outcome at once, such as the `429` itself with its
-//!   [`Error::retry_after`], rather than a timeout; a `Retry-After` over 60 seconds is never
-//!   waited for.
+//!   [`Error::retry_after`], rather than a timeout. The default ceiling for a `Retry-After`
+//!   is 60 seconds. [`Retry::max_retry_after`] changes it.
 //! - **A stream and the timeout.** The call timeout (`with_timeout`) bounds the whole
 //!   call, so it keeps running while you read a [`ByteStream`] from `read Stream;`, until the
 //!   stream ends.
@@ -194,10 +194,6 @@ pub mod base {
 /// The body of a request as a value, and the optional request body writers.
 pub mod body {
     pub use concord_core::body::*;
-    // Without a writer feature this import is empty. It has no condition of its own,
-    // so that docs.rs shows only the feature of each writer.
-    // PANIC-SAFETY: No panic lint is relaxed; an empty import is allowed.
-    #[allow(unused_imports)]
     pub use concord_extras::body::*;
 }
 

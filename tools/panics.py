@@ -214,7 +214,8 @@ def compiler_check():
                 "-W", "clippy::cast_possible_wrap", "-W", "clippy::cast_sign_loss",
                 "-W", "clippy::indexing_slicing"]
     env = os.environ.copy()
-    env.update(CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS="4", CARGO_TARGET_DIR=str(REPO_ROOT / "target"))
+    env.setdefault("CARGO_BUILD_JOBS", "4")
+    env.update(CARGO_NET_OFFLINE="true", CARGO_TARGET_DIR=str(REPO_ROOT / "target"))
     result = subprocess.run(command, cwd=REPO_ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     (REPO_ROOT / "target/panics-clippy.jsonl").write_text(result.stdout)
     missing = set()

@@ -51,17 +51,19 @@ Your own reader is tested on its own, without a client, on a response made by `c
 
 ## What to add to `Cargo.toml`
 
-`fake` and `reply` are in `concord-api`. The test kit is a separate crate, for your tests only: a dev-dependency, never a dependency of your library. Until the crates are published on crates.io, it comes from the repository:
+`fake` and `reply` are in `concord-api`. The test kit is a separate crate, for your tests only: a dev-dependency, never a dependency of your library. Use the same checkout as the [quick start](../../README.md#install).
 
 ```toml
 [dev-dependencies]
-concord-testkit = { git = "https://github.com/gqsnt/concord_api" }
+concord-testkit = { path = "../concord_api/concord-testkit" }
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 ```
 
-Once the crates are published, the first line becomes `concord-testkit = "5.0.0-rc.1"`. `test-util` is the Tokio feature that `start_paused` needs.
+`test-util` is the Tokio feature that `start_paused` needs.
 
 ## A script: a transport with virtual time
+
+For common replies, use `script.ok_text(bytes)`, `ok_json(bytes)`, `created_json(bytes)` or `no_content()`. Pass encoded JSON bytes. Call `script.request_count()` to count received requests and `script.assert_exhausted()` to fail a test on unused steps. A recorded request exposes its `path()`, optional `query()` and `body_text()` for a buffered UTF-8 body.
 
 `Script` plays back the attempts that a test scripts, one per send, in the order they were written, and records every request it receives. Under `#[tokio::test(start_paused = true)]`, time advances only when the test or the engine sleeps, so a one-hour wait takes no real time.
 

@@ -20,7 +20,7 @@ DOC = TARGET / "doc"
 ENV = {
     **os.environ,
     "CARGO_NET_OFFLINE": "true",
-    "CARGO_BUILD_JOBS": "4",
+    "CARGO_BUILD_JOBS": os.environ.get("CARGO_BUILD_JOBS", "4"),
     "CARGO_TARGET_DIR": str(TARGET),
     "RAYON_NUM_THREADS": "4",
 }
@@ -206,7 +206,7 @@ def editor_project():
     sysroot_src = Path(sysroot) / "lib/rustlib/src/rust/library"
     if not sysroot_src.is_dir():
         raise SystemExit(f"call-editor requires rust-src at {sysroot_src}")
-    lines = cargo("check", "--workspace", "-j", "4", "--message-format=json").splitlines()
+    lines = cargo("check", "--workspace", "--message-format=json").splitlines()
     messages = [json.loads(line) for line in lines]
     metadata = json.loads(cargo("metadata", "--format-version", "1"))
     build = {m["package_id"]: m for m in messages if m["reason"] == "build-script-executed"}
@@ -521,7 +521,7 @@ def check_links():
     shutil.rmtree(links / "doc", ignore_errors=True)
     env = {**ENV, "CARGO_TARGET_DIR": str(links)}
     for package in ("tour-gen", "concord-api"):
-        subprocess.check_output(["cargo", "doc", "--offline", "-j", "4", "--no-deps", "-p", package],
+        subprocess.check_output(["cargo", "doc", "--offline", "--no-deps", "-p", package],
                                 cwd=ROOT, env=env)
     version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
     if not (links / "doc" / ARG_PAGE).is_file():
@@ -536,7 +536,7 @@ def check_links():
 
 
 def check_search():
-    cargo("doc", "-j", "4", "-p", "call_docs_api", "--no-deps")
+    cargo("doc", "-p", "call_docs_api", "--no-deps")
     subprocess.run(
         ["node", str(Path(__file__).with_name("rustdoc_search.cjs")), str(DOC)],
         check=True,
@@ -558,7 +558,7 @@ def check_search():
             )
     print("Rustdoc search finds Top::count and its signature shows the authored type.")
     check_links()
-    cargo("doc", "-j", "4", "-p", "tour-gen", "--no-deps", cwd=ROOT)
+    cargo("doc", "-p", "tour-gen", "--no-deps", cwd=ROOT)
     violations = []
     for client, problem in [("tasks", None), ("feed", None), ("files", None),
                             ("riot", "RiotProblem"), ("shapes", "ShapesProblem")]:

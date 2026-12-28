@@ -5,7 +5,6 @@ version.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-documentation = "https://docs.rs/concord-extras"
 publish.workspace = true
 description = "Concord's writers, bounded readers, pagers, credential renewal, shared limits and returned-URL checks. Depend on `concord-api` instead."
 readme = "README.md"

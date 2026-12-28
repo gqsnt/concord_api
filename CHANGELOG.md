@@ -38,6 +38,13 @@ Upgrading from 5.0.0-rc.1: the changes that stop a program from compiling come f
 
 ### Added
 
+- **Buffered request bodies without feature flags.** `concord::body::text`, `concord::body::html` and `concord::body::xml` set UTF-8 media types. `concord::body::octets` sets `application/octet-stream`.
+- **Reader limits.** `concord::Binary::max_bytes`, `concord::Json::max_bytes` and `concord::Text::max_bytes` return the configured limit, or `None` for the default 10 MiB. The same methods are available as `concord::read::Binary::max_bytes`, `concord::read::Json::max_bytes` and `concord::read::Text::max_bytes`.
+- **Returned URLs.** `concord::transfer::is_valid_url` checks the same text rules as `at`. The engine still checks the origin when building a request.
+- **Header values in the extras crate.** `concord_extras::bearer` and `concord_extras::api_key` return a `Secret`. Both require a direct dependency on `concord-extras`.
+- **Scripted responses.** `concord_testkit::Script::ok_text`, `concord_testkit::Script::ok_json`, `concord_testkit::Script::created_json` and `concord_testkit::Script::no_content` prepare common responses. `concord_testkit::Script::request_count` counts received requests and `concord_testkit::Script::assert_exhausted` panics if attempts remain unused. The module paths are `concord_testkit::script::Script::ok_text`, `concord_testkit::script::Script::ok_json`, `concord_testkit::script::Script::created_json`, `concord_testkit::script::Script::no_content`, `concord_testkit::script::Script::request_count` and `concord_testkit::script::Script::assert_exhausted`.
+- **Recorded requests.** `concord_testkit::script::Request::path` and `concord_testkit::script::Request::query` borrow the URL components. `concord_testkit::script::Request::body_text` borrows a buffered body when it is valid UTF-8.
+
 - **An optional whole request body.** A body writer can return `Option<B>` or `Result<Option<B>, E>`, where `B` implements `IntoBody`. `None` omits the body and its inferred content type. Explicit headers keep their usual rules. For a borrowed `Option<Body>`, write `body payload.as_ref();`. [Send a body](docs/guide/bodies.md#a-body-that-is-sent).
 - **An edit of the next call can fail.** `concord::page::Paging::try_map_next` adds a fallible edit to the next call. Edits from `map_next` and `try_map_next` run in the order you write them. The first failure skips later edits, and the caller gets the page that arrived, then the error. With `mismatch("…")`, read the supplied text with `reason()`. The printed error omits that text. [Pages](docs/guide/pages.md#the-shipped-pagers).
 - **Page numbers reported by the server.** `concord::by_page_bounds`, also available as `concord::page::by_page_bounds`, advances from the reported current page and stops when the bounds are missing or the current page reaches or passes the last. The pager needs no `IntoItems`. [Pages](docs/guide/pages.md#the-line-to-write).
@@ -66,6 +73,10 @@ Upgrading from 5.0.0-rc.1: the changes that stop a program from compiling come f
 - **Large generated clients compile faster and with less memory.** On a synthetic client of 3,000 endpoints, a first `cargo check` takes about 30 seconds and 2.5 GiB of memory, against about 45 seconds and 7.6 GiB before; at 1,000 endpoints, about 8 seconds and under 1 GiB, against about 10 seconds and 1.2 GiB. The time now grows roughly in line with the number of endpoints.
 
 ### Documentation
+
+- The [design walkthrough](docs/design.html) includes checked Rust excerpts and [Riot request fixtures](tests/real-apis/tests/design.rs). The [pull request example](concord-api/examples/pull_request.rs) uses a header override to request two representations at one URL.
+- The [CI matrix](CONTRIBUTING.md#continuous-integration) separates pull request checks from release qualification. Packaging runs both README examples and a text call without defaults against the extracted libraries.
+- The delivery rules in C7.1, C9.5 and C12.6 now reflect the existing behavior for connection failures. The credentials guide no longer treats a reqwest error as proof that a refresh token can be reused.
 
 - For an API that guarantees full nonfinal pages and a default size of 20, use `paginate by_offset(start).stop_on_short_page(count, 20);`. An omitted count stays off the request and a short page ends the walk.
 

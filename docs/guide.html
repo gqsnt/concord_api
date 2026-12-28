@@ -1390,13 +1390,15 @@ tbody td.col-concord { background: color-mix(in srgb, var(--pine-soft) 50%, var(
 
 <h3 id="add-it-to-a-project"><a class="anchor" href="#add-it-to-a-project">Add it to a project</a></h3>
 
+<p>These paths assume your project sits next to the <code>concord_api</code> checkout. Adjust the paths to match your directory names.</p>
+
 <figure class="spec role-toml"><figcaption class="spec-head"><span class="spec-left"><span class="role-badge">Cargo.toml</span><span class="spec-title">Cargo.toml</span></span><span class="spec-src">dependencies</span></figcaption><pre><code>[dependencies]
-concord-api = { git = "https://github.com/gqsnt/concord_api" }
+concord-api = { path = "../concord_api/concord-api" }
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]
-concord-testkit = { git = "https://github.com/gqsnt/concord_api" }</code></pre></figure>
+concord-testkit = { path = "../concord_api/concord-testkit" }</code></pre></figure>
 
 <p>The package is <code>concord-api</code>; the crate name you import in Rust is <code>concord</code>. Concord requires Rust <code>1.96</code> and a Tokio runtime to send a call. <code>json</code>, <code>form</code>, <code>rustls</code>, <code>http2</code>, and <code>system-proxy</code> are enabled by default; see <a href="#cargo-features">Cargo features</a> for the rest.</p>
 

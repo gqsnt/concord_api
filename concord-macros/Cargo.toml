@@ -5,7 +5,6 @@ version.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-documentation = "https://docs.rs/concord-macros"
 publish.workspace = true
 description = "The macro `concord::api!`: it reads a nested description of an HTTP API and writes a typed client. Depend on `concord-api` instead."
 readme = "README.md"
