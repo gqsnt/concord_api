@@ -43,13 +43,104 @@ class RunnerError(Exception):
     """An invalid catalog or baseline/infrastructure failure, not a caught mutant."""
 
 
-class WatchdogTimeout(RunnerError):
-    """An expired external watchdog is not evidence that a semantic check failed."""
+class Inconclusive(RunnerError):
+    """The command failed without establishing a contract violation."""
 
     def __init__(self, reason, passed=0, skipped=0):
         super().__init__(reason)
         self.passed = passed
         self.skipped = skipped
+
+
+class WatchdogTimeout(Inconclusive):
+    """An expired external watchdog cannot establish a semantic failure."""
+
+
+def compiler_error(output):
+    """Cargo also exits unsuccessfully for setup, linker and process failures."""
+    for line in output.splitlines():
+        if not line.startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get("reason") != "compiler-message":
+            continue
+        message = event.get("message")
+        if not isinstance(message, dict) or message.get("level") != "error":
+            continue
+        spans = message.get("spans")
+        if isinstance(spans, list) and any(
+                isinstance(span, dict) and isinstance(span.get("file_name"), str)
+                and span["file_name"].strip() and type(span.get("line_start")) is int
+                and span["line_start"] > 0 for span in spans):
+            return True
+    return False
+
+
+def failed_test(output):
+    # Doctest names include spaces. Nested compiler fixtures can print between
+    # the test name and its result, leaving only the final libtest summary.
+    failed = re.search(r"^test (.+?) \.\.\. FAILED$", output, re.MULTILINE)
+    if failed:
+        return failed[1]
+    if re.search(r"^test result: FAILED\. \d+ passed; [1-9]\d* failed;", output, re.MULTILINE):
+        return "libtest failure"
+    return None
+
+
+def probe_failed(check, output):
+    if check == "surface":
+        # unittest reports assertion failures and exceptions separately.
+        return (re.search(r"^FAIL: test_\w+ \(tools\.test_(?:public_surface|extensions)\.", output, re.MULTILINE)
+                and re.search(r"^AssertionError(?::|$)", output, re.MULTILINE)
+                and re.search(r"^FAILED \(failures=[1-9]\d*\)\s*\Z", output, re.MULTILINE))
+    if check == "docs-pages":
+        return (re.search(r"^DOCS: (?:missing concord::arg::Arg page|Arg blanket implementations became visible in \S+\.html)\s*\Z",
+                          output, re.MULTILINE)
+                or (re.search(r"^DOCS: [1-9]\d* name-only comments$", output, re.MULTILINE)
+                    and output.rstrip().endswith("DOCS: facade Arg page exists; blanket implementations are hidden")))
+    if compiler_error(output):
+        return True
+    if check == "allocations":
+        return re.search(
+            r"panicked at [^\n]*macro_get\.rs:\d+:\d+:\n"
+            r"(?:allocation regression: \d+ added|scalar template storage allocated an extra collection|"
+            r"ordinary stream (?:construction|materialization|construction and materialization) allocated \d+ times; legacy .*|"
+            r"assertion `left == right` failed)$", output, re.MULTILINE)
+    return failed_test(output)
+
+
+def check_exit(code, output, stage, passed=0, skipped=0):
+    """Require evidence from the failing command, including for nested probes."""
+    if code < 0:
+        raise Inconclusive(f"{stage}: killed by signal {-code}", passed, skipped)
+    # Cargo can report a killed child as exit 101. Reject infrastructure
+    # failures even when some tests had already failed before the interruption.
+    problem = re.search(
+        r"\(signal: \d+|\bSIGKILL\b|\(os error \d+\)|Os \{ code: \d+, kind: \w+|"
+        r"^error: (?:could not execute process|failed to run custom build command|failed to download)|"
+        r"^(?:OSError|PermissionError|FileNotFoundError|TimeoutError):", output, re.MULTILINE)
+    if code not in (1, 101) or problem:
+        detail = f" ({problem[0]})" if problem else ""
+        raise Inconclusive(f"{stage}: process exit {code}{detail}", passed, skipped)
+    if stage != "surface" and "Traceback (most recent call last):" in output:
+        raise Inconclusive(f"{stage}: Python traceback (exit {code})", passed, skipped)
+    if stage in EXTRA_CHECKS:
+        if probe_failed(stage, output):
+            return f"{stage} regression check"
+        missing = "probe assertion or diagnostic"
+    elif stage == "build":
+        if compiler_error(output):
+            return "compile error"
+        missing = "rustc error with a source span"
+    else:
+        failed = failed_test(output)
+        if failed:
+            return f"{stage}::{failed}"
+        missing = "libtest failure"
+    raise Inconclusive(f"{stage}: exit {code}, no {missing}", passed, skipped)
 
 
 def positive(text):
@@ -221,17 +312,29 @@ class Worker:
         return commands
 
     def suite(self, label, checks=()):
+        passed = skipped = 0
+
+        def execute(command, cwd, env, log, timeout):
+            try:
+                return invoke(command, cwd, env, log, timeout)
+            except OSError as error:
+                raise Inconclusive(f"{log.name}: {error}", passed, skipped) from error
+
         logs = ROOT / "logs" / label
         logs.mkdir(parents=True, exist_ok=True)
         build_log = logs / "build.log"
         build_log.write_text("", encoding="utf-8")
         for command in self.build_commands():
-            code, timeout = invoke(command, self.source, self.env, build_log,
-                                   self.args.build_timeout)
+            offset = build_log.stat().st_size
+            code, timeout = execute(command, self.source, self.env, build_log,
+                                    self.args.build_timeout)
             if timeout:
                 raise WatchdogTimeout("build timeout")
             if code:
-                return "compile error", 0, 0
+                with build_log.open("rb") as log:
+                    log.seek(offset)
+                    output = log.read().decode("utf-8", errors="replace")
+                return check_exit(code, output, "build"), 0, 0
         binaries = {}
         libraries = {self.rustlib}
         for line in build_log.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -251,14 +354,13 @@ class Worker:
                     executable = event["executable"]
                     binaries[executable] = (package, target, event)
         if not binaries:
-            raise RunnerError(f"{label}: cargo produced no test executables; see {build_log}")
+            raise Inconclusive(f"{label}: cargo produced no test executables; see {build_log}")
         runtime_env = self.env.copy()
         for variable in ("LD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH"):
             paths = sorted(libraries)
             if runtime_env.get(variable):
                 paths.append(runtime_env[variable])
             runtime_env[variable] = os.pathsep.join(paths)
-        passed = skipped = 0
         for index, (executable, (package, target, event)) in enumerate(sorted(
                 binaries.items(), key=lambda entry: entry[1][:2])):
             log = logs / f"{index:02}-{target}.log"
@@ -271,23 +373,20 @@ class Worker:
             cwd = Path(event["manifest_path"]).parent
             # Macro integration binaries run nested offline cargo/trybuild jobs.
             timeout_budget = max(self.args.timeout, self.args.build_timeout) if package == "concord-macros" else self.args.timeout
-            code, timeout = invoke(command, cwd, runtime_env, log, timeout_budget)
+            code, timeout = execute(command, cwd, runtime_env, log, timeout_budget)
             output = log.read_text(encoding="utf-8", errors="replace")
             prefix = f"{package}::{target}"
             if timeout:
                 raise WatchdogTimeout(f"timeout in {prefix}", passed, skipped)
             if code:
-                failed = re.search(r"^test (\S+) \.\.\. FAILED", output, re.MULTILINE)
-                if failed:
-                    return f"{prefix}::{failed[1]}", passed, skipped
-                return f"test process exit {code} in {prefix}", passed, skipped
+                return check_exit(code, output, prefix, passed, skipped), passed, skipped
             summary = re.search(r"test result: ok\. (\d+) passed; .*? (\d+) filtered out", output)
             if not summary:
-                raise RunnerError(f"{label}: no libtest summary; see {log}")
+                raise Inconclusive(f"{label}: no libtest summary; see {log}", passed, skipped)
             passed += int(summary[1])
             skipped += int(summary[2])
         if not passed:
-            raise RunnerError(f"{label}: no tests ran")
+            raise Inconclusive(f"{label}: no tests ran", passed, skipped)
         for check in checks:
             env = self.env.copy()
             if check == "surface":
@@ -315,13 +414,17 @@ class Worker:
             else:
                 package = {"docs-core": "concord-core", "docs-extras": "concord-extras"}[check]
                 command = ["cargo", "test", "--offline", "--locked", "-p", package, "--all-features", "--doc"]
+            if command[0] == "cargo":
+                command.insert(2, "--message-format=json")
             log = logs / f"check-{check}.log"
             log.write_text("", encoding="utf-8")
-            code, timeout = invoke(command, self.source, env, log, self.args.build_timeout)
+            code, timeout = execute(command, self.source, env, log, self.args.build_timeout)
             if timeout:
                 raise WatchdogTimeout(f"{check} regression check (timeout)", passed, skipped)
             if code:
-                return f"{check} regression check", passed, skipped
+                output = log.read_text(encoding="utf-8", errors="replace")
+                reason = check_exit(code, output, check, passed, skipped)
+                return reason, passed, skipped
         return None, passed, skipped
 
     def mutate(self, mutation):
@@ -343,7 +446,7 @@ class Worker:
                     reason, passed, skipped = self.suite(mutation["id"], mutation.get("checks", ()))
                     result.update(status="caught" if reason else "survived", reason=reason,
                                   passed=passed, skipped=skipped)
-                except WatchdogTimeout as error:
+                except Inconclusive as error:
                     result.update(status="inconclusive", reason=str(error),
                                   passed=error.passed, skipped=error.skipped)
                 finally:
@@ -405,7 +508,7 @@ def run(args, mutations):
                 for i, future in enumerate(baselines):
                     try:
                         reason, passed, skipped = future.result()
-                    except WatchdogTimeout as error:
+                    except Inconclusive as error:
                         reason, passed, skipped = str(error), error.passed, error.skipped
                     metadata["baselines"].append(dict(worker=i + 1, passed=passed, skipped=skipped,
                                                        failure=reason, seconds=round(time.monotonic() - baseline_started, 3)))

@@ -9,7 +9,7 @@ This page is for anyone who wants to change Concord. It covers what you need, th
 - [`cargo-nextest`](https://nexte.st), which runs the tests.
 - Python 3.13 or later for the full suite. Packaging uses `glob.translate`.
 
-Every check is offline (`cargo --offline`), so fetch the dependencies once before you start: `cargo fetch --locked`, and `cargo fetch --manifest-path tools/measure/Cargo.toml` for `just bench`. Some tests open a socket on `127.0.0.1`.
+Every check is offline (`cargo --offline`), so fetch the dependencies once before you start: `cargo fetch --locked`, and `cargo fetch --locked --manifest-path tools/measure/Cargo.toml` for `just bench` and the `allocations` mutation check in `just release`. Some tests open a socket on `127.0.0.1`.
 
 ## Continuous integration
 

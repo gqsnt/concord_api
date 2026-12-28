@@ -20,6 +20,13 @@ import matrix
 from links import anchors
 
 
+def diagnostic(level="error", spans=None):
+    if spans is None:
+        spans = [dict(file_name="src/lib.rs", line_start=12, is_primary=True)]
+    return json.dumps(dict(reason="compiler-message",
+                           message=dict(level=level, message="mismatched types", spans=spans)))
+
+
 class RunnerTests(unittest.TestCase):
     def setUp(self):
         target = mutate.REPO_ROOT / "target"
@@ -188,6 +195,11 @@ with (root / 'lock').open('a') as lock:
                 ("build-timeout", "build timeout", "inconclusive"),
                 ("runtime-timeout", "timeout in concord-core::dummy", "inconclusive"),
                 ("probe-timeout", "macro-compiler regression check (timeout)", "inconclusive"),
+                ("build-exit", "build: exit 101, no rustc error with a source span", "inconclusive"),
+                ("runtime-exit", "concord-core::dummy: exit 1, no libtest failure", "inconclusive"),
+                ("runtime-signal", "concord-core::dummy: killed by signal 9", "inconclusive"),
+                ("probe-exit", "macro-compiler: exit 1, no probe assertion or diagnostic", "inconclusive"),
+                ("probe-launch", "check-macro-compiler.log: missing cargo", "inconclusive"),
                 ("compile-error", "compile error", "caught"),
                 ("test-failure", "concord-core::dummy::check_contract", "caught"),
                 ("probe-failure", "macro-compiler regression check", "caught")):
@@ -199,20 +211,32 @@ with (root / 'lock').open('a') as lock:
                     if command[:2] == ["cargo", "test"] and "--no-run" in command:
                         if stage == "build-timeout":
                             return -9, True
+                        if stage == "build-exit":
+                            log.write_text("error: could not compile package\n")
+                            return 101, False
                         if stage == "compile-error":
-                            return 1, False
+                            log.write_text(diagnostic() + "\n")
+                            return 101, False
                         log.write_text(json.dumps(artifact) + "\n")
                         return 0, False
                     if command[0] == "/fake-test":
                         self.assertIn(str(self.root / "rustlib"), env["LD_LIBRARY_PATH"].split(os.pathsep))
                         if stage == "runtime-timeout":
                             return -9, True
-                        if stage == "test-failure":
-                            log.write_text("test check_contract ... FAILED\n")
+                        if stage == "runtime-exit":
                             return 1, False
+                        if stage in ("test-failure", "runtime-signal"):
+                            log.write_text("test check_contract ... FAILED\n")
+                            return (-9 if stage == "runtime-signal" else 101), False
                         log.write_text("test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
                         return 0, False
-                    return (-9, True) if stage == "probe-timeout" else (1, False)
+                    self.assertIn("--message-format=json", command)
+                    if stage == "probe-launch":
+                        raise OSError("missing cargo")
+                    if stage == "probe-exit":
+                        return 1, False
+                    log.write_text("test check_contract ... FAILED\n")
+                    return (-9, True) if stage == "probe-timeout" else (101, False)
 
                 with patch.object(mutate, "ROOT", self.root), patch.object(mutate, "invoke", invoke):
                     result = worker.mutate(mutation)
@@ -224,6 +248,66 @@ with (root / 'lock').open('a') as lock:
                     self.assertEqual(budgets[1], 10)
                 if len(budgets) > 2:
                     self.assertEqual(budgets[2], 420)
+                    self.assertEqual(result["passed"], 1)
+
+    def test_build_rejection_requires_a_rustc_error_at_a_source_location(self):
+        for output in ("error[E0308]: mismatched types", "{broken", diagnostic("warning"),
+                       diagnostic(spans=[]), diagnostic(spans=[{}]), diagnostic(spans=[None]),
+                       diagnostic(spans=[dict(file_name="", line_start=1)]),
+                       diagnostic(spans=[dict(file_name="lib.rs", line_start=0)]),
+                       diagnostic().replace("compiler-message", "compiler-artifact")):
+            with self.subTest(output=output), self.assertRaises(mutate.Inconclusive):
+                mutate.check_exit(101, output, "build")
+        self.assertEqual(mutate.check_exit(101, diagnostic(), "build"), "compile error")
+
+    def test_probe_evidence_is_specific_to_the_command(self):
+        assertion = ("FAIL: test_surface (tools.test_public_surface.ReleaseContracts.test_surface)\n"
+                     "Traceback (most recent call last):\nAssertionError: mismatch\n"
+                     "Ran 11 tests in 0.003s\n\nFAILED (failures=1)\n")
+        panic = "thread 'main' (12) panicked at ../../concord-api/benches/macro_get.rs:106:9:\n"
+        rust_failure = "test check_contract ... FAILED\n"
+        for stage in mutate.EXTRA_CHECKS:
+            for output in ("", "Traceback (most recent call last):\nOSError: disk full",
+                           "error: could not compile", "FAILED", "test result: ok. 1 passed; 0 failed;"):
+                with self.subTest(stage=stage, output=output), self.assertRaises(mutate.Inconclusive):
+                    mutate.check_exit(1, output, stage)
+            if stage in ("surface", "docs-pages", "allocations"):
+                with self.subTest(stage=stage), self.assertRaises(mutate.Inconclusive):
+                    mutate.check_exit(1, rust_failure, stage)
+            else:
+                for evidence in (rust_failure, diagnostic(), "test result: FAILED. 2 passed; 1 failed;"):
+                    self.assertEqual(mutate.check_exit(101, evidence, stage), f"{stage} regression check")
+        for stage, output in (
+                ("surface", assertion),
+                ("docs-pages", "DOCS: missing concord::arg::Arg page\n"),
+                ("docs-pages", "DOCS: Arg blanket implementations became visible in struct.Sending.html\n"),
+                ("docs-core", "test src/retry.rs - retry::tries (line 117) - compile fail ... FAILED\n"),
+                ("allocations", panic + "allocation regression: 24 added\n"),
+                ("allocations", panic + "scalar template storage allocated an extra collection\n"),
+                ("allocations", panic + "ordinary stream construction allocated 4 times; legacy construction needs 2\n"),
+                ("allocations", diagnostic())):
+            with self.subTest(stage=stage, output=output):
+                self.assertEqual(mutate.check_exit(1, output, stage), f"{stage} regression check")
+        for stage, output in (
+                ("surface", assertion.replace("AssertionError", "OSError")),
+                ("surface", assertion.replace("failures=1", "failures=1, errors=1")),
+                ("surface", "Traceback (most recent call last):\nAssertionError: harness broke"),
+                ("docs-pages", "DOCS: 1 name-only comments\nerror: cargo failed"),
+                ("allocations", panic + "called Result::unwrap() on an Err value"),
+                ("macro-unit", "test result: FAILED. 0 passed; 0 failed;")):
+            with self.subTest(stage=stage, output=output), self.assertRaises(mutate.Inconclusive):
+                mutate.check_exit(1, output, stage)
+
+    def test_process_failure_overrides_partial_evidence(self):
+        for stage, output in (("build", diagnostic()), ("core::unit", "test a ... FAILED"),
+                              ("macro-compiler", "test a ... FAILED")):
+            for code, detail in ((-9, ""), (137, ""), (101, "(signal: 9, SIGKILL: kill)"),
+                                 (101, "error: failed to download dependency"),
+                                 (1, "Traceback (most recent call last):\nValueError: broken probe"),
+                                 (101, "Operation not permitted (os error 1)"),
+                                 (101, 'Os { code: 1, kind: PermissionDenied, message: "denied" }')):
+                with self.subTest(stage=stage, code=code, detail=detail), self.assertRaises(mutate.Inconclusive):
+                    mutate.check_exit(code, output + "\n" + detail, stage)
 
     def test_inconclusive_mutation_and_baseline_are_release_failures(self):
         args = self.args(sockets=True)

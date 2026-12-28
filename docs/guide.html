@@ -2377,7 +2377,7 @@ concord::<span class="m">api!</span> {
     <tbody>
       <tr><td class="fact-name"><code>by_offset(start)</code></td><td>Advances <code>start</code> by received item count</td><td>On an empty page (add <code>.stop_on_short_page(count, default)</code> when the API has a default page size and guarantees full middle pages)</td></tr>
       <tr><td class="fact-name"><code>by_offset_limit(start, count)</code></td><td>Advances <code>start</code> by received item count</td><td>Empty page, or page shorter than caller's <code>count</code> <em>only when <code>count</code> was set</em> (if omitted, waits for an empty page)</td></tr>
-      <tr><td class="fact-name"><code>concord::page::by_offset_total</code></td><td>Advances offset against a response total</td><td>When offset reaches total or page is empty</td></tr>
+      <tr><td class="fact-name"><code>concord::page::by_offset_total</code></td><td>Advances offset against a response total</td><td>When the offset reaches the total. An empty page below the total yields a Mismatch unless an alternative pager supplies the next call.</td></tr>
       <tr><td class="fact-name"><code>by_page(page, first)</code></td><td>Increments page number starting at <code>first</code></td><td>On an empty page</td></tr>
       <tr><td class="fact-name"><code>by_page_bounds</code></td><td>Increments page up to a reported page count</td><td>When final page is reached</td></tr>
       <tr><td class="fact-name"><code>by_cursor(input, |page| …)</code></td><td>Writes extracted cursor into <code>input</code></td><td>When closure returns <code>None</code></td></tr>
@@ -2731,7 +2731,7 @@ concord::<span class="m">api!</span> {
   </table>
 </div>
 
-<p>Closures receive <code>tried</code> with <code>.status()</code>, <code>.headers()</code>, <code>.problem()</code>, <code>.class()</code>, and <code>.number()</code>. Always start from the client's alias (<code>orders::Retry::standard()</code>, not bare <code>Retry::standard()</code>) when writing closures that inspect <code>tried.problem()</code> so Rust knows the problem type. Each wait uses the maximum of your <code>when</code> delay, <code>Retry-After</code>, and full-jitter exponential backoff (1s, 2s, 4s, … up to 60s). If a wait exceeds <code>max_retry_after</code> or would run past the call's remaining <code>with_timeout</code>, the engine returns the failure immediately (preserving <code>error.retry_after()</code>) rather than sleeping to fail. Setting <code>with_retry</code> on a call replaces the client's policy whole; extend the helper with <code>with_retry(retry().when(mine))</code> to layer rules.</p>
+<p>Closures receive <code>tried</code> with <code>.status()</code>, <code>.headers()</code>, <code>.problem()</code>, <code>.class()</code>, and <code>.number()</code>. Always start from the client's alias (<code>orders::Retry::standard()</code>, not bare <code>Retry::standard()</code>) when writing closures that inspect <code>tried.problem()</code> so Rust knows the problem type. Each wait uses the maximum of your <code>when</code> delay, <code>Retry-After</code>, and full-jitter exponential backoff (1s, 2s, 4s, … up to 60s). The <code>max_retry_after</code> cap applies only to waits requested by the server or a rule. If either request exceeds that cap or the full wait including backoff would reach or exceed the call's <code>with_timeout</code> deadline, the engine returns the failure immediately (preserving <code>error.retry_after()</code>). Setting <code>with_retry</code> on a call replaces the client's policy whole; extend the helper with <code>with_retry(retry().when(mine))</code> to layer rules.</p>
 
 <h3 id="the-three-clocks"><a class="anchor" href="#the-three-clocks">The three clocks</a></h3>
 
@@ -2923,7 +2923,7 @@ concord::<span class="m">api!</span> {
       <tr><td class="fact-name"><code>send_if_none_match(etag)</code></td><td>Conditional <code>GET</code>/<code>HEAD</code> returning <code>Answer&lt;Option&lt;T&gt;&gt;</code> (<code>None</code> on 304).</td></tr>
       <tr><td class="fact-name"><code>pages()</code></td><td>Paginated endpoints only: returns <code>Pages</code> (and <code>.pages().items()</code> for flat items).</td></tr>
       <tr><td class="fact-name"><code>request()</code>, <code>into_request()</code></td><td>Builds the <code>reqwest::Request</code> <em>before</em> middleware without sending (<code>request()</code> needs a replayable body; <code>into_request()</code> consumes a one-shot body).</td></tr>
-      <tr><td class="fact-name"><code>edit_request(|req| …)</code></td><td>Mutates the built request before middleware on every attempt (must leave repeatable bodies untouched).</td></tr>
+      <tr><td class="fact-name"><code>edit_request(|req| …)</code></td><td>Runs once per built request (once per call or page) before middleware. Every attempt reuses the edit. Use middleware for per-attempt changes. Leave repeatable bodies untouched.</td></tr>
       <tr><td class="fact-name"><code>read_response(resp)</code></td><td>Applies this endpoint's reader and status arms to a <code>reqwest::Response</code> you already hold (no retries/timeouts).</td></tr>
       <tr><td class="fact-name"><code>with_retry</code>, <code>with_timeout</code>, <code>with_idle_timeout</code></td><td>Overrides settings for this single call.</td></tr>
     </tbody>

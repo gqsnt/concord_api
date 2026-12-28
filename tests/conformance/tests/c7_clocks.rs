@@ -430,7 +430,7 @@ fn table_7_1() -> Vec<Cell> {
             let script = Script::new();
             script.never();
             let start = Instant::now();
-            let result = get_60(tasks(&script)).await;
+            let result = within_deadline(secs(60), get_60(tasks(&script))).await;
             timed(&result, start, secs(60), "the Timeout error", is_timeout)
         }),
         cell("Reading the body", ENDS, async {
@@ -601,7 +601,8 @@ fn table_7_2() -> Vec<Cell> {
             script.never();
             json(&script, 200, TASK);
             let start = Instant::now();
-            let result = tasks(&script).with_retry(Retry::standard()).get(7).await;
+            let call = tasks(&script).with_retry(Retry::standard()).get(7);
+            let result = within_deadline(secs(31), call).await;
             check(result.is_ok() && script.requests().len() == 2, || {
                 outcome(&result)
             })?;
@@ -774,13 +775,13 @@ async fn c7_6_table_7_3_the_length_of_the_clock_for_silence() {
                 if on_call {
                     call = call.with_idle_timeout(secs(10));
                 }
-                call.await.map(drop)
+                within_deadline(secs(length), call).await.map(drop)
             } else {
                 let mut call = client.readme("repo");
                 if on_call {
                     call = call.with_idle_timeout(secs(10));
                 }
-                call.await.map(drop)
+                within_deadline(secs(length), call).await.map(drop)
             };
             timed(
                 &result,
@@ -833,13 +834,11 @@ async fn c7_6_neither_clock_changes_the_other() {
     let script = Script::new();
     script.never();
     let start = Instant::now();
-    let error = failure(
-        tasks(&script)
-            .with_timeout(secs(100))
-            .get(7)
-            .with_idle_timeout(secs(30))
-            .await,
-    );
+    let call = tasks(&script)
+        .with_timeout(secs(100))
+        .get(7)
+        .with_idle_timeout(secs(30));
+    let error = failure(within_deadline(secs(30), call).await);
     assert_eq!(start.elapsed(), secs(30));
     assert_eq!(
         error.to_string(),
@@ -849,13 +848,11 @@ async fn c7_6_neither_clock_changes_the_other() {
     let script = Script::new();
     script.never();
     let start = Instant::now();
-    let error = failure(
-        tasks(&script)
-            .with_idle_timeout(secs(100))
-            .get(7)
-            .with_timeout(secs(60))
-            .await,
-    );
+    let call = tasks(&script)
+        .with_idle_timeout(secs(100))
+        .get(7)
+        .with_timeout(secs(60));
+    let error = failure(within_deadline(secs(60), call).await);
     assert_eq!(start.elapsed(), secs(60));
     assert_eq!(
         error.to_string(),
@@ -949,11 +946,13 @@ async fn c7_6_timeout_comes_from_the_call_or_else_from_the_client() {
         .with_idle_timeout(LONG);
 
     let start = Instant::now();
-    assert!(failure(client.get(7).await).is_timeout());
+    assert!(failure(within_deadline(secs(60), client.get(7)).await).is_timeout());
     assert_eq!(start.elapsed(), secs(60));
 
     let start = Instant::now();
-    assert!(failure(client.get(7).with_timeout(secs(90)).await).is_timeout());
+    assert!(
+        failure(within_deadline(secs(90), client.get(7).with_timeout(secs(90))).await).is_timeout()
+    );
     assert_eq!(start.elapsed(), secs(90));
 }
 
@@ -985,7 +984,7 @@ async fn c7_6_timeout_is_one_clock_for_the_tries_the_waits_and_a_readers_own_wai
         .with_retry(Retry::standard());
     let start = Instant::now();
 
-    let error = failure(prepared_get(core, WaitsForEver).send().await);
+    let error = failure(within_deadline(secs(10), prepared_get(core, WaitsForEver).send()).await);
 
     assert!(error.is_timeout(), "{error}");
     assert_eq!(start.elapsed(), secs(10));
@@ -1046,7 +1045,7 @@ async fn c7_6_a_refusal_already_known_is_the_result_when_timeout_ends_in_its_pro
             .unwrap();
     let start = Instant::now();
 
-    let error = failure(prepared.send().await);
+    let error = failure(within_deadline(secs(2), prepared.send()).await);
 
     assert_eq!(error.kind(), Kind::Refused, "{error}");
     assert!(error.is_status(503));

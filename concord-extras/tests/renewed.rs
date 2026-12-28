@@ -542,11 +542,13 @@ async fn c11_3_renewed_call_timeout_spans_401_renewal_and_second_transport_wait(
     )
     .with_retry(Retry::none().tries(2).when(after_401));
     let start = Instant::now();
-    let error = client
+    let call = client
         .get()
         .with_timeout(seconds(3))
-        .with_idle_timeout(seconds(10))
+        .with_idle_timeout(seconds(10));
+    let error = tokio::time::timeout(seconds(4), call)
         .await
+        .expect("the 3 s total clock must stop the second transport wait")
         .unwrap_err();
     assert!(error.is_timeout());
     assert_eq!(error.tries(), 2);
@@ -589,10 +591,10 @@ async fn c11_3_renewed_resource_idle_timeout_starts_after_renewal() {
     api.never();
     let client = client(&api, renewed(&tokens));
     let start = Instant::now();
-    let error = client
-        .get()
-        .with_idle_timeout(seconds(1))
+    let call = client.get().with_idle_timeout(seconds(1));
+    let error = tokio::time::timeout(seconds(5), call)
         .await
+        .expect("the idle clock must end the wait 1 s after renewal")
         .unwrap_err();
     assert!(error.is_timeout());
     assert_eq!(error.tries(), 1);

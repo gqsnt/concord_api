@@ -1433,10 +1433,11 @@ mod engine_tests {
         let mut pages = pages(call, next);
         assert!(pages.try_next().now_or_never().is_none());
         tokio::time::advance(Duration::from_secs(5)).await;
-        assert_eq!(
-            pages.try_next().await.unwrap_err().class(),
-            Some(crate::error::Class::Timeout)
-        );
+        let error = tokio::time::timeout(Duration::from_millis(100), pages.try_next())
+            .await
+            .expect("the page's 2 s total deadline already passed while it was in flight")
+            .unwrap_err();
+        assert_eq!(error.class(), Some(crate::error::Class::Timeout));
         assert_eq!(script.requests().len(), 1);
         over(&mut pages).await;
         let script = Script::new();

@@ -147,7 +147,7 @@ Each file of [`tools/mutations/`](../../tools/mutations) is one mutation: a smal
 
 **Why.** A passing test suite says nothing about the faults it would miss. A mutation that no test catches reveals a missing test.
 
-**Check.** `just mutants` applies each mutation to a copy of the code, one at a time, and runs the tests. A mutant is caught when it does not compile, fails a test, or hits a time limit; one that survives fails the recipe. A mutation that needs local sockets runs unless `CONCORD_SKIP_SOCKETS=1` is set; with it, such a mutation is skipped. `just props` adds the property tests.
+**Check.** `just mutants` applies each mutation to a copy of the code, one at a time, and runs the tests. A compiler rejection or a failed check, including an explicit time assertion in a test, catches a mutant. An external watchdog timeout is inconclusive. Surviving and inconclusive mutants fail the recipe. A mutation that needs local sockets runs unless `CONCORD_SKIP_SOCKETS=1` is set; with it, such a mutation is skipped. `just props` adds the property tests.
 
 ### Threads, and what a drop does
 

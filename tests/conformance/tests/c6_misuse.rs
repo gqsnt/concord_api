@@ -258,7 +258,7 @@ async fn c6_2_c10_7_no_value_after_a_failure_of_the_transport() {
     for (case, error) in [
         (
             "silence before the head",
-            failure(guarded(&shapes).send().await),
+            failure(within_deadline(secs(30), guarded(&shapes).send()).await),
         ),
         ("a body that broke", failure(guarded(&shapes).send().await)),
         (
