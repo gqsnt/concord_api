@@ -831,10 +831,10 @@ async fn c11_10_records_stream_poll_timer_and_total_deadline_match_bytes() {
             call.await.unwrap()
         };
         if total {
-            let mut pull = Box::pin(records.try_next());
+            let mut pull = std::pin::pin!(records.try_next());
             assert!(poll_once(pull.as_mut()).is_pending());
         } else {
-            let mut pull = Box::pin(records.next());
+            let mut pull = std::pin::pin!(records.next());
             assert!(poll_once(pull.as_mut()).is_pending());
         }
         tokio::time::advance(seconds(100)).await;
@@ -859,10 +859,10 @@ async fn c11_10_records_stream_poll_timer_and_total_deadline_match_bytes() {
             call.await.unwrap()
         };
         if total {
-            let mut pull = Box::pin(bytes.try_next());
+            let mut pull = std::pin::pin!(bytes.try_next());
             assert!(poll_once(pull.as_mut()).is_pending());
         } else {
-            let mut pull = Box::pin(bytes.next());
+            let mut pull = std::pin::pin!(bytes.next());
             assert!(poll_once(pull.as_mut()).is_pending());
         }
         tokio::time::advance(seconds(100)).await;
@@ -1275,10 +1275,10 @@ async fn c11_10_canceled_pulls_keep_bom_prefix_and_empty_crlf_state() {
             .unwrap();
             let mut events = Sse::new(6).read(Incoming::new(response)).await.unwrap();
             if use_stream {
-                let mut pull = Box::pin(events.next());
+                let mut pull = std::pin::pin!(events.next());
                 assert!(poll_once(pull.as_mut()).is_pending());
             } else {
-                let mut pull = Box::pin(events.try_next());
+                let mut pull = std::pin::pin!(events.try_next());
                 assert!(poll_once(pull.as_mut()).is_pending());
             }
             tokio::time::advance(seconds(1)).await;
@@ -1303,10 +1303,10 @@ async fn c11_10_canceled_pulls_keep_bom_prefix_and_empty_crlf_state() {
             .await
             .unwrap();
         if use_stream {
-            let mut pull = Box::pin(records.next());
+            let mut pull = std::pin::pin!(records.next());
             assert!(poll_once(pull.as_mut()).is_pending());
         } else {
-            let mut pull = Box::pin(records.try_next());
+            let mut pull = std::pin::pin!(records.try_next());
             assert!(poll_once(pull.as_mut()).is_pending());
         }
         tokio::time::advance(seconds(1)).await;
@@ -1369,7 +1369,7 @@ async fn c11_10_ready_chunks_yield() {
             .unwrap();
         let wakes = std::sync::Arc::new(CountWake::default());
         let waker = std::task::Waker::from(wakes.clone());
-        let mut pull = Box::pin(events.try_next());
+        let mut pull = std::pin::pin!(events.try_next());
         assert!(pull
             .as_mut()
             .poll(&mut Context::from_waker(&waker))

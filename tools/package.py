@@ -9,13 +9,15 @@
    points each sibling at its unpacked package. Each crate is then checked with its default
    features, with none and with all: a feature of a dependency that only the workspace turned on shows
    here and nowhere else.
+4. Run both README quick starts and a no-defaults call as standalone applications
+   against the extracted libraries. CI places these outside the checkout.
 
 `--exclude-lockfile`: while the workspace says `publish = false`, cargo does not stand a
 package in for crates.io when it resolves the lock file of a sibling, so that lock file
 cannot be made offline. A library's lock file is not used by its users; `cargo publish`
 adds it once `publish = false` is lifted.
 
-Run `just package` from the repository root. Requires Python 3.11+.
+Run `just package` from the repository root. Requires Python 3.13+ for glob.translate.
 """
 
 import glob
@@ -26,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import tomllib
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -34,7 +37,7 @@ CHECK = TARGET / "package-check"
 # In the order that cargo can package them: a crate after the crates it depends on.
 PUBLISHED = ("concord-core", "concord-macros", "concord-extras", "concord-api", "concord-testkit")
 NEVER = ("tests/tour", "tests/tour-gen", "tests/conformance", "tests/conformance-gen", "tests/real-apis",
-         "tests/wire")
+         "tests/type-macro", "tests/wire")
 # What cargo writes into every package by itself, whatever `include` says.
 PACKAGE = ("cargo", "package", "--offline", "--allow-dirty", "--no-verify", "--exclude-lockfile")
 GENERATED = {"Cargo.toml", "Cargo.toml.orig", "Cargo.lock", ".cargo_vcs_info.json"}
@@ -46,7 +49,8 @@ class Failed(Exception):
 
 def environment():
     env = os.environ.copy()
-    env.update(CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS="4")
+    env.setdefault("CARGO_BUILD_JOBS", "4")
+    env.update(CARGO_NET_OFFLINE="true")
     env["CARGO_TARGET_DIR"] = str(TARGET)
     return env
 
@@ -73,6 +77,9 @@ def check_never_published():
 
 
 def check_include(crate, files):
+    missing = {"README.md", "CHANGELOG.md", "LICENSE-APACHE", "LICENSE-MIT"} - set(files)
+    if missing:
+        raise Failed(f"{crate}: missing package files: {sorted(missing)}")
     patterns = manifest(crate)["package"].get("include")
     if not patterns:
         raise Failed(f"{crate}: no `include` in [package]")
@@ -102,15 +109,67 @@ def scratch_workspace(folders):
     shutil.copy2(REPO_ROOT / "Cargo.lock", CHECK / "Cargo.lock")
 
 
+def quickstart(readme, version):
+    text = readme.read_text(encoding="utf-8")
+    dependencies = re.search(r"^```toml\n(\[dependencies\]\n.*?)^```$", text, re.M | re.S)
+    section = text.partition("## Quick start\n")[2].split("\n## ", 1)[0]
+    source = re.search(r"^```rust\n(.*?)^```$", section, re.M | re.S)
+    if not dependencies or not source:
+        raise Failed(f"{readme}: expected dependencies and a runnable Quick start")
+    facade = tomllib.loads(dependencies[1])["dependencies"].get("concord-api")
+    adjacent = facade == {"path": "../concord_api/concord-api"}
+    candidate_requirement = (facade in (version, "=" + version)
+                             or facade == {"version": version}
+                             or facade == {"version": "=" + version})
+    if not (adjacent or candidate_requirement):
+        raise Failed(f"{readme}: quick start must use the adjacent source or candidate version {version}")
+    return dependencies[1], source[1]
+
+
+def consumers(folders, env, version):
+    # Keep the README dependency lines literal. The directory next to each app
+    # contains only archive contents, with the literal dependencies resolved against only the extracted packages via patches.
+    with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP", TARGET)) as tmp:
+        root = Path(tmp)
+        patches = "\n[patch.crates-io]\n"
+        for crate, folder in folders.items():
+            shutil.copytree(folder, root / "concord_api" / crate)
+            patches += f'{crate} = {{ path = "../concord_api/{crate}" }}\n'
+        plain = """[dependencies]
+concord-api = { path = "../concord_api/concord-api", default-features = false }
+tokio = { version = "1", features = ["macros", "rt"] }
+"""
+        for name, (dependencies, source) in {
+            "root-readme": quickstart(REPO_ROOT / "README.md", version),
+            "crate-readme": quickstart(folders["concord-api"] / "README.md", version),
+            "no-defaults": (plain, (REPO_ROOT / "tools/consumer.rs").read_text()),
+        }.items():
+            print(f"CONSUMER: {name}", flush=True)
+            app = root / name
+            (app / "src").mkdir(parents=True)
+            package = f"""[workspace]
+[package]
+name = "{name}"
+version = "0.0.0"
+edition = "2021"
+publish = false
+"""
+            (app / "Cargo.toml").write_text(package + dependencies + patches)
+            (app / "src/main.rs").write_text(source, encoding="utf-8")
+            shutil.copy2(REPO_ROOT / "Cargo.lock", app / "Cargo.lock")
+            run(["cargo", "run", "--offline"], cwd=app, env=env)
+
+
 def main():
     try:
         check_never_published()
-        version = tomllib.loads((REPO_ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+        workspace = tomllib.loads((REPO_ROOT / "Cargo.toml").read_text())["workspace"]["package"]
+        version = workspace["version"]
         lists = {}
         for crate in PUBLISHED:
             out = run([*PACKAGE, "--list", "-p", crate],
                       capture=True)
-            lists[crate] = out.split()
+            lists[crate] = out.splitlines()
             print(f"{crate}: " + " ".join(lists[crate]), flush=True)
             check_include(crate, lists[crate])
         packages = [arg for crate in PUBLISHED for arg in ("-p", crate)]
@@ -121,9 +180,18 @@ def main():
         folders, summary = {}, []
         for crate in PUBLISHED:
             folder, count, size, packed = unpack(crate, version)
-            unpacked = sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file())
+            unpacked = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
             if unpacked != sorted(lists[crate]):
                 raise Failed(f"{crate}: the .crate does not hold what `--list` said")
+            package = tomllib.loads((folder / "Cargo.toml").read_text())["package"]
+            expected = {"name": crate, "readme": "README.md", "license": workspace["license"],
+                        "version": version, "rust-version": workspace["rust-version"]}
+            for key, value in expected.items():
+                if package.get(key) != value:
+                    raise Failed(f"{crate}: expected {key} = {value!r} in the packaged manifest")
+            for name in ("LICENSE-APACHE", "LICENSE-MIT"):
+                if (folder / name).read_bytes() != (REPO_ROOT / name).read_bytes():
+                    raise Failed(f"{crate}: {name} differs from the workspace license")
             folders[crate] = folder
             summary.append(f"{crate}: {count} files, {size / 1024:.1f} KiB unpacked, {packed / 1024:.1f} KiB packed")
         scratch_workspace(folders)
@@ -132,7 +200,8 @@ def main():
         for crate in PUBLISHED:
             for flags in ([], ["--no-default-features"], ["--all-features"]):
                 run(["cargo", "check", "--offline", "-p", crate, *flags], cwd=CHECK, env=env)
-    except (Failed, OSError, KeyError, tarfile.TarError) as error:
+        consumers(folders, env, version)
+    except (Failed, OSError, KeyError, tarfile.TarError, tomllib.TOMLDecodeError) as error:
         print(f"PACKAGE: FAILED ({error})", flush=True)
         return 1
     for line in summary:

@@ -43,6 +43,11 @@ doc:
 msrv:
     @python3 -B tools/gate.py msrv
 
+# Check the facade with defaults, no defaults, each individual feature and all features.
+[no-exit-message]
+features-smoke:
+    @python3 -B tools/gate.py features-smoke
+
 # Check Concord feature combinations with each optional feature off and on.
 [no-exit-message]
 features:

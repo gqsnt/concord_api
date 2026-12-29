@@ -32,7 +32,7 @@ The optional features are off by default. Turn on the ones that you use:
 
 ```toml
 [dependencies]
-concord-api = { git = "https://github.com/gqsnt/concord_api", features = ["auth", "rotating", "sign", "limit", "multipart", "gzip-body", "tower"] }
+concord-api = { version = "5.0.0", features = ["auth", "rotating", "sign", "limit", "multipart", "gzip-body", "tower"] }
 ```
 
 The features that concern Concord's own HTTP client (`gzip`, `deflate`, `socks` and the others) are in [compression, proxies and TLS](calling.md#compression-proxies-and-tls).

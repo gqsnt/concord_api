@@ -23,6 +23,16 @@ pub fn secs(n: u64) -> Duration {
     Duration::from_secs(n)
 }
 
+/// Bound deliberately pending work independently of the clock under test.
+/// Paused time leaves 100 ms of slack beyond the expected deadline.
+pub async fn within_deadline<F: std::future::IntoFuture>(expected: Duration, work: F) -> F::Output {
+    tokio::time::timeout(expected + Duration::from_millis(100), work)
+        .await
+        .unwrap_or_else(|_| {
+            panic!("operation still pending after the expected {expected:?} deadline")
+        })
+}
+
 /// A task, as the API of `Tasks` sends it.
 pub const TASK: &str = r#"{"id":7,"title":"write","done":false}"#;
 

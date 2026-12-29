@@ -1737,7 +1737,7 @@ async fn c11_7_waits_follow_explicit_advances_of_tokios_timer() {
     let limit = Limit::new().bucket(bucket(1, 5));
     let start = Instant::now();
     call(&limit, &script, "a").await.unwrap();
-    let mut waiting = Box::pin(call(&limit, &script, "a"));
+    let mut waiting = std::pin::pin!(call(&limit, &script, "a"));
     assert!(waiting.as_mut().now_or_never().is_none());
     tokio::time::advance(sec(4)).await;
     assert!(waiting.as_mut().now_or_never().is_none());

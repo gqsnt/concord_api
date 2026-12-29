@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The latest Concord release candidate receives security fixes. See the [changelog](CHANGELOG.md) for the release history.
+The latest stable Concord release receives security fixes. See the [changelog](CHANGELOG.md) for the release history.
 
 ## Reporting a vulnerability
 

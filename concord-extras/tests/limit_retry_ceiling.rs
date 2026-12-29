@@ -215,7 +215,7 @@ async fn c4_3_a_wait_beyond_the_timer_s_milliseconds_ends_the_retries() {
     let api = Data::new()
         .with_transport(script.clone())
         .with_retry(Retry::standard().max_retry_after(wait));
-    let mut call = Box::pin(api.get().send());
+    let mut call = std::pin::pin!(api.get().send());
     let mut result = call.as_mut().now_or_never();
     for _ in 0..5 {
         if result.is_some() {
@@ -242,7 +242,7 @@ async fn c4_3_a_deadline_past_the_timer_s_range_ends_the_retries_instead_of_firi
         .with_transport(script.clone())
         .with_retry(Retry::standard().max_retry_after(sec(600)));
     let start = Instant::now();
-    let mut call = Box::pin(api.get().send());
+    let mut call = std::pin::pin!(api.get().send());
     let mut result = call.as_mut().now_or_never();
     for _ in 0..8 {
         if result.is_some() {
@@ -272,7 +272,7 @@ async fn c4_3_a_wait_longer_than_the_runtime_s_longest_sleep_ends_the_retries() 
     let api = Data::new()
         .with_transport(script.clone())
         .with_retry(Retry::standard().max_retry_after(wait));
-    let mut call = Box::pin(api.get().send());
+    let mut call = std::pin::pin!(api.get().send());
     let mut result = call.as_mut().now_or_never();
     for _ in 0..10 {
         if result.is_some() {

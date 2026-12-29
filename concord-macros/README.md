@@ -13,8 +13,8 @@ compiler checks it against a trait of the core. One form belongs to the language
 body of entries, `body json { title; author; }`, the block holds entries as `query` does, and
 `json` is the path of a function that is called with them.
 
-Every mistake in a description is a compile error with its own message, and the macro reports
-all of its messages together, in one build. A mistake inside your Rust code (a type that is not
+The macro can report multiple description errors in one build. Spell an outer standard
+`Option` or `Result` after the arrow literally. An alias that hides it fails to compile. A mistake inside your Rust code (a type that is not
 `Deserialize`, a reader that does not fit) is reported by `rustc`: it appears once the
 description is correct, and one mistake may produce several errors.
 

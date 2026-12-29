@@ -45,14 +45,24 @@ impl CompilerSnapshots {
         assert!(!paths.is_empty(), "no diagnostic fixtures in {directory}");
         paths.sort_unstable();
         for path in paths {
-            let alternate = path.with_extension(format!("rust-{}.stderr", self.minor));
+            let mut alternate = path.with_extension(format!("rust-{}.stderr", self.minor));
+            // 1.101 retains 1.100's trait context on 60 fixtures. Compare against
+            // that exact text unless the fixture has a reviewed 1.101 diagnostic.
+            if self.minor == "1.101" && !alternate.try_exists()? {
+                alternate = path.with_extension("rust-1.100.stderr");
+            }
             if !alternate.try_exists()? {
                 tests.compile_fail(path);
                 continue;
             }
 
             // Trybuild reads a single sibling .stderr. Stage both files under this crate
-            // so it still checks line numbers in the source. These fixtures stand alone.
+            // so it still checks line numbers in the source.
+            if directory == "tests/compiler-errors/catalogue-api" {
+                // Preserve the fixture's #[path = "../../../src/diag.rs"].
+                fs::create_dir_all(self.staged.join("src"))?;
+                fs::copy("src/diag.rs", self.staged.join("src/diag.rs"))?;
+            }
             let staged = self.staged.join(&path);
             let parent = staged
                 .parent()
@@ -60,11 +70,15 @@ impl CompilerSnapshots {
             fs::create_dir_all(parent)?;
             fs::copy(&path, &staged)?;
             let snapshot = fs::read_to_string(alternate)?;
-            let original = path.display().to_string().replace('\\', "/");
-            let destination = staged.display().to_string().replace('\\', "/");
+            let destination = self
+                .staged
+                .join(directory)
+                .display()
+                .to_string()
+                .replace('\\', "/");
             fs::write(
                 staged.with_extension("stderr"),
-                snapshot.replace(&original, &destination),
+                snapshot.replace(directory, &destination),
             )?;
             tests.compile_fail(staged);
         }

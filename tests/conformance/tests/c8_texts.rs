@@ -38,8 +38,16 @@ where
     E: Send + 'static,
     F: std::future::Future<Output = concord::Pages<T, E>> + Send + 'static,
 {
+    check_text(row, expected, async move { first_line(make.await).await })
+}
+
+fn check_text(
+    row: &'static str,
+    expected: &'static str,
+    reading: impl std::future::Future<Output = Result<String, String>> + Send + 'static,
+) -> Cell {
     cell(row, "printed text", async move {
-        let line = first_line(make.await).await?;
+        let line = reading.await?;
         check(line == expected, || format!("{line:?}"))
     })
 }
@@ -260,27 +268,29 @@ async fn c8_4_the_texts_that_pages_can_produce() {
         },
     ));
     // 23. Silence before a head.
-    cells.push(text(
+    cells.push(check_text(
         "23. Silence for longer than idle_timeout",
         "transport error: no response for 30 s (with_idle_timeout changes it), in feed.list",
         async {
             let script = Script::new();
             script.never();
-            feed(&script).list().pages()
+            let pages = feed(&script).list().pages();
+            within_deadline(secs(30), first_line(pages)).await
         },
     ));
     // 24. The whole call.
-    cells.push(text(
+    cells.push(check_text(
         "24. The whole call longer than timeout",
         "transport error: the call took longer than 60 s (with_timeout), in feed.list",
         async {
             let script = Script::new();
             script.never();
-            feed(&script)
+            let pages = feed(&script)
                 .with_timeout(secs(60))
                 .with_idle_timeout(secs(600))
                 .list()
-                .pages()
+                .pages();
+            within_deadline(secs(60), first_line(pages)).await
         },
     ));
     // (27 to 29): what a transport says.

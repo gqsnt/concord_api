@@ -67,6 +67,11 @@ impl Json {
         self
     }
 
+    /// Returns the configured byte limit, or `None` when the default 10 MiB applies.
+    pub const fn max_bytes(&self) -> Option<usize> {
+        self.limit
+    }
+
     /// Rejects a response whose content type is not JSON, before reading it.
     pub fn strict(mut self) -> Json {
         self.strict = true;
@@ -228,6 +233,11 @@ impl Text {
         self.limit = Some(bytes);
         self
     }
+
+    /// Returns the configured byte limit, or `None` when the default 10 MiB applies.
+    pub const fn max_bytes(&self) -> Option<usize> {
+        self.limit
+    }
 }
 
 impl Reader<String> for Text {
@@ -262,6 +272,11 @@ impl Binary {
     pub fn limit(mut self, bytes: usize) -> Binary {
         self.limit = Some(bytes);
         self
+    }
+
+    /// Returns the configured byte limit, or `None` when the default 10 MiB applies.
+    pub const fn max_bytes(&self) -> Option<usize> {
+        self.limit
     }
 }
 

@@ -581,13 +581,15 @@ async fn c12_14_pending_open_uses_transport_idle_and_total_but_middleware_has_no
             .with_transport(script.clone())
             .put(stalled(&opens));
         let start = Instant::now();
-        let error = if let Some(seconds) = total {
+        let call = if let Some(seconds) = total {
             call.with_timeout(Duration::from_secs(seconds))
-                .await
-                .unwrap_err()
         } else {
-            call.await.unwrap_err()
+            call
         };
+        let error = tokio::time::timeout(Duration::from_secs(total.unwrap_or(30) + 1), call)
+            .await
+            .expect("the transport idle or total clock must stop the pending opening")
+            .unwrap_err();
         assert!(error.is_timeout());
         assert_eq!(
             Instant::now() - start,
@@ -608,10 +610,12 @@ async fn c12_14_pending_open_uses_transport_idle_and_total_but_middleware_has_no
     assert!(script.requests().is_empty());
     assert_eq!(opens.load(Ordering::SeqCst), 1);
     let start = Instant::now();
-    let error = api
+    let call = api
         .put(stalled(&opens))
-        .with_timeout(Duration::from_secs(2))
+        .with_timeout(Duration::from_secs(2));
+    let error = tokio::time::timeout(Duration::from_secs(3), call)
         .await
+        .expect("the total clock must stop middleware reading the pending upload at 2 s")
         .unwrap_err();
     assert!(error.is_timeout());
     assert_eq!(Instant::now() - start, Duration::from_secs(2));
@@ -1095,14 +1099,18 @@ async fn ordinary_attempt_releases_limit_before_rules(kind: u8) {
         .with_middleware(limit)
         .with_retry(retry)
         .with_timeout(Duration::from_secs(2));
-    let error = match kind {
-        0 => api.empty().await.unwrap_err(),
-        1 => api.upload(Body::from("bytes")).await.unwrap_err(),
-        _ => api
-            .upload(Body::stream(chunks(&[b"once"], Arc::default())))
-            .await
-            .unwrap_err(),
-    };
+    let error = tokio::time::timeout(Duration::from_secs(3), async {
+        match kind {
+            0 => api.empty().await.unwrap_err(),
+            1 => api.upload(Body::from("bytes")).await.unwrap_err(),
+            _ => api
+                .upload(Body::stream(chunks(&[b"once"], Arc::default())))
+                .await
+                .unwrap_err(),
+        }
+    })
+    .await
+    .expect("the total clock must release the response held by middleware at 2 s");
     assert!(error.is_timeout());
     if kind == 2 {
         assert_eq!(rules.load(Ordering::SeqCst), 0);
@@ -1216,7 +1224,7 @@ impl Transport for EarlyResponse {
         let body = request.body_mut().take().unwrap();
         *self.upload.lock().unwrap() = Some(std::thread::spawn(move || {
             let stream = reqwest::Response::from(http::Response::new(body)).bytes_stream();
-            let mut stream = Box::pin(stream);
+            let mut stream = std::pin::pin!(stream);
             let waker = std::task::Waker::noop();
             assert!(matches!(
                 stream.as_mut().poll_next(&mut Context::from_waker(waker)),
@@ -1773,13 +1781,15 @@ async fn c12_14_zero_length_opening_is_after_limit_admission_and_inside_transpor
             .send(stalled(&opens))
             .length(0);
         let start = Instant::now();
-        let error = if let Some(seconds) = total {
+        let call = if let Some(seconds) = total {
             call.with_timeout(Duration::from_secs(seconds))
-                .await
-                .unwrap_err()
         } else {
-            call.await.unwrap_err()
+            call
         };
+        let error = tokio::time::timeout(Duration::from_secs(total.unwrap_or(30) + 1), call)
+            .await
+            .expect("the transport idle or total clock must stop the pending opening")
+            .unwrap_err();
         assert!(error.is_timeout());
         assert_eq!(error.tries(), 1);
         assert_eq!(
@@ -1814,7 +1824,11 @@ async fn c12_14_zero_length_opening_is_after_limit_admission_and_inside_transpor
     pending_for(zero.as_mut(), Duration::from_secs(1)).await;
     assert_eq!(opens.load(Ordering::SeqCst), 0);
     drop(first);
-    assert!(zero.await.unwrap_err().is_timeout());
+    let error = tokio::time::timeout(Duration::from_secs(5), zero)
+        .await
+        .expect("the 5 s total clock includes the first second waiting for admission")
+        .unwrap_err();
+    assert!(error.is_timeout());
     assert_eq!(opens.load(Ordering::SeqCst), 1);
     assert_eq!(counts(&script), [1]);
 }
@@ -2098,7 +2112,7 @@ async fn c12_14_reading_and_restoring_the_placeholder_still_fails_before_any_att
         .edit_request(|request| {
             let original = request.body_mut().take().unwrap();
             let mut response = reqwest::Response::from(http::Response::new(original));
-            let read = poll_once(Box::pin(response.chunk()).as_mut());
+            let read = poll_once(std::pin::pin!(response.chunk()));
             assert!(matches!(read, Poll::Ready(Err(_))));
             let response: http::Response<reqwest::Body> = response.into();
             *request.body_mut() = Some(response.into_body());

@@ -11,7 +11,7 @@ Keep this page open when you use Concord and have read the tour. It sums up what
 3. Every request is built from the description, so each promise is enforced in one place, for every endpoint.
 4. The macro knows no data format, authentication scheme or pager: `json`, `Json` and `by_offset` are ordinary Rust items, and you can replace them with your own.
 5. It is built on `reqwest`, and is async only, on Tokio.
-6. You depend on the package `concord-api` (`concord-api = "5.0.0-rc.1"`); in code, the library is named `concord`.
+6. [Depend on the package `concord-api`](../../README.md#install) and use `concord` in code.
 
 ```rust
 use concord::Json;
@@ -41,7 +41,7 @@ There are three kinds of node. `client Riot(key: Secret) { … }` generates a ty
 
 ### The signature and the block
 
-The first line of an endpoint, its signature, is what the caller sees: read only those lines, and you have the whole API. The block under each signature says what goes on the wire, and how the response is read.
+The signature and the inputs of any named parts determine the method arguments, setters and success type. The block describes the exchange. Look for `paginate` in the endpoint or its parts to see whether the caller must choose between one page and the full list.
 
 - `id: u64`: required. An argument of the method, in the order written.
 - `count?: u32`: optional. A setter with the same name; the input is not sent unless it is set.
@@ -130,7 +130,7 @@ A client has `new(required inputs)`, the same settings, and `with_base`, `with_t
 |---|---|
 | A status that an arm matches | The value of the arm. |
 | A 2xx that no arm matches, `-> T` | The body, read into `T` by the nearest `read`. |
-| The same, `-> Option<T>` or `-> Result<T, E>` | The body read as `T`, wrapped in `Some` or `Ok`. A `null` body does not become `None`. |
+| The same, `-> Option<T>` or `-> Result<T, E>` | The body read as `T`, wrapped in `Some` or `Ok`. A `null` body does not become `None`. An alias that hides the outer wrapper fails to compile. |
 | A 2xx, no arrow | `()`. The body is ignored. |
 | A 2xx that no arm matches, `HEAD` with an arrow | A Mismatch. |
 | Any other status that no arm matches | An error. |
@@ -175,7 +175,7 @@ The promises cover the requests that the description builds.
 
 | # | Concord promises | It depends on |
 |---|---|---|
-| G1 | It never prints a value: errors, logs and `Debug` show names. | What Concord itself prints. `e.details()` and `request()` show values on purpose. |
+| G1 | Default error formatting, attempt logs and documented redacted `Debug` types omit payload values. | `e.details()`, raw requests/responses and testkit captures can show values on purpose. |
 | G2 | A value stays where it is placed: it cannot change the structure of the request. | The request as built. After `.edit_request(…)`, it is not checked again. |
 | G3 | Nothing declared goes to another origin; a secret does not follow a change of `base`. | Concord's own client, which follows no redirects. Your own client that follows them is outside the promise. |
 | G4 | The body of an error response is never read as the success type. | None of your arms saying otherwise. |
@@ -208,7 +208,7 @@ And the silent half of seven rules that are otherwise checked:
 
 - **9.** A whole-body `None` omits the body and its inferred content type. A `None` passed to the JSON writer can produce `null`. A body of entries leaves out an entry whose outer value is `None`; in JSON, `"k" = Some(x);` writes `null` when `x` is `None`. A form has no `null`.
 - **10.** An `override` with `None` sends nothing for that key. For each send, the order is `idle_timeout`, then `idempotent`, then the request by kind, from the client down. An entry keeps the position where its key was first written.
-- **11.** There is no default format: the nearest `read` applies. `Json`, `Text` and `Binary` stop at 10 MiB. An alias of `Option` after the arrow is not recognized.
+- **11.** There is no default format: the nearest `read` applies. `Json`, `Text` and `Binary` stop at 10 MiB.
 - **12.** With no arrow, success returns `()` and the body is ignored.
 - **16.** A secret is read once, when the request is built.
 - **20.** `request()` shows the values that the description places, including a `Secret`, but not what a middleware or a transport adds.
@@ -237,6 +237,6 @@ A fact of the API that every caller shares belongs in the description; state tha
 
 → [Scope and limits](../design/scope.md).
 
-Limits of this release, `5.0.0-rc.1`: the crates are not on crates.io yet; no test calls a real API; editor support inside `api! { }` has not been verified.
+This checkout reports `5.0.0` and disables publishing. The tests use fixtures and loopback servers. Editor support inside `api! { }` has not been verified.
 
 See [Alternatives](../design/alternatives.md) for why each choice was made, and for the strongest alternative to each.

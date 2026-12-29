@@ -103,7 +103,8 @@ def main():
             print(",".join(subset) or "(none)")
         return 0
     env = os.environ.copy()
-    env.update(CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS="4")
+    env.setdefault("CARGO_BUILD_JOBS", "4")
+    env.update(CARGO_NET_OFFLINE="true")
     TARGET.mkdir(exist_ok=True)
     ROOT.mkdir(exist_ok=True)
     failed = []

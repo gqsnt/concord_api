@@ -717,7 +717,7 @@ async fn c4_4_a_timeout_before_any_head_counts_its_try() {
     let script = Script::new();
     script.never();
 
-    let error = failure(tasks(&script).get(7).await);
+    let error = failure(within_deadline(secs(30), tasks(&script).get(7)).await);
 
     assert!(error.is_timeout());
     assert_eq!(error.tries(), 1);

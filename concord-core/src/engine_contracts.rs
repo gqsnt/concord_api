@@ -317,7 +317,7 @@ async fn c7_6_idle_text_names_the_phase_and_the_winning_setting() {
             if let Some(seconds) = description {
                 options.description_idle_timeout(Duration::from_secs(seconds));
             }
-            let error = draft()
+            let sending = draft()
                 .prepare(
                     run,
                     core,
@@ -331,8 +331,10 @@ async fn c7_6_idle_text_names_the_phase_and_the_winning_setting() {
                     },
                 )
                 .unwrap()
-                .send()
+                .send();
+            let error = tokio::time::timeout(Duration::from_secs(seconds + 1), sending)
                 .await
+                .expect("the idle clock must end the silent request")
                 .unwrap_err();
             let note = if after_head {
                 format!("no body data for {seconds} s after status 200")

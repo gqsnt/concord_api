@@ -5,7 +5,6 @@ version.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-documentation = "https://docs.rs/concord-api"
 publish.workspace = true
 description = "Typed HTTP API clients from one nested description. The crate to depend on: the macro, the engine and the shipped readers, writers and pagers."
 readme = "README.md"
@@ -28,9 +27,9 @@ workspace = true
 [dependencies]
 # Exact versions (`=x.y.z`): concord-core and concord-macros must be the same release (C10.9).
 # concord-extras is pinned too: a release candidate promises no compatibility with another one.
-concord-core = { path = "../concord-core", version = "=5.0.0-rc.1", default-features = false }
-concord-macros = { path = "../concord-macros", version = "=5.0.0-rc.1" }
-concord-extras = { path = "../concord-extras", version = "=5.0.0-rc.1", default-features = false }
+concord-core = { path = "../concord-core", version = "=5.0.0", default-features = false }
+concord-macros = { path = "../concord-macros", version = "=5.0.0" }
+concord-extras = { path = "../concord-extras", version = "=5.0.0", default-features = false }
 
 [features]
 default = ["json", "form", "rustls", "http2", "system-proxy"]

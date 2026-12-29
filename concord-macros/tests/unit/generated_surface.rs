@@ -825,6 +825,11 @@ pub(super) fn signature_text(declaration: &str) -> String {
 pub(super) fn rustdoc_output(probe: &str, source_text: &str) -> std::path::PathBuf {
     use std::{fs, process::Command};
     let work = package().join("../target/call-surface-doc").join(probe);
+    // Standalone rustdoc merges the previous index, whose format differs
+    // between stable and the MSRV. Each probe owns its whole output directory.
+    if work.try_exists().unwrap() {
+        fs::remove_dir_all(&work).unwrap();
+    }
     fs::create_dir_all(&work).unwrap();
     let source = work.join("surface.rs");
     fs::write(&source, source_text).unwrap();

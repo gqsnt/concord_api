@@ -5,7 +5,6 @@ version.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-documentation = "https://docs.rs/concord-core"
 publish.workspace = true
 description = "The core of Concord: the traits and the engine that runs a call. No format, no scheme, no pager. Depend on `concord-api` instead."
 readme = "README.md"

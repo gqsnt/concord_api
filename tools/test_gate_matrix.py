@@ -115,6 +115,17 @@ mod unrelated { #[test] fn c2_8_present() {} }
         self.assertTrue(all("--no-default-features" in command for command in commands[1:]))
         self.assertEqual(commands[-1][-2:], ["--features", "json,new_feature"])
 
+    def test_smoke_checks_each_feature_in_isolation_and_both_extremes(self):
+        self.write("concord-api/Cargo.toml", '[features]\ndefault = ["a"]\na = []\nb = []\ngzip = []\n')
+        with patch.object(gate, "REPO_ROOT", self.root):
+            commands = gate.commands("features-smoke")
+        base = ["cargo", "check", "--offline", "-p", "concord-api"]
+        none = base + ["--no-default-features"]
+        self.assertEqual(commands, [
+            base, none, none + ["--features", "a"], none + ["--features", "b"],
+            none + ["--features", "gzip"], base + ["--all-features"],
+        ])
+
     def test_check_and_test_stop_after_first_failing_command(self):
         for recipe in ("check", "test"):
             with self.subTest(recipe=recipe), patch.object(gate, "run", side_effect=subprocess.CalledProcessError(7, "cargo")) as run:

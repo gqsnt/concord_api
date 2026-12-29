@@ -4,7 +4,7 @@ members = ["concord-core", "concord-macros", "concord-extras", "concord-api", "t
 
 [workspace.package]
 edition = "2021"
-version = "5.0.0-rc.1"
+version = "5.0.0"
 publish = false
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/gqsnt/concord_api"

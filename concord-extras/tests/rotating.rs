@@ -1367,7 +1367,10 @@ async fn c12_7_token_client_timeout_is_an_uncertain_exchange_not_a_driver_timeou
     });
     let api = rig.client(auth);
     let task = tokio::spawn(driver);
-    let error = api.get().await.unwrap_err();
+    let error = tokio::time::timeout(sec(3), api.get())
+        .await
+        .expect("the token client's 2 s total clock must end the pending exchange")
+        .unwrap_err();
     assert_renewal(&error, |e| matches!(e, RenewalError::Failed(_)));
     let endpoint_error = RenewalError::find(&error)
         .unwrap()

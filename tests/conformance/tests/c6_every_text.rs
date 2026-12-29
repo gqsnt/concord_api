@@ -332,7 +332,7 @@ fn the_texts_of_a_transport() -> Vec<Cell> {
             async {
                 let script = Script::new();
                 script.never();
-                printed(shapes(&script).again(1).await)
+                printed(within_deadline(secs(30), shapes(&script).again(1)).await)
             },
         ),
         row(
@@ -342,7 +342,7 @@ fn the_texts_of_a_transport() -> Vec<Cell> {
                 let script = Script::new();
                 script.never();
                 let shapes = shapes(&script).with_idle_timeout(Duration::from_millis(1500));
-                printed(shapes.again(1).await)
+                printed(within_deadline(Duration::from_millis(1500), shapes.again(1)).await)
             },
         ),
         row(
@@ -351,7 +351,7 @@ fn the_texts_of_a_transport() -> Vec<Cell> {
             async {
                 let script = Script::new();
                 script.never();
-                printed(shapes(&script).order(Trace::new(false, secs(5))).await)
+                printed(within_deadline(secs(5), shapes(&script).order(Trace::new(false, secs(5)))).await)
             },
         ),
         row(
@@ -389,7 +389,7 @@ fn the_texts_of_a_transport() -> Vec<Cell> {
                 let shapes = shapes(&script)
                     .with_timeout(secs(60))
                     .with_idle_timeout(secs(600));
-                printed(shapes.again(1).await)
+                printed(within_deadline(secs(60), shapes.again(1)).await)
             },
         ),
         row(

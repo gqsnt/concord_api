@@ -748,7 +748,10 @@ async fn c11_12_timeouts_and_stream_handoff_keep_engine_clocks() {
             call.with_idle_timeout(Duration::from_secs(3))
         };
         let start = tokio::time::Instant::now();
-        let error = at(call, SIGNED).unwrap().await.unwrap_err();
+        let error = tokio::time::timeout(Duration::from_secs(4), at(call, SIGNED).unwrap())
+            .await
+            .expect("the transfer must time out at 3 s while waiting for the head")
+            .unwrap_err();
         assert!(error.is_timeout());
         assert_eq!(error.tries(), 1);
         assert_eq!(start.elapsed(), Duration::from_secs(3));

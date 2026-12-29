@@ -12,9 +12,10 @@ fn c1_18_messages_15_through_20_on_stable() {
 
 /// C1.18: the compiler refuses unknown messages and incomplete bindings.
 #[test]
-fn c1_18_typed_catalogue_cannot_be_partially_bound() {
+fn c1_18_typed_catalogue_cannot_be_partially_bound() -> std::io::Result<()> {
+    let snapshots = compiler_snapshots::CompilerSnapshots::new()?;
     let tests = trybuild::TestCases::new();
-    tests.compile_fail("tests/compiler-errors/catalogue-api/*.rs");
+    snapshots.compile_fail(&tests, "tests/compiler-errors/catalogue-api")
 }
 
 /// C1.18: all 46 messages and their contextual variants on stable Rust.

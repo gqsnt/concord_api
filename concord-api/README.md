@@ -4,19 +4,20 @@ Concord turns one nested description of an HTTP API into a typed Rust client.
 You write the API as a tree in `concord::api!`: a base, scopes, endpoints, and where each input goes on the wire.
 The macro generates a client type, one method for each endpoint, and one error type; `reqwest` sends the requests. An endpoint method returns the client's `Call<E>`, where `E` is the endpoint's type.
 
-This is a release candidate, not on crates.io yet. Until it is, add it as a Git dependency:
+This checkout is the 5.0.0 release candidate for the stable 5.x line; registry publication is disabled until release qualification and owner approval. Clone the [repository](https://github.com/gqsnt/concord_api), check out the intended revision, and use the adjacent source path `concord-api = { path = "../concord_api/concord-api" }` until registry publication. Once 5.0.0 is published, use the version dependency below. Create a project with `cargo new --edition 2021 tasks-demo`, enter it and replace its dependencies with:
 
 ```toml
 [dependencies]
-concord-api = { git = "https://github.com/gqsnt/concord_api" }
+concord-api = "5.0.0"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
-Once Concord is published on crates.io, the first line becomes `concord-api = "5.0.0-rc.1"`.
-The package is named `concord-api`, but in code the library is `concord`.
+## Quick start
 
-## One description, one call
+The package is `concord-api` and the Rust library is `concord`. Replace `src/main.rs`
+with this program and run `cargo run`. The fake transport checks the request and
+returns a fixture without contacting a server.
 
 ```rust
 use concord::{fake, json, reply, Json};
@@ -55,6 +56,7 @@ async fn main() -> tasks::Result<()> {
 
     // `done` is optional: it is a method. The call is sent by `.await`.
     let open: Vec<Task> = tasks.list().done(false).await?;
+    assert_eq!(open.len(), 1);
     assert_eq!(open[0].title, "Write the docs");
     Ok(())
 }
@@ -73,9 +75,9 @@ Without `with_transport`, the client sends requests through `concord::Http`, Con
 - **Records.** `read JsonLines::new(n);` and `read Sse::new(n);` read a stream as records, each at most `n` bytes.
 - **A token that is renewed, and limits.** `auth::Renewed` (feature `auth`) and `limit::Limit` (feature `limit`) are middleware: one renews an expiring token for all the calls that wait for it, the other holds calls after a `429` that has a `Retry-After`, and keeps budgets. Neither sends a request twice.
 - **A refresh token that rotates, and signing.** `auth::Rotating` (feature `rotating`) is for a refresh token that the server replaces at each exchange: it saves each new pair before either token is used, and the application polls its `RotationDriver`, since Concord starts no task. `sign::SigV4` (feature `sign`) signs each attempt with AWS Signature Version 4.
-- **Body writers.** Besides `json` and `form`: `bracket_form` for nested keys, `gzip`, `multipart_mixed`, `multipart_related` and `json_lines`. Each builds its body before the request is sent.
-- **Secrets.** An input of type `Secret` is sent on the wire. `Debug` and the printed error show names, never values.
-- **Timeouts.** A call ends after 30 seconds of silence from the server (`idle_timeout`). `with_timeout` bounds the whole call.
+- **Body writers.** `body::text`, `body::html`, `body::xml` and `body::octets` need no feature. Other writers include `json`, `form`, `bracket_form` for nested keys, `gzip`, `multipart_mixed`, `multipart_related` and `json_lines`. Each builds its body before the request is sent.
+- **Secrets.** An input of type `Secret` is sent on the wire. `Secret` redacts its own `Debug` output, and default error formatting and retry logs omit payload values. Raw wire evidence, explicit error details and testkit captures may contain values.
+- **Timeouts.** The default `idle_timeout` allows 30 seconds waiting for a response head or the next body chunk. `with_timeout` bounds the whole call.
 - **Redirects.** Concord's own client follows no redirects: a `3xx` is the response.
 - **Tests.** `with_transport(fake(...))` replaces the network with a function.
 
@@ -118,8 +120,8 @@ The TLS stack is the application's choice. Turn `rustls` off with `default-featu
 the defaults you still need, such as `json`, `form`, `http2` and `system-proxy`), and give
 `with_transport` a `reqwest::Client` that you built with another TLS stack.
 
-`gzip`, `deflate` and `socks` only make a capability available: a feature alone changes nothing,
-because `concord::Http` turns every decoder off before your closure runs. Decompression starts
+With `socks`, environment proxy settings can also select a SOCKS proxy.
+`concord::Http` turns every decoder off before your closure runs. Decompression starts
 only for a client built with `concord::Http::with(|builder| builder.gzip(true))?`, and a reader's
 limit then counts the decoded bytes. `brotli`, `zstd`, cookies and `native-tls` are not forwarded
 yet: add `reqwest` to your own `Cargo.toml` with that feature, or bring your own `reqwest::Client`
@@ -127,14 +129,15 @@ with `with_transport`.
 
 ## Examples
 
-Four programs in `examples/` run without a network:
+From the repository checkout, run any of these examples without a network connection. The source archives for consumers omit `examples/`.
 
 ```text
-cargo run --example quickstart   # a client, one call
-cargo run --example pages        # a paginated endpoint: by page, and by item
-cargo run --example errors       # a typed problem, a timeout, a rejected request
-cargo run --example bookshop     # a whole client: pages, a creation, an upload, retries,
-                                 # timeouts, a stream, several tasks; on virtual time
+cargo run -p concord-api --example quickstart   # a client, one call
+cargo run -p concord-api --example pages        # a paginated endpoint: by page, and by item
+cargo run -p concord-api --example errors       # a typed problem, a timeout, a rejected request
+cargo run -p concord-api --example bookshop     # a whole client: pages, a creation, an upload, retries,
+                                                 # timeouts, a stream, several tasks; on virtual time
+cargo run -p concord-api --example pull_request # two Accept headers at the same URL
 ```
 
 The reference of the whole language, with an example for each statement, is the rustdoc page
@@ -155,7 +158,7 @@ on docs.rs once Concord is published; until then, run `cargo doc -p concord-api 
 
 ## Minimum Rust version
 
-Rust 1.96.
+Rust 1.96. See the [CI and release checks](https://github.com/gqsnt/concord_api/blob/main/CONTRIBUTING.md#continuous-integration) for platform coverage.
 
 ## The guide
 

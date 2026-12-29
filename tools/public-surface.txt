@@ -633,6 +633,7 @@ concord::Binary	impl<T> core::borrow::BorrowMut<T> for concord_extras::read::Bin
 concord::Binary	impl<T> core::convert::From<T> for concord_extras::read::Binary [blanket for T]
 concord::Binary	struct Binary {..} [from concord_extras::read::Binary]
 concord::Binary::limit	fn limit(self: Self, bytes: usize) -> concord_extras::read::Binary [impl concord_extras::read::Binary]
+concord::Binary::max_bytes	const fn max_bytes(self: &Self) -> core::option::Option<usize> [impl concord_extras::read::Binary]
 concord::Body	impl !core::panic::unwind_safe::RefUnwindSafe for concord_core::body::Body [auto]
 concord::Body	impl !core::panic::unwind_safe::UnwindSafe for concord_core::body::Body [auto]
 concord::Body	impl concord_core::body::IntoBody for &concord_core::body::Body
@@ -857,6 +858,7 @@ concord::Json	impl<T> core::convert::From<T> for concord_extras::read::Json [bla
 concord::Json	struct Json {..} [from concord_extras::read::Json]
 concord::Json::decode	fn decode<T: serde_core::de::DeserializeOwned>(json: impl core::convert::AsRef<[u8]>) -> core::result::Result<T, concord_core::read::ReadError> [impl concord_extras::read::Json]
 concord::Json::limit	fn limit(self: Self, bytes: usize) -> concord_extras::read::Json [impl concord_extras::read::Json]
+concord::Json::max_bytes	const fn max_bytes(self: &Self) -> core::option::Option<usize> [impl concord_extras::read::Json]
 concord::Json::strict	fn strict(self: Self) -> concord_extras::read::Json [impl concord_extras::read::Json]
 concord::JsonLinesError	#[non_exhaustive] enum JsonLinesError [from concord_extras::body::json_lines_writer::JsonLinesError]
 concord::JsonLinesError	impl !core::panic::unwind_safe::RefUnwindSafe for concord_extras::body::json_lines_writer::JsonLinesError [auto]
@@ -1072,6 +1074,7 @@ concord::Text	impl<T> core::borrow::BorrowMut<T> for concord_extras::read::Text 
 concord::Text	impl<T> core::convert::From<T> for concord_extras::read::Text [blanket for T]
 concord::Text	struct Text {..} [from concord_extras::read::Text]
 concord::Text::limit	fn limit(self: Self, bytes: usize) -> concord_extras::read::Text [impl concord_extras::read::Text]
+concord::Text::max_bytes	const fn max_bytes(self: &Self) -> core::option::Option<usize> [impl concord_extras::read::Text]
 concord::Transport	impl concord_core::transport::Transport for concord_core::transport::Http
 concord::Transport	impl concord_core::transport::Transport for reqwest::async_impl::client::Client
 concord::Transport	impl<F> concord_core::transport::Transport for concord_core::transport::Fake<F> where F: core::ops::function::Fn(&reqwest::async_impl::request::Request) -> core::result::Result<reqwest::async_impl::response::Response, concord_core::transport::TransportError> + core::marker::Send + core::marker::Sync + 'static
@@ -1671,11 +1674,15 @@ concord::body::bracket_form	fn bracket_form<T: serde_core::ser::Serialize>(value
 concord::body::bracket_pairs	fn bracket_pairs<T: serde_core::ser::Serialize>(value: T) -> core::result::Result<alloc::vec::Vec<(alloc::string::String, alloc::string::String)>, concord_core::body::WriteError> [from concord_extras::body::bracket_form_writer::bracket_pairs]
 concord::body::form	fn form<T: serde_core::ser::Serialize>(value: T) -> core::result::Result<concord_core::body::Body, concord_core::body::WriteError> [from concord_extras::body::form]
 concord::body::gzip	fn gzip(body: impl core::convert::Into<concord_core::body::Body>) -> core::result::Result<concord_core::body::Body, concord_extras::body::gzip_writer::GzipError> [from concord_extras::body::gzip_writer::gzip]
+concord::body::html	fn html(value: impl core::convert::Into<alloc::string::String>) -> concord_core::body::Body [from concord_extras::body::html]
 concord::body::json	fn json<T: serde_core::ser::Serialize>(value: T) -> core::result::Result<concord_core::body::Body, concord_core::body::WriteError> [from concord_extras::body::json]
 concord::body::json_lines	fn json_lines<I>(records: I, max_bytes: usize) -> core::result::Result<concord_core::body::Body, concord_extras::body::json_lines_writer::JsonLinesError> where I: core::iter::traits::collect::IntoIterator, <I as core::iter::traits::collect::IntoIterator>::Item: serde_core::ser::Serialize [from concord_extras::body::json_lines_writer::json_lines]
 concord::body::multipart	fn multipart() -> concord_extras::body::multipart_writer::Multipart [from concord_extras::body::multipart_writer::multipart]
 concord::body::multipart_mixed	fn multipart_mixed<I>(parts: I) -> core::result::Result<concord_core::body::Body, concord_extras::body::mime_writer::MimeWriteError> where I: core::iter::traits::collect::IntoIterator<Item = (http::header::map::HeaderMap, concord_core::body::Body)> [from concord_extras::body::mime_writer::multipart_mixed]
 concord::body::multipart_related	fn multipart_related<I>(parts: I) -> core::result::Result<concord_core::body::Body, concord_extras::body::mime_writer::MimeWriteError> where I: core::iter::traits::collect::IntoIterator<Item = (http::header::map::HeaderMap, concord_core::body::Body)> [from concord_extras::body::mime_writer::multipart_related]
+concord::body::octets	fn octets(data: impl core::convert::Into<bytes::bytes::Bytes>) -> concord_core::body::Body [from concord_extras::body::octets]
+concord::body::text	fn text(value: impl core::convert::Into<alloc::string::String>) -> concord_core::body::Body [from concord_extras::body::text]
+concord::body::xml	fn xml(value: impl core::convert::Into<alloc::string::String>) -> concord_core::body::Body [from concord_extras::body::xml]
 concord::bracket_form	fn bracket_form<T: serde_core::ser::Serialize>(value: T) -> core::result::Result<concord_core::body::Body, concord_core::body::WriteError> [from concord_extras::body::bracket_form_writer::bracket_form]
 concord::bracket_pairs	fn bracket_pairs<T: serde_core::ser::Serialize>(value: T) -> core::result::Result<alloc::vec::Vec<(alloc::string::String, alloc::string::String)>, concord_core::body::WriteError> [from concord_extras::body::bracket_form_writer::bracket_pairs]
 concord::by_cursor	fn by_cursor<C, S, F>(input: S, next: F) -> concord_extras::page::paging::Paging<C> where C: concord_core::page::Call, S: concord_core::page::Slot<C>, F: core::ops::function::Fn(&<C as concord_core::page::Call>::Value) -> core::option::Option<<S as concord_core::page::Slot>::Value> + core::marker::Send + 'static [from concord_extras::page::by_cursor]
@@ -2149,6 +2156,7 @@ concord::read::Binary	impl<T> core::borrow::BorrowMut<T> for concord_extras::rea
 concord::read::Binary	impl<T> core::convert::From<T> for concord_extras::read::Binary [blanket for T]
 concord::read::Binary	struct Binary {..} [from concord_extras::read::Binary]
 concord::read::Binary::limit	fn limit(self: Self, bytes: usize) -> concord_extras::read::Binary [impl concord_extras::read::Binary]
+concord::read::Binary::max_bytes	const fn max_bytes(self: &Self) -> core::option::Option<usize> [impl concord_extras::read::Binary]
 concord::read::ByteStream	impl !core::marker::Sync for concord_core::read::ByteStream [auto]
 concord::read::ByteStream	impl !core::panic::unwind_safe::RefUnwindSafe for concord_core::read::ByteStream [auto]
 concord::read::ByteStream	impl !core::panic::unwind_safe::UnwindSafe for concord_core::read::ByteStream [auto]
@@ -2215,6 +2223,7 @@ concord::read::Json	impl<T> core::convert::From<T> for concord_extras::read::Jso
 concord::read::Json	struct Json {..} [from concord_extras::read::Json]
 concord::read::Json::decode	fn decode<T: serde_core::de::DeserializeOwned>(json: impl core::convert::AsRef<[u8]>) -> core::result::Result<T, concord_core::read::ReadError> [impl concord_extras::read::Json]
 concord::read::Json::limit	fn limit(self: Self, bytes: usize) -> concord_extras::read::Json [impl concord_extras::read::Json]
+concord::read::Json::max_bytes	const fn max_bytes(self: &Self) -> core::option::Option<usize> [impl concord_extras::read::Json]
 concord::read::Json::strict	fn strict(self: Self) -> concord_extras::read::Json [impl concord_extras::read::Json]
 concord::read::JsonLine	impl core::fmt::Debug for concord_extras::read::records::mapped::JsonLine
 concord::read::JsonLine	impl core::marker::Send for concord_extras::read::records::mapped::JsonLine [auto]
@@ -2554,6 +2563,7 @@ concord::read::Text	impl<T> core::borrow::BorrowMut<T> for concord_extras::read:
 concord::read::Text	impl<T> core::convert::From<T> for concord_extras::read::Text [blanket for T]
 concord::read::Text	struct Text {..} [from concord_extras::read::Text]
 concord::read::Text::limit	fn limit(self: Self, bytes: usize) -> concord_extras::read::Text [impl concord_extras::read::Text]
+concord::read::Text::max_bytes	const fn max_bytes(self: &Self) -> core::option::Option<usize> [impl concord_extras::read::Text]
 concord::read::TryMap	impl<R, F, T, P> concord_core::read::Reader<concord_extras::read::records::RecordStream<T, concord_core::error::Error<P>>> for concord_extras::read::records::mapped::TryMap<R, F> where Self: concord_extras::read::records::mapped::EndOfRecords + core::marker::Send + core::marker::Sync
 concord::read::TryMap	impl<R, F> core::marker::Send for concord_extras::read::records::mapped::TryMap<R, F> where R: core::marker::Send, F: core::marker::Send [auto]
 concord::read::TryMap	impl<R, F> core::marker::Sync for concord_extras::read::records::mapped::TryMap<R, F> where R: core::marker::Sync, F: core::marker::Sync [auto]
@@ -2804,6 +2814,7 @@ concord::transfer::TransferError::UnsupportedScheme	variant UnsupportedScheme
 concord::transfer::TransferError::UrlTooLong	variant UrlTooLong
 concord::transfer::at	fn at<C: concord_core::page::Call>(call: C, url: &str) -> core::result::Result<C, concord_extras::transfer::TransferError>
 concord::transfer::at_call	fn at_call<C: concord_core::page::NamedCall>(call: C, url: &str) -> core::result::Result<C, concord_core::error::Error<<C as concord_core::page::Call>::Problem>>
+concord::transfer::is_valid_url	fn is_valid_url(url: &str) -> bool
 concord::transport	pub mod transport
 concord::transport::Fake	impl<F> concord_core::transport::Transport for concord_core::transport::Fake<F> where F: core::ops::function::Fn(&reqwest::async_impl::request::Request) -> core::result::Result<reqwest::async_impl::response::Response, concord_core::transport::TransportError> + core::marker::Send + core::marker::Sync + 'static
 concord::transport::Fake	impl<F> core::fmt::Debug for concord_core::transport::Fake<F>
@@ -2935,9 +2946,15 @@ concord_testkit::Script	impl<T> core::borrow::BorrowMut<T> for concord_testkit::
 concord_testkit::Script	impl<T> core::convert::From<T> for concord_testkit::script::Script [blanket for T]
 concord_testkit::Script	struct Script {..} [from concord_testkit::script::Script]
 concord_testkit::Script::answer	fn answer(self: &Self, status: u16) -> concord_testkit::script::Answer<'_> [impl concord_testkit::script::Script]
+concord_testkit::Script::assert_exhausted	fn assert_exhausted(self: &Self) [impl concord_testkit::script::Script]
+concord_testkit::Script::created_json	fn created_json(self: &Self, body: impl core::convert::Into<bytes::bytes::Bytes>) -> concord_testkit::script::Answer<'_> [impl concord_testkit::script::Script]
 concord_testkit::Script::fail	fn fail(self: &Self, error: concord_core::transport::TransportError) -> concord_testkit::script::Failure<'_> [impl concord_testkit::script::Script]
 concord_testkit::Script::never	fn never(self: &Self) -> concord_testkit::script::Never<'_> [impl concord_testkit::script::Script]
 concord_testkit::Script::new	fn new() -> concord_testkit::script::Script [impl concord_testkit::script::Script]
+concord_testkit::Script::no_content	fn no_content(self: &Self) -> concord_testkit::script::Answer<'_> [impl concord_testkit::script::Script]
+concord_testkit::Script::ok_json	fn ok_json(self: &Self, body: impl core::convert::Into<bytes::bytes::Bytes>) -> concord_testkit::script::Answer<'_> [impl concord_testkit::script::Script]
+concord_testkit::Script::ok_text	fn ok_text(self: &Self, body: impl core::convert::Into<bytes::bytes::Bytes>) -> concord_testkit::script::Answer<'_> [impl concord_testkit::script::Script]
+concord_testkit::Script::request_count	fn request_count(self: &Self) -> usize [impl concord_testkit::script::Script]
 concord_testkit::Script::requests	fn requests(self: &Self) -> alloc::vec::Vec<concord_testkit::script::Request> [impl concord_testkit::script::Script]
 concord_testkit::Script::unused	fn unused(self: &Self) -> usize [impl concord_testkit::script::Script]
 concord_testkit::Server	impl core::fmt::Debug for concord_testkit::server::Server
@@ -3057,10 +3074,13 @@ concord_testkit::script::Request	impl<T> core::convert::From<T> for concord_test
 concord_testkit::script::Request	struct Request {..}
 concord_testkit::script::Request::at	fn at(self: &Self) -> tokio::time::instant::Instant [impl concord_testkit::script::Request]
 concord_testkit::script::Request::body	fn body(self: &Self) -> core::option::Option<&[u8]> [impl concord_testkit::script::Request]
+concord_testkit::script::Request::body_text	fn body_text(self: &Self) -> core::option::Option<&str> [impl concord_testkit::script::Request]
 concord_testkit::script::Request::header	fn header(self: &Self, name: &str) -> core::option::Option<&str> [impl concord_testkit::script::Request]
 concord_testkit::script::Request::headers	fn headers(self: &Self) -> &http::header::map::HeaderMap [impl concord_testkit::script::Request]
 concord_testkit::script::Request::info	fn info(self: &Self) -> &concord_core::transport::TryInfo [impl concord_testkit::script::Request]
 concord_testkit::script::Request::method	fn method(self: &Self) -> &http::method::Method [impl concord_testkit::script::Request]
+concord_testkit::script::Request::path	fn path(self: &Self) -> &str [impl concord_testkit::script::Request]
+concord_testkit::script::Request::query	fn query(self: &Self) -> core::option::Option<&str> [impl concord_testkit::script::Request]
 concord_testkit::script::Request::upload	fn upload(self: &Self) -> &concord_testkit::script::Upload [impl concord_testkit::script::Request]
 concord_testkit::script::Request::url	fn url(self: &Self) -> &url::Url [impl concord_testkit::script::Request]
 concord_testkit::script::Script	impl concord_core::transport::Transport for concord_testkit::script::Script
@@ -3082,9 +3102,15 @@ concord_testkit::script::Script	impl<T> core::borrow::BorrowMut<T> for concord_t
 concord_testkit::script::Script	impl<T> core::convert::From<T> for concord_testkit::script::Script [blanket for T]
 concord_testkit::script::Script	struct Script {..}
 concord_testkit::script::Script::answer	fn answer(self: &Self, status: u16) -> concord_testkit::script::Answer<'_> [impl concord_testkit::script::Script]
+concord_testkit::script::Script::assert_exhausted	fn assert_exhausted(self: &Self) [impl concord_testkit::script::Script]
+concord_testkit::script::Script::created_json	fn created_json(self: &Self, body: impl core::convert::Into<bytes::bytes::Bytes>) -> concord_testkit::script::Answer<'_> [impl concord_testkit::script::Script]
 concord_testkit::script::Script::fail	fn fail(self: &Self, error: concord_core::transport::TransportError) -> concord_testkit::script::Failure<'_> [impl concord_testkit::script::Script]
 concord_testkit::script::Script::never	fn never(self: &Self) -> concord_testkit::script::Never<'_> [impl concord_testkit::script::Script]
 concord_testkit::script::Script::new	fn new() -> concord_testkit::script::Script [impl concord_testkit::script::Script]
+concord_testkit::script::Script::no_content	fn no_content(self: &Self) -> concord_testkit::script::Answer<'_> [impl concord_testkit::script::Script]
+concord_testkit::script::Script::ok_json	fn ok_json(self: &Self, body: impl core::convert::Into<bytes::bytes::Bytes>) -> concord_testkit::script::Answer<'_> [impl concord_testkit::script::Script]
+concord_testkit::script::Script::ok_text	fn ok_text(self: &Self, body: impl core::convert::Into<bytes::bytes::Bytes>) -> concord_testkit::script::Answer<'_> [impl concord_testkit::script::Script]
+concord_testkit::script::Script::request_count	fn request_count(self: &Self) -> usize [impl concord_testkit::script::Script]
 concord_testkit::script::Script::requests	fn requests(self: &Self) -> alloc::vec::Vec<concord_testkit::script::Request> [impl concord_testkit::script::Script]
 concord_testkit::script::Script::unused	fn unused(self: &Self) -> usize [impl concord_testkit::script::Script]
 concord_testkit::script::Upload	impl core::clone::Clone for concord_testkit::script::Upload
@@ -3281,6 +3307,7 @@ concord::Answer::value
 concord::Base
 concord::Binary
 concord::Binary::limit
+concord::Binary::max_bytes
 concord::Body
 concord::Body::as_bytes
 concord::Body::concat
@@ -3334,6 +3361,7 @@ concord::Items::try_next
 concord::Json
 concord::Json::decode
 concord::Json::limit
+concord::Json::max_bytes
 concord::Json::strict
 concord::JsonLinesError
 concord::JsonLinesError::Serialize
@@ -3368,6 +3396,7 @@ concord::Secret::replace
 concord::Sending
 concord::Text
 concord::Text::limit
+concord::Text::max_bytes
 concord::Transport
 concord::Transport::send
 concord::answer
@@ -3426,8 +3455,12 @@ concord::body::WriteError
 concord::body::bracket_form
 concord::body::bracket_pairs
 concord::body::form
+concord::body::html
 concord::body::json
 concord::body::json_lines
+concord::body::octets
+concord::body::text
+concord::body::xml
 concord::bracket_form
 concord::bracket_pairs
 concord::by_cursor
@@ -3540,6 +3573,7 @@ concord::page::fragmentless
 concord::read
 concord::read::Binary
 concord::read::Binary::limit
+concord::read::Binary::max_bytes
 concord::read::ByteStream
 concord::read::ByteStream::check_deadline
 concord::read::ByteStream::headers
@@ -3557,6 +3591,7 @@ concord::read::Incoming::stream
 concord::read::Json
 concord::read::Json::decode
 concord::read::Json::limit
+concord::read::Json::max_bytes
 concord::read::Json::strict
 concord::read::JsonLine
 concord::read::JsonLine::json
@@ -3645,6 +3680,7 @@ concord::read::StreamError::status
 concord::read::StreamError::tries
 concord::read::Text
 concord::read::Text::limit
+concord::read::Text::max_bytes
 concord::read::TryMap
 concord::read::TryMap::until_end_of_body
 concord::read::TryMap::until_last_record
@@ -3686,6 +3722,7 @@ concord::transfer::TransferError::UnsupportedScheme
 concord::transfer::TransferError::UrlTooLong
 concord::transfer::at
 concord::transfer::at_call
+concord::transfer::is_valid_url
 concord::transport
 concord::transport::Fake
 concord::transport::Http
@@ -3713,9 +3750,15 @@ concord_testkit::Gate::new
 concord_testkit::Gate::open
 concord_testkit::Script
 concord_testkit::Script::answer
+concord_testkit::Script::assert_exhausted
+concord_testkit::Script::created_json
 concord_testkit::Script::fail
 concord_testkit::Script::never
 concord_testkit::Script::new
+concord_testkit::Script::no_content
+concord_testkit::Script::ok_json
+concord_testkit::Script::ok_text
+concord_testkit::Script::request_count
 concord_testkit::Script::requests
 concord_testkit::Script::unused
 concord_testkit::Server
@@ -3748,17 +3791,26 @@ concord_testkit::script::Never::read_upload_paced
 concord_testkit::script::Request
 concord_testkit::script::Request::at
 concord_testkit::script::Request::body
+concord_testkit::script::Request::body_text
 concord_testkit::script::Request::header
 concord_testkit::script::Request::headers
 concord_testkit::script::Request::info
 concord_testkit::script::Request::method
+concord_testkit::script::Request::path
+concord_testkit::script::Request::query
 concord_testkit::script::Request::upload
 concord_testkit::script::Request::url
 concord_testkit::script::Script
 concord_testkit::script::Script::answer
+concord_testkit::script::Script::assert_exhausted
+concord_testkit::script::Script::created_json
 concord_testkit::script::Script::fail
 concord_testkit::script::Script::never
 concord_testkit::script::Script::new
+concord_testkit::script::Script::no_content
+concord_testkit::script::Script::ok_json
+concord_testkit::script::Script::ok_text
+concord_testkit::script::Script::request_count
 concord_testkit::script::Script::requests
 concord_testkit::script::Script::unused
 concord_testkit::script::Upload

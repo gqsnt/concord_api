@@ -79,7 +79,7 @@ Many rows come from the real APIs in [the examples](../examples/README.md). This
 | **An arm binds what it uses:** `200 { body } => …`. | Unlike in a Rust struct pattern, fields are left out without `..`. | — |
 | **An inherited arm that binds a body does not apply to a `HEAD`.** | It is one exception in the rule of inheritance. | — It is checked when the description compiles; nothing about it is implicit. |
 | **Arms are compared by the statuses they match, not by how they are written.** | An exact status under a class arm from above needs `override`, and `override 2xx` over exact arms from above is rejected. | `override 404 => None`; `override` or `remove` for each exact arm. |
-| **An `Option` or a `Result` after the arrow is read as its inner type**, and recognized from a closed list of spellings ([C1.7](../reference/contracts.md)). | An alias after the arrow is not recognized: it is read whole. | Spell `Option<…>` or `Result<…, …>` after the arrow. |
+| **An `Option` or a `Result` after the arrow is read as its inner type**, and recognized from a closed list of spellings ([C1.7](../reference/contracts.md)). | An alias that hides the outer standard wrapper fails to compile. | Spell `Option<…>` or `Result<…, …>` after the arrow. |
 | **With no arrow, nothing is read.** An endpoint with no arrow, under an arm that would read a body, does not compile. | Under a client whose arm reads every 2xx, an endpoint that returns nothing still needs an arrow or a `remove`. | An arrow (`-> Ignored`, or your own type that reads anything), or `remove` for that arm. |
 | **Behaviour is opaque.** | A tool can read all of the placement, but not what `body`, `read`, `paginate` or an arm do: they are Rust. A description can be generated from OpenAPI; going back loses those. | — |
 | **The macro knows no format, no authentication scheme and no pager.** `json`, `Json`, `by_offset` are ordinary Rust, imported. | A description starts with a `use` line. A typo in `read Jsno;` gets a message from `rustc`, not from Concord. | — It is what lets your own reader, writer or pager take the same place, and it keeps the macro small. |
@@ -195,10 +195,10 @@ None of these is in Concord today, and none has been ruled out. Each can be adde
 
 ## Known limits
 
-- **The crates are not on crates.io yet.** The version is `5.0.0-rc.1`.
-- **No test calls a real API.** Real waits and redirects are tested with real sockets on `127.0.0.1`, and no test opens a TLS connection. The descriptions of real APIs in [the examples](../examples/README.md) are compiled, not called.
+- **Publishing is disabled.** The workspace version is `5.0.0`.
+- **No test calls a real API.** Real waits and redirects are tested with real sockets on `127.0.0.1`. The suite also exercises a stalled TLS handshake. The descriptions of real APIs in [the examples](../examples/README.md) are compiled, not called.
 - **Editor support inside `api! { }` has not been verified.** What the macro does for an editor, and what is still unknown, is in [the editor](../internals/macro.md#the-editor).
-- **One client size has been measured: 500 endpoints.** Its first `cargo check` time and its peak memory are in [size and compile time](../internals/macro.md#size-and-compile-time); larger clients have not been measured.
+- **Build costs depend on client size.** See [size and compile time](../internals/macro.md#size-and-compile-time) and the [larger synthetic measurements](../../CHANGELOG.md#performance).
 
 ## What can change without breaking
 

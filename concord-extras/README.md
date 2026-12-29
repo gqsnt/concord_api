@@ -12,6 +12,7 @@ and `transfer::at_call` uses one to build an error in the destination client's e
 
 | What | Items |
 |---|---|
+| Buffered bodies | `body::text`, `body::html`, `body::xml`, `body::octets` without any feature |
 | Body writers | `json(x)`, `form(x)`, `multipart()` (feature `multipart`) |
 | Nested forms and query pairs | `bracket_form(value)`, `bracket_pairs(value)` (feature `form`) |
 | Gzip request bodies | `gzip(body)` (feature `gzip-body`), with Content-Encoding set by the description |
@@ -19,7 +20,7 @@ and `transfer::at_call` uses one to build an error in the destination client's e
 | JSON record bodies | `json_lines(records, max_bytes)` (feature `json`), with a bound on the complete body |
 | Readers | `Json`, `Text`, `Binary`, `Stream`; for records, `JsonLines` (feature `json`) and `Sse`, which return a `RecordStream` |
 | Pagers | `by_offset`, `by_offset_limit`, `by_offset_total`, `by_page`, `by_page_bounds`, `by_cursor`, `by_link`, `by_next_url` |
-| A credential | `basic(user, password)`, which returns a `Secret` |
+| A credential | `basic(user, password)`, `bearer(token)` and `api_key(prefix, key)` return a `Secret` |
 | A token that is renewed | `auth::Renewed`, `auth::after_401` (feature `auth`) |
 | A refresh token that rotates | `auth::Rotating`, `auth::RotationDriver`, `auth::CredentialStore`, `auth::TokenPair` (feature `rotating`) |
 | Signing | `sign::SigV4`, `sign::Credentials`, `sign::body_bytes`, `sign::check_origin` (feature `sign`) |
@@ -27,10 +28,15 @@ and `transfer::at_call` uses one to build an error in the destination client's e
 | A URL that the API returned | `transfer::at(call, url)`, on the call of a second description |
 | A transport | `tower::Tower`, a `tower` service as a transport (feature `tower`) |
 
+`Text`, `Binary` and `Json` report the configured limit through `max_bytes()`.
+`None` means the default 10 MiB. `transfer::is_valid_url` checks URL spelling.
+The origin check still happens when a request is built.
+
 ## Who depends on it
 
-For most users, nothing: depend on `concord-api` instead, which re-exports all of this and enables
-these features through its own (`json`, `form`, `multipart`, `gzip-body`, `tower`, `auth`, `rotating`,
+Most applications depend on `concord-api`. To use `concord_extras::bearer` or
+`concord_extras::api_key`, add `concord-extras` directly from the same checkout.
+The facade forwards these features (`json`, `form`, `multipart`, `gzip-body`, `tower`, `auth`, `rotating`,
 `sign`, `limit`).
 
 Read its source when you write your own reader, writer, pager or middleware. Apart from the
@@ -47,7 +53,7 @@ to copy, in [When Concord does not cover what you need](https://github.com/gqsnt
 | `auth` | `auth::Renewed`, `AccessToken`, `RenewalError`, `after_401` | off |
 | `rotating` | `auth::Rotating`, `RotationDriver`, `CredentialStore`, `Stored`, `TokenPair`, `Exchange`, `RotationError`; turns on `auth` | off |
 | `sign` | `sign::SigV4`, `Credentials`, `CanonicalPath`, `SignError`, `body_bytes`, `check_origin` | off |
-| `limit` | `limit::Limit`, `Bucket`, `Window`, `Seen`, `LimitError`, the readers of headers `counts` and `remaining` | off |
+| `limit` | `limit::Limit`, `Bucket`, `Window`, `Seen`, `LimitError`, the readers of headers `counts`, `remaining` and `remaining_rfc3339` | off |
 
 ## A token that is renewed
 

@@ -70,11 +70,14 @@ def commands(recipe):
             ["cargo", "+1.96", "check", "--offline", "--workspace"] + full,
             ["cargo", "+1.96", "test", "--offline", "-p", "concord-macros"],
         ]
-    if recipe == "features":
+    if recipe in ("features", "features-smoke"):
         with (REPO_ROOT / "concord-api" / "Cargo.toml").open("rb") as manifest:
             names = tomllib.load(manifest).get("features", {})
         base = ["cargo", "check", "--offline", "-p", "concord-api", "--no-default-features"]
         default = ["cargo", "check", "--offline", "-p", "concord-api"]
+        if recipe == "features-smoke":
+            single = [base + ["--features", name] for name in sorted(names) if name != "default"]
+            return [default, base, *single, default + full]
         return [default] + [base + (["--features", ",".join(subset)] if subset else [])
                             for subset in feature_sets(names)]
     if recipe == "links":
@@ -131,7 +134,7 @@ def execute(recipe):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("recipe", choices=(*STEPS, "gate"))
+    parser.add_argument("recipe", choices=(*STEPS, "features-smoke", "gate"))
     recipe = parser.parse_args().recipe
     if recipe != "gate":
         return execute(recipe)

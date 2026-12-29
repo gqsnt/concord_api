@@ -659,7 +659,7 @@ impl Http {
     /// To make gzip available, add it to your dependency's features:
     ///
     /// ```toml
-    /// concord-api = { git = "https://github.com/gqsnt/concord_api", features = ["gzip"] }
+    /// concord-api = { version = "5.0.0", features = ["gzip"] }
     /// ```
     ///
     /// Then enable decoding for this client and pass it to your generated
@@ -1247,7 +1247,7 @@ mod contract_tests {
                     )
                     .unwrap()
                     .send();
-                let mut sending = Box::pin(sending);
+                let mut sending = std::pin::pin!(sending);
                 // Freeze time during real I/O; advance only the retry backoff.
                 // Auto-advance could otherwise outrun the server's OS thread.
                 let response = loop {

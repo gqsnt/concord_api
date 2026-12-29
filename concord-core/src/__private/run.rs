@@ -680,11 +680,13 @@ mod tests {
             .finish_for_send(&core, &options, "tie.head")
             .unwrap();
         let start = Instant::now();
-        let failure = core
+        let sending = core
             .sending_next(run.endpoint())
             .unwrap()
-            .send(request, TryInfo::for_run(run, 1, Arc::default()))
+            .send(request, TryInfo::for_run(run, 1, Arc::default()));
+        let failure = tokio::time::timeout(length + Duration::from_secs(1), sending)
             .await
+            .expect("the transport idle clock must end the pending send at the tie")
             .unwrap_err();
         let error: Error = Error::transport("tie.head", 1, failure);
         assert_eq!(start.elapsed(), length);
@@ -793,7 +795,10 @@ mod tests {
             )
             .unwrap();
         assert_eq!(prepared.run.idle(), Duration::from_secs(100));
-        let error = prepared.send().await.unwrap_err();
+        let error = tokio::time::timeout_at(start + Duration::from_secs(3), prepared.send())
+            .await
+            .expect("the total clock must stop the reader at 2 s including preparation")
+            .unwrap_err();
         assert_eq!(start.elapsed(), Duration::from_secs(2));
         assert!(error.is_timeout());
         assert_eq!(error.tries(), 1);
@@ -818,7 +823,7 @@ mod tests {
         let options = Options::default();
         let run = Run::start(&core, &options, "contract.reader");
         let start = Instant::now();
-        let result = exchange_prepared(
+        let reading = exchange_prepared(
             run,
             &core,
             &options,
@@ -833,8 +838,10 @@ mod tests {
                     .await?;
                 Ok(Answer::new(http::StatusCode::OK, Headers::default(), ()))
             },
-        )
-        .await;
+        );
+        let result = tokio::time::timeout(Duration::from_secs(51), reading)
+            .await
+            .expect("the total clock must stop the pending reader at 50 s");
         assert_eq!(start.elapsed(), Duration::from_secs(50));
         assert!(result.unwrap_err().is_timeout());
     }

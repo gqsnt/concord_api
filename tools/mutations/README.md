@@ -5,13 +5,15 @@ For contributors checking whether tests catch bugs: this catalogue explains the 
 *[Concord](../../README.md) · [contributor tools](../README.md) · mutations*
 
 A mutation makes one intentional source fault. The suite must catch it by a test
-failure, a compilation error, or a time limit. A surviving mutation shows a gap in
-the checks. Run `just mutants --jobs 1`; select IDs to investigate one fault, for
+failure or a compilation error. A generic external watchdog expiration is
+inconclusive, not a successful catch: the suite must report a detected fault,
+including any explicit time-bound assertions inside a test. A surviving mutation
+shows a gap in the checks. Run `just mutants --jobs 1`; select IDs to investigate one fault, for
 example `just mutants --jobs 1 M01`.
 
 Set `CONCORD_SKIP_SOCKETS=1` when local TCP sockets are unavailable. The shared
 socket inventory excludes those tests and mutations marked `requires_sockets`.
-The final line reports caught, survived, stale, and socket-only counts.
+The final line reports caught, survived, stale, inconclusive, and socket-only counts.
 
 Each invocation copies the repository, including documentation, beneath
 `target/mutants/`. It excludes Git metadata and build artifacts. Sources are
@@ -48,8 +50,12 @@ Never change a test's expected result to catch a mutation. A missing or ambiguou
 
 Run the new ID first, then the full catalogue. Inspect
 `target/mutants/logs/<id>/` to confirm the failure checks the intended behavior.
-`--timeout` bounds an ordinary test binary; `--build-timeout` bounds compilation
-and compiler-test binaries. Logs and selections remain in
+`--timeout` bounds an ordinary test binary (10 seconds by default);
+`--build-timeout` bounds compilation and nested compiler-test probes (420 seconds
+by default). The cold aggregate compiler probe exceeded the former 180-second
+watchdog while passing tests; the larger budget leaves room for actual compiler
+work without changing assertions or ordinary test deadlines. A watchdog expiry
+for either budget fails qualification as inconclusive. Logs and selections remain in
 `target/mutants/last-run.txt` and `target/mutants/last-run.json`.
 
 Run runner regressions with `python3 -B -m unittest discover -s tools/mutations`.

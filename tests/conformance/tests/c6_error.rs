@@ -122,7 +122,7 @@ async fn c6_1_the_accessors_of_a_transport_error_and_its_source() {
 
     let script = Script::new();
     script.never();
-    let error = failure(tasks(&script).get(7).await);
+    let error = failure(within_deadline(secs(30), tasks(&script).get(7)).await);
     assert!(error.is_timeout());
     assert_eq!(error.class(), Some(Class::Timeout));
 }
@@ -510,7 +510,7 @@ async fn c6_2_the_texts_of_messages_section_2() {
         async {
             let script = Script::new();
             script.never();
-            let line = failure(tasks(&script).get(7).await).to_string();
+            let line = failure(within_deadline(secs(30), tasks(&script).get(7)).await).to_string();
             check(
                 line == "transport error: no response for 30 s (with_idle_timeout changes it), in tasks.get",
                 || format!("{line:?}"),
@@ -524,11 +524,11 @@ async fn c6_2_the_texts_of_messages_section_2() {
         async {
             let script = Script::new();
             script.never();
-            let result = tasks(&script)
+            let call = tasks(&script)
                 .get(7)
                 .with_idle_timeout(secs(120))
-                .with_timeout(secs(60))
-                .await;
+                .with_timeout(secs(60));
+            let result = within_deadline(secs(60), call).await;
             let line = failure(result).to_string();
             check(
                 line == "transport error: the call took longer than 60 s (with_timeout), in tasks.get",
@@ -695,12 +695,9 @@ async fn c6_2_a_clock_length_prints_its_decimal_part() {
     for (millis, printed) in [(125, "0.125"), (1500, "1.5"), (2000, "2")] {
         let script = Script::new();
         script.never();
-        let error = failure(
-            tasks(&script)
-                .get(7)
-                .with_idle_timeout(std::time::Duration::from_millis(millis))
-                .await,
-        );
+        let duration = std::time::Duration::from_millis(millis);
+        let call = tasks(&script).get(7).with_idle_timeout(duration);
+        let error = failure(within_deadline(duration, call).await);
         assert_eq!(
             error.to_string(),
             format!("transport error: no response for {printed} s (with_idle_timeout changes it), in tasks.get")
@@ -708,12 +705,8 @@ async fn c6_2_a_clock_length_prints_its_decimal_part() {
 
         let script = Script::new();
         script.never();
-        let error = failure(
-            tasks(&script)
-                .get(7)
-                .with_timeout(std::time::Duration::from_millis(millis))
-                .await,
-        );
+        let call = tasks(&script).get(7).with_timeout(duration);
+        let error = failure(within_deadline(duration, call).await);
         assert_eq!(
             error.to_string(),
             format!("transport error: the call took longer than {printed} s (with_timeout), in tasks.get")

@@ -125,6 +125,36 @@ impl Script {
         }
     }
 
+    /// Scripts a 200 response with a plain-text UTF-8 content type and the given body.
+    /// The response is added when the [`Answer`] is dropped.
+    pub fn ok_text(&self, body: impl Into<Bytes>) -> Answer<'_> {
+        self.answer(200)
+            .header("content-type", "text/plain; charset=utf-8")
+            .body(body)
+    }
+
+    /// Scripts a 200 response with a JSON content type and the given body.
+    /// The response is added when the [`Answer`] is dropped.
+    pub fn ok_json(&self, body: impl Into<Bytes>) -> Answer<'_> {
+        self.answer(200)
+            .header("content-type", "application/json")
+            .body(body)
+    }
+
+    /// Scripts a 204 response with no body.
+    /// The response is added when the [`Answer`] is dropped.
+    pub fn no_content(&self) -> Answer<'_> {
+        self.answer(204)
+    }
+
+    /// Scripts a 201 response with a JSON content type and the given body.
+    /// The response is added when the [`Answer`] is dropped.
+    pub fn created_json(&self, body: impl Into<Bytes>) -> Answer<'_> {
+        self.answer(201)
+            .header("content-type", "application/json")
+            .body(body)
+    }
+
     /// Scripts a failure with `error` for the next attempt. It is added when the [`Failure`]
     /// is dropped.
     pub fn fail(&self, error: TransportError) -> Failure<'_> {
@@ -152,9 +182,27 @@ impl Script {
         self.lock().requests.clone()
     }
 
+    /// Returns how many requests the script has received, like `self.requests().len()`.
+    pub fn request_count(&self) -> usize {
+        self.lock().requests.len()
+    }
+
     /// Returns how many scripted attempts have not been played.
     pub fn unused(&self) -> usize {
         self.lock().steps.len()
+    }
+
+    /// Asserts that all scripted attempts have been played.
+    ///
+    /// # Panics
+    /// Panics with the number of unused attempts if any remain.
+    #[track_caller]
+    pub fn assert_exhausted(&self) {
+        let unused = self.unused();
+        assert!(
+            unused == 0,
+            "concord-testkit: {unused} unused scripted attempts"
+        );
     }
 
     /// Record the request and take the next step; the index of the record.
@@ -557,6 +605,16 @@ impl Request {
         &self.url
     }
 
+    /// Borrows the path of the recorded URL.
+    pub fn path(&self) -> &str {
+        self.url().path()
+    }
+
+    /// Borrows the query of the recorded URL, if present.
+    pub fn query(&self) -> Option<&str> {
+        self.url().query()
+    }
+
     /// Borrows all recorded header values, including repeated fields and sensitivity flags.
     pub fn headers(&self) -> &HeaderMap {
         &self.headers
@@ -571,6 +629,11 @@ impl Request {
     /// See [`Request::upload`] for what was read of a stream.
     pub fn body(&self) -> Option<&[u8]> {
         self.body.as_deref()
+    }
+
+    /// Borrows the recorded body as text if it is in memory and valid UTF-8.
+    pub fn body_text(&self) -> Option<&str> {
+        self.body().and_then(|body| std::str::from_utf8(body).ok())
     }
 
     /// Returns what the script read of the body ([`Answer::read_upload`]).

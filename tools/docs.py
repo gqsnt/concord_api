@@ -52,7 +52,8 @@ def main():
     env = os.environ.copy()
     target = Path(env.get("CARGO_TARGET_DIR", REPO_ROOT / "target"))
     shutil.rmtree(target / "doc/concord", ignore_errors=True)
-    env.update(CARGO_NET_OFFLINE="true", CARGO_BUILD_JOBS="4", CARGO_TARGET_DIR=str(target),
+    env.setdefault("CARGO_BUILD_JOBS", "4")
+    env.update(CARGO_NET_OFFLINE="true", CARGO_TARGET_DIR=str(target),
                RUSTDOCFLAGS="-D warnings -D missing_docs -D rustdoc::broken_intra_doc_links")
     base = ["cargo", "doc", "--offline", "--no-deps"]
     for crate in PUBLISHED_CRATES:

@@ -390,7 +390,7 @@ When the wire form of a type is not what `serde` produces by default, use your o
 | A template that reads a `None` is not sent at all | `"x-range" = "{from}-{to}";` sends nothing if `from` is `None`. |
 | `-> Option<T>` | A 2xx response is read as a `T`, and returned as `Some`. So a `200` whose body is `null` does not quietly become `None`, and `Option` does not mean "a `404` returns `None`": an arm says that. |
 | `-> Result<T, E>` | A 2xx response is read as a `T`, and returned as `Ok`. An arm produces each error that the endpoint declares as its own: `409 { body } => Err(body)`. |
-| `Option` and `Result` as the return type | They are recognized by a fixed list of spellings ([contracts](../reference/contracts.md) C1.7). An alias of either is treated like any other type. |
+| `Option` and `Result` as the return type | They are recognized by a fixed list of spellings ([contracts](../reference/contracts.md) C1.7). An alias that hides the outer standard wrapper fails to compile. Nested wrappers such as the `Option` in `Vec<Option<T>>` belong to the reader. |
 | An endpoint with nothing to add | `GET list() -> Vec<Task>;` |
 | Another HTTP method | `METHOD "PURGE" purge(key: String) { path "cache/{key}"; }` |
 

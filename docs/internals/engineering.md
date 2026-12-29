@@ -32,22 +32,23 @@ Every check runs offline, from the root of the repository, through [`justfile`](
 | `just lint` | Clippy on the workspace, all targets, with every feature. Every warning is an error. |
 | `just test` | `cargo nextest run` on the workspace, then the doc tests. With `CONCORD_SKIP_SOCKETS=1`, the tests that need local sockets are skipped, and the number of skipped tests is printed. |
 | `just doc` | `cargo doc --no-deps`, with `RUSTDOCFLAGS=-D warnings`: a `rustdoc` warning, such as a broken link, fails. |
-| `just msrv` | `cargo +1.96 check` of the workspace. |
-| `just features` | The facade with no default feature, then with each feature alone, then with all. |
+| `just msrv` | `cargo +1.96 check` of the workspace with all features and `cargo +1.96 test -p concord-macros`. |
+| `just features-smoke` | The facade with defaults, without defaults, with each flag alone, and with all features. |
+| `just features` | Defaults and the [release matrix](../../CONTRIBUTING.md#the-one-command) of 1,030 facade combinations. |
 | `just todo` | Counts the `todo!()` of each crate. It only counts; Clippy denies them (below). |
 | `just matrix` | [`tools/matrix.py`](../../tools/matrix.py): the table of contracts, each with the tests whose names carry its number. `just matrix --strict` fails for a contract with neither a test nor a reason in [`tools/NO-TEST.md`](../../tools/NO-TEST.md). |
 | `just links` | [`tools/links.py`](../../tools/links.py): every relative link of a page names a file that exists, and every link to a heading names a heading of that page. |
 | `just props` | The property tests (`prop_*`) of `concord-core` and `concord-extras`, 256 cases each. `PROPTEST_CASES=4096 just props` runs more. |
 | `just mutants` | [`tools/mutate.py`](../../tools/mutate.py): the mutation check (below). Slow, and not in the gate. |
 | `just panics` | [`tools/panics.py`](../../tools/panics.py): every place in the library that could panic (below). |
-| `just features-all` | Every subset of features of the facade, and each package alone, on stable and on Rust 1.96. |
+| `just features-all` | The release matrix and each package alone, on stable and on Rust 1.96. |
 | `just docs-audit` | `concord-api`, `concord-core`, `concord-extras` and `concord-testkit` with strict `rustdoc`, and a list of doc comments that only repeat a name. |
 | `just doc-examples` | The test `pages` of `tests/real-apis`, which runs [`tools/doc_examples.py`](../../tools/doc_examples.py) `--check`: each whole description in the guide, the reference overview, the root `README.md` and the example pages must be identical to its copy in `tests/real-apis`, and must compile; the other blocks of the example pages are compared word for word. `just test` runs it too. |
 | `just call-doc-search` | Queries the generated rustdoc index for `Top::count` and checks that it lands on the endpoint type. Requires Node (`node` on PATH). |
 | `just call-editor` | Checks completion of call methods under their eligibility bounds and reads generated signatures in hover, from a dependent crate. Requires the toolchain's `rust-analyzer` on PATH and its `rust-src` component. |
 | `just package` | [`tools/package.py`](../../tools/package.py): each published crate as a new user receives it (below). |
 | `just bench` | The cost measurements (below). Not in the gate. |
-| `just release` | `gate`, `docs-audit`, `doc-examples`, `call-doc-search`, `call-editor`, `panics`, `package`, `features-all` and `mutants`, in this order. It stops at the first failure. |
+| `just release` | `surface --release`, `gate`, `docs-audit`, `doc-examples`, `call-doc-search`, `call-editor`, `panics`, `package`, `features-all` and `mutants`, in this order. It stops at the first failure. |
 
 A release needs Node, `rust-analyzer`, and `rust-src` for the two call probes. These probes are release checks and can also be run directly with their recipes. The gate has no dependency on their tools.
 
@@ -146,7 +147,7 @@ Each file of [`tools/mutations/`](../../tools/mutations) is one mutation: a smal
 
 **Why.** A passing test suite says nothing about the faults it would miss. A mutation that no test catches reveals a missing test.
 
-**Check.** `just mutants` applies each mutation to a copy of the code, one at a time, and runs the tests. A mutant is caught when it does not compile, fails a test, or hits a time limit; one that survives fails the recipe. A mutation that needs local sockets runs unless `CONCORD_SKIP_SOCKETS=1` is set; with it, such a mutation is skipped. `just props` adds the property tests.
+**Check.** `just mutants` applies each mutation to a copy of the code, one at a time, and runs the tests. A compiler rejection or a failed check, including an explicit time assertion in a test, catches a mutant. An external watchdog timeout is inconclusive. Surviving and inconclusive mutants fail the recipe. A mutation that needs local sockets runs unless `CONCORD_SKIP_SOCKETS=1` is set; with it, such a mutation is skipped. `just props` adds the property tests.
 
 ### Threads, and what a drop does
 
@@ -176,7 +177,7 @@ Each published crate says `rust-version = "1.96"`.
 
 **Why.** A library should not force its users onto the newest compiler.
 
-**Check.** `just msrv`, and `just features-all`, which also builds every subset of features on 1.96.
+**Check.** `just msrv`, and `just features-all`, which also checks the release matrix on 1.96.
 
 ### A feature adds, and changes nothing else
 
@@ -190,7 +191,7 @@ Each published crate says `rust-version = "1.96"`.
 
 **Why.** In a workspace, a feature of a dependency that another crate turned on can hide a missing one. A user gets the package, not the workspace.
 
-**Check.** `just package`: each crate that is never published says `publish = false`; each published package holds only what its `include` lists; each one is unpacked outside the workspace and checked with its default features, with none and with all.
+**Check.** `just package`: each crate that is never published says `publish = false`; each published package holds only what its `include` lists; each one is unpacked outside the workspace and checked with its default features, with none and with all. Three standalone applications run against the extracted sources, including a text call without default features.
 
 ### The cost is stated
 

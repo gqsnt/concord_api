@@ -157,7 +157,13 @@ async fn one_cell(
     let asks = Count::default();
     let bad_base = matches!(row, Row::Build);
 
-    let result = send(&script, column, policy(asks.clone()), bad_base).await;
+    let sending = send(&script, column, policy(asks.clone()), bad_base);
+    let result = if matches!(row, Row::Timeout) {
+        // The silent attempt takes 30 s, then at most 2 s for the retry rule or jitter.
+        within_deadline(secs(32), sending).await
+    } else {
+        sending.await
+    };
     let sent = script.requests().len();
 
     match (want, result) {

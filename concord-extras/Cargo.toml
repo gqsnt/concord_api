@@ -5,7 +5,6 @@ version.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-documentation = "https://docs.rs/concord-extras"
 publish.workspace = true
 description = "Concord's writers, bounded readers, pagers, credential renewal, shared limits and returned-URL checks. Depend on `concord-api` instead."
 readme = "README.md"
@@ -31,7 +30,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 workspace = true
 
 [dependencies]
-concord-core = { path = "../concord-core", version = "=5.0.0-rc.1", default-features = false }
+concord-core = { path = "../concord-core", version = "=5.0.0", default-features = false }
 serde.workspace = true
 serde_json = { workspace = true, optional = true }
 serde_path_to_error = { version = "0.1", optional = true }

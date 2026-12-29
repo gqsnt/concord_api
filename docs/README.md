@@ -4,6 +4,8 @@
 
 These pages are for anyone who uses Concord or is considering it. Find the page for what you want to do. The language reference, with an example for each statement, is the rustdoc page of `concord::api!` on docs.rs; until Concord is published, read [its source](../concord-macros/src/reference.md).
 
+For the browser editions, open [How I got to Concord](design.html) or [The Concord guide](guide.html) from a local checkout. The essay follows a dashboard from four flat methods to twelve typed operations. At forty endpoints, it asks how to make the relationships between them visible to authors and callers. The guide covers the language, calls, configuration and testing.
+
 ## Find a page by task
 
 | I want to… | Read |
@@ -79,7 +81,7 @@ These pages are for anyone who uses Concord or is considering it. Find the page 
 
 **[design/](design)**: why Concord is this way.
 
-- [Why Concord](design/why.md): the gap between an HTTP API and the code that calls it.
+- [Why Concord](design/why.md) examines a small patch to the Riot client and the next migration.
 - [Alternatives](design/alternatives.md): for each design choice, the strongest alternative.
 - [Scope and limits](design/scope.md): what is out of scope, the tradeoffs, what may come later.
 - [Prior art](design/prior-art.md): how existing libraries solve the same problems.
