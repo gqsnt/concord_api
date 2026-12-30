@@ -416,7 +416,7 @@ pub enum Kept {
     Interrupted,
 }
 
-// Used by the following engine packages; names must be program names, never values.
+// The names that these constructors take are names of the program, never values.
 impl<E> Error<E> {
     fn new(kind: Kind, endpoint: &'static str, tries: u32, note: Note) -> Self {
         Self {
@@ -635,11 +635,11 @@ impl<E> Error<E> {
     /// Copy bounded evidence into its own allocation. An interrupted body stays interrupted.
     pub(crate) fn with_body(mut self, body: &[u8], kept: Kept) -> Self {
         let prefix = body
-            // PANIC-SAFETY: These constant byte limits fit usize on supported 32/64-bit targets.
+            // These constant byte limits fit usize on supported 32/64-bit targets.
             .get(..body.len().min(64 * crate::KIB))
             .unwrap_or_default();
         self.inner.body = Some(prefix.into());
-        // PANIC-SAFETY: These constant byte limits fit usize on supported 32/64-bit targets.
+        // These constant byte limits fit usize on supported 32/64-bit targets.
         self.inner.kept = Some(if body.len() > 64 * crate::KIB && kept == Kept::Complete {
             Kept::Cut
         } else {
@@ -1238,7 +1238,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_01_invalid_base() {
+    fn text_01_invalid_base() {
         assert_eq!(
             build(BuildFailure::Base).to_string(),
             "build error: the base is not a usable URL, in tasks.get"
@@ -1246,7 +1246,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_02_host_input() {
+    fn text_02_host_input() {
         assert_eq!(
             build(BuildFailure::Host("region")).to_string(),
             "build error: input region cannot be used in this host label, in tasks.get"
@@ -1254,7 +1254,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_03_path_input() {
+    fn text_03_path_input() {
         assert_eq!(
             build(BuildFailure::Path("id")).to_string(),
             "build error: input id is empty or produces a dot path segment, in tasks.get"
@@ -1262,7 +1262,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_04_query_shape() {
+    fn text_04_query_shape() {
         assert_eq!(
             build(BuildFailure::Shape {
                 input: "filter",
@@ -1274,7 +1274,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_05_nonfinite() {
+    fn text_05_nonfinite() {
         assert_eq!(
             build(BuildFailure::Nonfinite("ratio")).to_string(),
             "build error: input ratio is not a finite number, in tasks.get"
@@ -1282,7 +1282,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_06_header_value() {
+    fn text_06_header_value() {
         assert_eq!(
             build(BuildFailure::Header("x-note")).to_string(),
             "build error: the value of header x-note is invalid, in tasks.get"
@@ -1290,7 +1290,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_07_body_write() {
+    fn text_07_body_write() {
         let error: Error = Error::build("tasks.create", BuildFailure::Body);
         assert_eq!(
             error.to_string(),
@@ -1299,7 +1299,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_08_inspect_stream() {
+    fn text_08_inspect_stream() {
         let error: Error = Error::build("files.upload", BuildFailure::InspectStream);
         assert_eq!(
             error.to_string(),
@@ -1308,7 +1308,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_09_spent_stream() {
+    fn text_09_spent_stream() {
         let error: Error = Error::build("files.upload", BuildFailure::SpentStream);
         assert_eq!(
             error.to_string(),
@@ -1317,7 +1317,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_10_blocked() {
+    fn text_10_blocked() {
         let error: Error = Error::transport("vault.balance", 1, TransportError::blocked());
         assert_eq!(
             error.to_string(),
@@ -1326,7 +1326,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_11_refused() {
+    fn text_11_refused() {
         let error: Error = Error::refused(
             "tasks.get",
             1,
@@ -1338,7 +1338,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_12_refused_after_tries() {
+    fn text_12_refused_after_tries() {
         let error: Error = Error::refused(
             "riot.matches.ids",
             3,
@@ -1353,12 +1353,12 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_13_content_type() {
+    fn text_13_content_type() {
         assert_eq!(mismatch_at("tasks.get", MismatchFailure::ContentType).to_string(), "mismatch: status 200, the content type is not the one the reader expects, in tasks.get");
     }
 
     #[test]
-    fn c6_2_text_14_body_limit() {
+    fn text_14_body_limit() {
         assert_eq!(
             mismatch_at("tasks.get", MismatchFailure::BodyLimit).to_string(),
             "mismatch: status 200, the body exceeds the reader's size limit, in tasks.get"
@@ -1366,7 +1366,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_15_decode_place() {
+    fn text_15_decode_place() {
         let error = mismatch_at(
             "tasks.list",
             MismatchFailure::Decode {
@@ -1381,7 +1381,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_root_decode_with_label_uses_the_decided_text() {
+    fn root_decode_with_label_uses_the_decided_text() {
         let error = mismatch_at(
             "tasks.list",
             MismatchFailure::Decode {
@@ -1396,7 +1396,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_17_head_no_arm() {
+    fn text_17_head_no_arm() {
         let error: Error = Error::mismatch(
             "tasks.exists",
             1,
@@ -1411,7 +1411,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_18_broken_body() {
+    fn text_18_broken_body() {
         let error: Error = Error::transport_after_head(
             "files.download",
             1,
@@ -1426,7 +1426,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_19_next_page() {
+    fn text_19_next_page() {
         let error: Error = super::mismatch("PRIVATE_SENTINEL").into_error(
             "tasks.list",
             1,
@@ -1441,7 +1441,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_20_pager_problem() {
+    fn text_20_pager_problem() {
         let error = Fail::from("PRIVATE_SENTINEL").into_error(
             "tasks.list",
             1,
@@ -1453,7 +1453,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_21_origin() {
+    fn text_21_origin() {
         let error: Error = Error::build("tasks.list", BuildFailure::Origin);
         assert_eq!(
             error.to_string(),
@@ -1462,7 +1462,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_22_connection_refused() {
+    fn text_22_connection_refused() {
         let error: Error = Error::transport(
             "tasks.get",
             1,
@@ -1476,7 +1476,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_23_idle_clock() {
+    fn text_23_idle_clock() {
         let error: Error = Error::clock("tasks.get", 1, Clock::Idle, Duration::from_secs(30));
         assert_eq!(
             error.to_string(),
@@ -1485,7 +1485,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_24_total_clock() {
+    fn text_24_total_clock() {
         let error: Error = Error::clock("tasks.get", 1, Clock::Total, Duration::from_secs(60));
         assert_eq!(
             error.to_string(),
@@ -1494,7 +1494,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_text_25_content_length() {
+    fn text_25_content_length() {
         let error: Error = Error::build("files.upload", BuildFailure::ContentLength);
         assert_eq!(
             error.to_string(),
@@ -1503,7 +1503,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_1_absent_accessors_and_zero_build_tries() {
+    fn absent_accessors_and_zero_build_tries() {
         let error = build(BuildFailure::Base);
         assert_eq!(error.kind(), Kind::Build);
         assert_eq!(error.endpoint(), "tasks.get");
@@ -1523,7 +1523,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_1_response_accessors_and_taking_problem() {
+    fn response_accessors_and_taking_problem() {
         let error = Error::refused(
             "tasks.get",
             4,
@@ -1557,7 +1557,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_1_problem_mapping_preserves_all_evidence() {
+    fn problem_mapping_preserves_all_evidence() {
         let mut invoked = 0;
         let error = Error::refused(
             "tasks.list",
@@ -1617,7 +1617,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_1_retry_after_is_the_longer_recorded_wait() {
+    fn retry_after_is_the_longer_recorded_wait() {
         let duration = Duration::from_secs;
         for (header, rule, expected) in [
             (None, None, None),
@@ -1634,7 +1634,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_1_classes_and_timeout_accessors() {
+    fn classes_and_timeout_accessors() {
         for class in [
             Class::Connect,
             Class::Timeout,
@@ -1658,7 +1658,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_1_reason_is_explicit_and_reader_causes_are_structured() {
+    fn reason_is_explicit_and_reader_causes_are_structured() {
         for failure in [
             MismatchFailure::ContentType,
             MismatchFailure::BodyLimit,
@@ -1699,7 +1699,7 @@ mod tests {
     }
 
     #[test]
-    fn c10_7_each_kind_redacts_values_in_display_debug_and_sources() {
+    fn each_kind_redacts_values_in_display_debug_and_sources() {
         // Deliberately lacks Debug: neither Error formatting implementation requires it.
         struct NoDebug;
         let build = Error::<NoDebug>::build_source(
@@ -1757,7 +1757,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_1_sources_of_author_code_are_preserved_without_printing_them() {
+    fn sources_of_author_code_are_preserved_without_printing_them() {
         let error: Error = Error::build_source(
             "tasks.create",
             Box::new(std::io::Error::other("PRIVATE_SENTINEL")),
@@ -1778,7 +1778,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_connection_words_use_structured_kinds_only() {
+    fn connection_words_use_structured_kinds_only() {
         for (source, expected) in [
             (std::io::ErrorKind::ConnectionRefused, "connection refused"),
             (std::io::ErrorKind::ConnectionReset, "connection failed"),
@@ -1815,7 +1815,7 @@ mod tests {
     }
 
     #[test]
-    fn c5_6_kept_body_has_a_bounded_independent_allocation() {
+    fn kept_body_has_a_bounded_independent_allocation() {
         for (length, state, expected) in [
             (0, Kept::Complete, Kept::Complete),
             (64 * crate::KIB, Kept::Complete, Kept::Complete),
@@ -1837,7 +1837,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_3_details_are_opt_in_and_include_values_and_source_chain() {
+    fn details_are_opt_in_and_include_values_and_source_chain() {
         let error: Error = super::mismatch("PRIVATE_REASON")
             .into_error("tasks.list", 1, StatusCode::OK, header_values(), true)
             .with_body(b"PRIVATE_BODY\xff", Kept::Interrupted)
@@ -1875,7 +1875,7 @@ mod tests {
     }
 
     #[test]
-    fn c5_6_reader_details_are_bounded_even_for_small_text_in_large_storage() {
+    fn reader_details_are_bounded_even_for_small_text_in_large_storage() {
         let mut message = String::with_capacity(7_000_000);
         message.push_str("small");
         let error = build(BuildFailure::Body).with_reader_details(message);
@@ -1891,15 +1891,14 @@ mod tests {
     }
 
     #[test]
-    fn c6_5_error_is_one_pointer_wide() {
+    fn error_is_one_pointer_wide() {
         assert_eq!(
             std::mem::size_of::<Error<[u8; 4096]>>(),
             std::mem::size_of::<usize>()
         );
     }
     #[test]
-    /// Also proves C6.2.
-    fn c2_5_shape_messages_for_path_host_and_header_are_whole_lines() {
+    fn shape_messages_for_path_host_and_header_are_whole_lines() {
         for (slot, expected) in [
             (
                 ValuePlace::Path,
@@ -1925,7 +1924,7 @@ mod tests {
         }
     }
     #[test]
-    fn c2_13_entry_expression_failure_has_its_name_and_original_source() {
+    fn entry_expression_failure_has_its_name_and_original_source() {
         let error: Error = Error::entry_source(
             "tasks.get",
             "limit",
@@ -1941,7 +1940,7 @@ mod tests {
         assert!(!format!("{error:?}").contains("PRIVATE_SENTINEL"));
     }
     #[test]
-    fn c5_8_a_fail_keeps_its_auto_traits_whatever_it_holds() {
+    fn a_fail_keeps_its_auto_traits_whatever_it_holds() {
         use std::panic::{RefUnwindSafe, UnwindSafe};
         fn all_four<T: UnwindSafe + RefUnwindSafe + Send + Sync>() {}
         fn send_sync<T: Send + Sync>() {}
@@ -1957,7 +1956,7 @@ mod tests {
     }
 
     #[test]
-    fn c5_6_a_fail_from_a_read_error_holds_at_most_64_kib_of_its_own() {
+    fn a_fail_from_a_read_error_holds_at_most_64_kib_of_its_own() {
         let large = bytes::Bytes::from(vec![b'x'; 1 << 20]);
         let start = large.as_ptr() as usize;
         let failure =
@@ -1976,7 +1975,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_4_a_pager_that_fails_with_a_decoder_error_names_its_location() {
+    fn a_pager_that_fails_with_a_decoder_error_names_its_location() {
         let failure =
             crate::read::ReadError::not_the_type(bytes::Bytes::from_static(b"PRIVATE_SENTINEL"))
                 .at(Place::root().field("cursor"))
@@ -2012,7 +2011,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_arm_and_pager_mismatch_use_distinct_whole_lines() {
+    fn arm_and_pager_mismatch_use_distinct_whole_lines() {
         let arm: Error = super::mismatch("PRIVATE_SENTINEL").into_error(
             "tasks.list",
             1,
@@ -2037,7 +2036,7 @@ mod tests {
         );
     }
     #[test]
-    fn c6_2_decode_place_and_label_and_root_without_label_use_whole_lines() {
+    fn decode_place_and_label_and_root_without_label_use_whole_lines() {
         let error = mismatch_at(
             "tasks.list",
             MismatchFailure::Decode {
@@ -2059,7 +2058,7 @@ mod tests {
         );
     }
     #[test]
-    fn c6_2_broken_body_without_a_head_uses_a_whole_line() {
+    fn broken_body_without_a_head_uses_a_whole_line() {
         let error: Error = Error::transport("files.download", 1, TransportError::new(Class::Body));
         assert_eq!(
             error.to_string(),
@@ -2079,7 +2078,7 @@ mod tests {
         }
     }
     #[test]
-    fn c6_3_details_walk_the_chain_beyond_a_source_whose_display_omits_its_cause() {
+    fn details_walk_the_chain_beyond_a_source_whose_display_omits_its_cause() {
         let error: Error = Error::build_source(
             "tasks.create",
             Box::new(Chain(
@@ -2090,7 +2089,7 @@ mod tests {
         assert_eq!(error.details().to_string(),"build error: the body could not be constructed, in tasks.create\ncaused by: OUTER_ONLY\ncaused by: INNER_ONLY");
     }
     #[test]
-    fn c6_2_connection_words_walk_four_wrappers_and_cover_all_io_kinds() {
+    fn connection_words_walk_four_wrappers_and_cover_all_io_kinds() {
         use std::io::ErrorKind::*;
         for (kind, word) in [
             (ConnectionRefused, "connection refused"),
@@ -2114,7 +2113,7 @@ mod tests {
         }
     }
     #[test]
-    fn c6_1_is_status_compares_the_argument_for_every_retained_status() {
+    fn is_status_compares_the_argument_for_every_retained_status() {
         for status in [200, 204, 404, 503, 599, 999] {
             let error: Error = Error::refused(
                 "tasks.get",
@@ -2130,7 +2129,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_clock_lengths_print_exact_seconds_without_trailing_zeros() {
+    fn clock_lengths_print_exact_seconds_without_trailing_zeros() {
         for (duration, seconds) in [
             (Duration::ZERO, "0"),
             (Duration::from_secs(30), "30"),
@@ -2161,7 +2160,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_2_the_tries_suffix_is_present_only_after_more_than_one_try() {
+    fn the_tries_suffix_is_present_only_after_more_than_one_try() {
         for tries in [0, 1, 2, 3, u32::MAX] {
             let suffix = if tries > 1 {
                 format!(", after {tries} attempts")

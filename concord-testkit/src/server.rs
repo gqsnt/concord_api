@@ -182,7 +182,7 @@ impl Server {
     /// # Panics
     ///
     /// Panics when no port can be opened on `127.0.0.1`, or outside a Tokio runtime.
-    // PANIC-SAFETY: This test helper documents failure to start a local server as a panic.
+    // This test helper documents failure to start a local server as a panic.
     #[allow(clippy::panic)]
     pub async fn start() -> Server {
         let listener = match TcpListener::bind(("127.0.0.1", 0)).await {

@@ -1,6 +1,6 @@
 # Server-sent events: the bound, what the stream gives (events, then how it ends), the body.
 # An end is `clean`, `too-large`, or `utf8@N` with the position of the event block.
-# Each body is also read cut at every byte, and checked against the model of the contract.
+# Each body is also read cut at every byte, and compared with a model of the grammar.
 16	1 clean	\xef\xbb\xbfdata: a\n\n
 # A part of a BOM is ordinary input, and is not UTF-8.
 16	0 utf8@1	\xef\xbbdata: a\n\n

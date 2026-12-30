@@ -1,1 +1,0 @@
-part name(inputs) { }

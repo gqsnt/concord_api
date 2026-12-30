@@ -231,7 +231,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod entry_regressions {
+mod entry_tests {
     use super::*;
     use concord_core::{
         __private::{AdaptValue as _, ValueRef},
@@ -357,7 +357,7 @@ mod provenance_tests {
     }
 
     #[test]
-    fn c6_2_serde_newtype_names_and_map_keys_cannot_supply_input_names() {
+    fn serde_newtype_names_and_map_keys_cannot_supply_input_names() {
         let ordinary = || {
             Ordinary(BTreeMap::from([(
                 "PRIVATE_MAP_KEY".to_owned(),
@@ -388,7 +388,7 @@ mod provenance_tests {
     }
 
     #[test]
-    fn c6_2_a_serde_rename_does_not_change_map_key_semantics() {
+    fn a_serde_rename_does_not_change_map_key_semantics() {
         #[derive(Serialize)]
         #[serde(rename = "__concord_body_entries")]
         struct Ordinary(BTreeMap<u8, u8>);
@@ -408,7 +408,7 @@ mod writer_error_tests {
     }
     #[cfg(feature = "json")]
     #[test]
-    fn c2_14_json_keeps_one_format_error_below_fixed_writer_text() {
+    fn json_keeps_one_format_error_below_fixed_writer_text() {
         let error = super::json(Invalid).unwrap_err();
         assert_eq!(error.to_string(), "the body could not be serialized");
         let cause = error.source().unwrap();
@@ -420,7 +420,7 @@ mod writer_error_tests {
     }
     #[cfg(feature = "form")]
     #[test]
-    fn c2_14_form_keeps_one_format_error_below_fixed_writer_text() {
+    fn form_keeps_one_format_error_below_fixed_writer_text() {
         let error = super::form(Invalid).unwrap_err();
         assert_eq!(error.to_string(), "the body could not be serialized");
         let cause = error.source().unwrap();

@@ -1,0 +1,7 @@
+error: forbidden character in fixed path text
+       label: this character is not allowed in fixed text
+       help: move the forbidden fixed text into an input placeholder at this position; keep the other path text and placeholders
+ --> tests/ui/fail/path_character/backslash.rs:2:85
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch() { path "record\\data"; } }
+  |                                                                                     ^^^^^^^^^^^^^^

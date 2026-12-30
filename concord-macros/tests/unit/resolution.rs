@@ -39,39 +39,53 @@ fn path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-#[test]
-fn c10_3_real_description_flat_lists() {
-    let mut files: Vec<_> = fs::read_dir(path().join("tests/snapshots/resolved"))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|x| x == "api"))
-        .collect();
-    files.sort();
-    assert_eq!(files.len(), 16); // Eleven API description copies and all five tour clients.
-    for file in files {
-        let source = fs::read_to_string(&file).unwrap();
-        let (printed, errors) = run(&source);
-        assert!(errors.is_empty(), "{}: {errors}", file.display());
-        let expected = file.with_extension("flat");
-        if std::env::var_os("CONCORD_REVIEW_GOLDENS").is_some() {
-            let output = path().join("../target/resolved-snapshots");
-            fs::create_dir_all(&output).unwrap();
-            fs::write(output.join(expected.file_name().unwrap()), &printed).unwrap();
-        }
-        if !expected.exists() && std::env::var_os("CONCORD_CREATE_GOLDENS").is_some() {
-            fs::write(&expected, &printed).unwrap();
-        }
-        assert_eq!(
-            printed,
-            fs::read_to_string(&expected).unwrap(),
-            "{}",
-            file.display()
-        );
+/// Compares with a stored text, or stores it when `UPDATE_SNAPSHOTS` is set.
+pub(crate) fn snapshot(file: &std::path::Path, actual: &str) {
+    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+        fs::write(file, actual).unwrap();
     }
+    let expected = fs::read_to_string(file).unwrap_or_default();
+    assert!(
+        actual == expected,
+        "{} is out of date: run with UPDATE_SNAPSHOTS=1 and review the diff\n{actual}",
+        file.display()
+    );
+}
+
+/// What each description resolves to: every value of every endpoint, with where it was written.
+#[test]
+fn descriptions_resolve_to_their_snapshots() {
+    let directory = path().join("tests/descriptions");
+    let mut checked = 0;
+    for entry in fs::read_dir(&directory).unwrap() {
+        let file = entry.unwrap().path();
+        if file.extension().is_some_and(|extension| extension == "api") {
+            snapshot(
+                &file.with_extension("flat"),
+                &accepted(&fs::read_to_string(&file).unwrap()),
+            );
+            checked += 1;
+        }
+    }
+    for client in CLIENTS {
+        snapshot(
+            &directory.join("clients").join(format!("{client}.flat")),
+            &accepted(&client_source(client)),
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 16);
+}
+
+/// The clients of `tests/integration`, whose behaviour is tested there.
+pub(crate) const CLIENTS: [&str; 5] = ["feed", "files", "riot", "shapes", "tasks"];
+
+pub(crate) fn client_source(client: &str) -> String {
+    fs::read_to_string(path().join(format!("../tests/integration/src/{client}.rs"))).unwrap()
 }
 
 #[test]
-fn c10_3_two_orders_replacements_and_removal_keep_first_wire_position() {
+fn two_orders_replacements_and_removal_keep_first_wire_position() {
     let text = accepted(
         r#"client Orders { base "https://orders.test"; query { "a" = first(); "b" = second(); }
         scope middle { query { override "a" = third(); "c" = fourth(); }
@@ -89,7 +103,7 @@ fn c10_3_two_orders_replacements_and_removal_keep_first_wire_position() {
 }
 
 #[test]
-fn c1_5_names_acronyms_digits_and_receivers() {
+fn names_acronyms_digits_and_receivers() {
     for (client, module) in [
         ("GitHub", "git_hub"),
         ("Github", "github"),
@@ -119,7 +133,7 @@ fn c1_5_names_acronyms_digits_and_receivers() {
 }
 
 #[test]
-fn c1_7_closed_arrow_spellings_and_parentheses() {
+fn closed_arrow_spellings_and_parentheses() {
     for spelling in [
         "Option<u8>",
         "::std::option::Option<u8>",
@@ -138,7 +152,7 @@ fn c1_7_closed_arrow_spellings_and_parentheses() {
 }
 
 #[test]
-fn c1_9_token_use_is_conservative_but_strings_need_a_macro() {
+fn token_use_is_conservative_but_strings_need_a_macro() {
     for expression in [
         "format!(\"{amount}\")",
         "object.amount",
@@ -157,7 +171,7 @@ fn c1_9_token_use_is_conservative_but_strings_need_a_macro() {
 }
 
 #[test]
-fn c1_18_recovered_nodes_and_blocks_produce_no_dependent_semantic_messages() {
+fn recovered_nodes_and_blocks_produce_no_dependent_semantic_messages() {
     let (_, text) = run(
         r#"client Recovery { GET broken(x: &str) { query { "broken" = ; } } GET other() { path "/bad"; } }"#,
     );
@@ -170,18 +184,13 @@ fn c1_18_recovered_nodes_and_blocks_produce_no_dependent_semantic_messages() {
 }
 
 #[test]
-fn c1_20_every_malformed_input_completes_resolution_and_validation() {
-    for file in fs::read_dir(path().join("tests/parser/malformed")).unwrap() {
-        let file = file.unwrap().path();
-        if file.extension().is_none_or(|x| x != "rs") {
-            continue;
-        }
-        let source = fs::read_to_string(&file).unwrap();
+fn damaged_descriptions_complete_resolution_and_validation() {
+    for (name, source) in crate::tests::malformed() {
         if source.parse::<proc_macro2::TokenStream>().is_err() {
             continue;
         }
         let result = std::panic::catch_unwind(|| run(&source));
-        assert!(result.is_ok(), "{}", file.display());
+        assert!(result.is_ok(), "{name}");
     }
 }
 
@@ -199,34 +208,34 @@ macro_rules! placement_row {
                     _ => format!("client Matrix {{ {root} part fragment() {{ {statement} }} GET leaf(..fragment); }}"),
                 };
                 let (_, errors) = run(&source);
-                if let Some(expected) = expected { assert!(errors.contains(expected), "table 1 row {} column {column}: {errors}", stringify!($name)); }
-                else { assert!(errors.is_empty(), "table 1 row {} column {column}: {errors}", stringify!($name)); }
+                if let Some(expected) = expected { assert!(errors.contains(expected), "{} column {column}: {errors}", stringify!($name)); }
+                else { assert!(errors.is_empty(), "{} column {column}: {errors}", stringify!($name)); }
             }
         }
     }
 }
 placement_row!(
-    c1_3_table1_base,
+    placed_base,
     r#"base "https://other.test";"#,
     [None, None, None, None]
 );
 placement_row!(
-    c1_3_table1_path,
+    placed_path,
     "path \"records\";",
     [None, None, None, Some("a part cannot contain `path`")]
 );
 placement_row!(
-    c1_3_table1_query,
+    placed_query,
     "query { \"q\" = 1; }",
     [None, None, None, None]
 );
 placement_row!(
-    c1_3_table1_headers,
+    placed_headers,
     "headers { \"x-q\" = 1; }",
     [None, None, None, None]
 );
 placement_row!(
-    c1_3_table1_body_expression,
+    placed_body_expression,
     "body make();",
     [
         Some("requires an endpoint"),
@@ -236,7 +245,7 @@ placement_row!(
     ]
 );
 placement_row!(
-    c1_3_table1_body_entries,
+    placed_body_entries,
     "body make { \"x\" = 1; }",
     [
         Some("requires an endpoint"),
@@ -245,14 +254,14 @@ placement_row!(
         None
     ]
 );
-placement_row!(c1_3_table1_read, "read Reader;", [None, None, None, None]);
+placement_row!(placed_read, "read Reader;", [None, None, None, None]);
 placement_row!(
-    c1_3_table1_status,
+    placed_status,
     "status { 410 => () }",
     [None, None, None, None]
 );
 placement_row!(
-    c1_3_table1_problem,
+    placed_problem,
     "problem Issue read Reader;",
     [
         None,
@@ -262,7 +271,7 @@ placement_row!(
     ]
 );
 placement_row!(
-    c1_3_table1_paginate,
+    placed_paginate,
     "paginate pager;",
     [
         Some("requires an endpoint"),
@@ -272,7 +281,7 @@ placement_row!(
     ]
 );
 placement_row!(
-    c1_3_table1_idempotent,
+    placed_idempotent,
     "idempotent;",
     [
         Some("requires an endpoint"),
@@ -282,12 +291,12 @@ placement_row!(
     ]
 );
 placement_row!(
-    c1_3_table1_idle_timeout,
+    placed_idle_timeout,
     "idle_timeout clock();",
     [None, None, None, None]
 );
 placement_row!(
-    c1_3_table1_middleware,
+    placed_middleware,
     "middleware Layer;",
     [
         None,
@@ -298,7 +307,7 @@ placement_row!(
 );
 
 #[test]
-fn c1_17_table1_part_declarations() {
+fn part_declarations() {
     accepted(r#"client Matrix { base "https://matrix.test"; part named() {} GET leaf(..named); }"#);
     refuses(
         "client Matrix { scope s { part inner() {} } }",
@@ -317,7 +326,7 @@ fn c1_17_table1_part_declarations() {
     );
 }
 #[test]
-fn c1_17_table1_spreads() {
+fn spreads() {
     refuses(
         "client Matrix(..absent) {}",
         "client cannot name a part",
@@ -334,7 +343,7 @@ fn c1_17_table1_spreads() {
     );
 }
 
-fn table2_single(row: &str, first: &str, second: &str, endpoint_only: bool, allowed_part: bool) {
+fn repeated_single(row: &str, first: &str, second: &str, endpoint_only: bool, allowed_part: bool) {
     let setup = r#"base "https://matrix.test"; read Reader;"#;
     accepted(&format!(
         "client Matrix {{ {setup} GET leaf() {{ {first} }} }}"
@@ -358,19 +367,19 @@ fn table2_single(row: &str, first: &str, second: &str, endpoint_only: bool, allo
             "idle_timeout" => endpoint.idle_timeout.as_ref().unwrap().origin.written,
             _ => panic!("unexpected nearest row {row}"),
         };
-        assert_eq!(actual.name, "branch", "table 2 {row} / nearest");
+        assert_eq!(actual.name, "branch", "{row} / nearest");
     } else {
         refuses(
             &format!("client Matrix {{ {first} GET leaf(); }}"),
             "requires an endpoint",
-            &format!("table 2 {row} / above does not arise"),
+            &format!("{row} / above does not arise"),
         );
     }
     for edit in ["override", "remove"] {
         refuses(
             &format!("client Matrix {{ {setup} GET leaf() {{ {edit} {first} }} }}"),
             "`override` and `remove` cannot be used on",
-            &format!("table 2 {row} / {edit}"),
+            &format!("{row} / {edit}"),
         );
     }
     for (column, parts, signature, own, expected) in [
@@ -402,15 +411,12 @@ fn table2_single(row: &str, first: &str, second: &str, endpoint_only: bool, allo
         if !allowed_part {
             assert!(
                 errors.contains("a part cannot contain"),
-                "table 2 {row} / {column}: {errors}"
+                "{row} / {column}: {errors}"
             );
         } else if let Some(expected) = expected {
-            assert!(
-                errors.contains(expected),
-                "table 2 {row} / {column}: {errors}"
-            );
+            assert!(errors.contains(expected), "{row} / {column}: {errors}");
         } else {
-            assert!(errors.is_empty(), "table 2 {row} / {column}: {errors}");
+            assert!(errors.is_empty(), "{row} / {column}: {errors}");
         }
     }
 }
@@ -418,12 +424,12 @@ macro_rules! single_row {
     ($name:ident,$row:expr,$a:expr,$b:expr,$endpoint:expr,$part:expr) => {
         #[test]
         fn $name() {
-            table2_single($row, $a, $b, $endpoint, $part);
+            repeated_single($row, $a, $b, $endpoint, $part);
         }
     };
 }
 single_row!(
-    c1_13_table2_base,
+    repeated_base,
     "base",
     r#"base "https://one.test";"#,
     r#"base "https://two.test";"#,
@@ -431,7 +437,7 @@ single_row!(
     true
 );
 single_row!(
-    c1_13_table2_read,
+    repeated_read,
     "read",
     "read First;",
     "read Second;",
@@ -439,7 +445,7 @@ single_row!(
     true
 );
 single_row!(
-    c1_13_table2_idle_timeout,
+    repeated_idle_timeout,
     "idle_timeout",
     "idle_timeout first();",
     "idle_timeout second();",
@@ -447,7 +453,7 @@ single_row!(
     true
 );
 single_row!(
-    c1_13_table2_body_expression,
+    repeated_body_expression,
     "body expression",
     "body first();",
     "body second();",
@@ -455,7 +461,7 @@ single_row!(
     true
 );
 single_row!(
-    c1_13_table2_paginate,
+    repeated_paginate,
     "paginate",
     "paginate first;",
     "paginate second;",
@@ -463,7 +469,7 @@ single_row!(
     true
 );
 single_row!(
-    c1_13_table2_idempotent,
+    repeated_idempotent,
     "idempotent",
     "idempotent;",
     "idempotent false;",
@@ -472,7 +478,7 @@ single_row!(
 );
 
 #[test]
-fn c1_13_table2_path() {
+fn repeated_path() {
     let text = accepted(
         r#"client Matrix { base "https://matrix.test"; path "one"; scope branch { path "two/"; GET leaf() { path "three"; } } }"#,
     );
@@ -487,7 +493,7 @@ fn c1_13_table2_path() {
                 r#"client Matrix {{ base "https://matrix.test"; GET leaf() {{ {edit} path "x"; }} }}"#
             ),
             "`override` and `remove` cannot be used on `path`",
-            &format!("table 2 path / {edit}"),
+            &format!("path / {edit}"),
         );
     }
     for signature in ["..one", "..one, ..two"] {
@@ -496,12 +502,12 @@ fn c1_13_table2_path() {
                 r#"client Matrix {{ part one() {{ path "a"; }} part two() {{ path "b"; }} GET leaf({signature}) {{ path "c"; }} }}"#
             ),
             "a part cannot contain `path`",
-            "table 2 path / parts",
+            "path / parts",
         );
     }
 }
 #[test]
-fn c1_21_table2_body_entries() {
+fn repeated_body_entries() {
     let text = accepted(
         r#"client Matrix { base "https://matrix.test"; part one(a: A) { body make { a; } } part two(b: B) { body make { b; } } POST leaf(c: C, ..one, ..two) { body make { c; } } }"#,
     );
@@ -511,7 +517,7 @@ fn c1_21_table2_body_entries() {
         .collect();
     assert_eq!(entries.len(), 3);
     for (line, key) in entries.iter().zip(["a", "b", "c"]) {
-        assert!(line.contains(key), "table 2 body entries / order {key}");
+        assert!(line.contains(key), "body entries / order {key}");
     }
     for edit in ["override \"q\" = 1;", "remove \"q\";"] {
         refuses(
@@ -519,46 +525,42 @@ fn c1_21_table2_body_entries() {
                 r#"client Matrix {{ base "https://matrix.test"; POST leaf() {{ body make {{ {edit} }} }} }}"#
             ),
             "body",
-            "table 2 body entries / entry edit",
+            "body entries / entry edit",
         );
     }
     refuses(
         r#"client Matrix { part one() { body make { "q" = 1; } } POST leaf(..one) { body other { "r" = 2; } } }"#,
         "only body entry blocks with the same function path can be merged",
-        "table 2 body entries / different functions",
+        "body entries / different functions",
     );
     refuses(
         r#"client Matrix { part one() { body make { "q" = 1; } } part two() { body other { "r" = 2; } } POST leaf(..one, ..two); }"#,
         "both parts",
-        "table 2 body entries / two different functions",
+        "body entries / two different functions",
     );
     refuses(
         r#"client Matrix { part one() { body make { "q" = 1; } } POST leaf(..one) { body make { "q" = 2; } } }"#,
         "declared both in part",
-        "table 2 body entries / duplicate key",
+        "body entries / duplicate key",
     );
     refuses(
         r#"client Matrix { scope s { body make { "q" = 1; } } }"#,
         "requires an endpoint",
-        "table 2 body entries / cannot inherit",
+        "body entries / cannot inherit",
     );
 }
 
 macro_rules! client_row { ($name:ident,$word:expr,$statement:expr) => { #[test] fn $name() {
     accepted(&format!("client Matrix {{ {} }}",$statement));
-    refuses(&format!("client Matrix {{ scope s {{ {} }} }}",$statement),"is allowed only on the client",concat!("table 2 ",$word," / below client"));
-    for edit in ["override","remove"] { refuses(&format!("client Matrix {{ {edit} {} }}",$statement),"`override` and `remove` cannot be used on",concat!("table 2 ",$word," / edit")); }
-    for signature in ["..one","..one, ..two"] { refuses(&format!("client Matrix {{ part one() {{ {0} }} part two() {{ {0} }} GET leaf({signature}); }}",$statement),"a part cannot contain",concat!("table 2 ",$word," / parts")); }
+    refuses(&format!("client Matrix {{ scope s {{ {} }} }}",$statement),"is allowed only on the client",concat!("",$word," / below client"));
+    for edit in ["override","remove"] { refuses(&format!("client Matrix {{ {edit} {} }}",$statement),"`override` and `remove` cannot be used on",concat!("",$word," / edit")); }
+    for signature in ["..one","..one, ..two"] { refuses(&format!("client Matrix {{ part one() {{ {0} }} part two() {{ {0} }} GET leaf({signature}); }}",$statement),"a part cannot contain",concat!("",$word," / parts")); }
 } }; }
-client_row!(
-    c1_13_table2_problem,
-    "problem",
-    "problem Issue read Reader;"
-);
-client_row!(c1_19_table2_middleware, "middleware", "middleware Layer;");
+client_row!(repeated_problem, "problem", "problem Issue read Reader;");
+client_row!(repeated_middleware, "middleware", "middleware Layer;");
 
 #[test]
-fn c1_13_table2_entries() {
+fn repeated_entries() {
     for (kind, key, repeat) in [("query", "q", "q"), ("headers", "X-Key", "x-KEY")] {
         let setup = r#"base "https://matrix.test";"#;
         accepted(&format!(
@@ -569,7 +571,7 @@ fn c1_13_table2_entries() {
                 r#"client Matrix {{ {setup} {kind} {{ "{key}" = 1; }} GET leaf() {{ {kind} {{ "{repeat}" = 2; }} }} }}"#
             ),
             "already set by an ancestor",
-            &format!("table 2 {kind} / plain"),
+            &format!("{kind} / plain"),
         );
         accepted(&format!(
             r#"client Matrix {{ {setup} {kind} {{ "{key}" = 1; }} GET leaf() {{ {kind} {{ override "{repeat}" = 2; }} }} }}"#
@@ -588,7 +590,7 @@ fn c1_13_table2_entries() {
                 } else {
                     "no inherited"
                 },
-                &format!("table 2 {kind} / absent edit"),
+                &format!("{kind} / absent edit"),
             );
         }
         accepted(&format!(
@@ -599,36 +601,36 @@ fn c1_13_table2_entries() {
                 r#"client Matrix {{ {setup} part one() {{ {kind} {{ "{key}" = 1; }} }} GET leaf(..one) {{ {kind} {{ "{repeat}" = 2; }} }} }}"#
             ),
             "declared both in part",
-            &format!("table 2 {kind} / part and node"),
+            &format!("{kind} / part and node"),
         );
         refuses(
             &format!(
                 r#"client Matrix {{ {setup} part one() {{ {kind} {{ "{key}" = 1; }} }} part two() {{ {kind} {{ "{repeat}" = 2; }} }} GET leaf(..one,..two); }}"#
             ),
             "both parts",
-            &format!("table 2 {kind} / two parts"),
+            &format!("{kind} / two parts"),
         );
     }
 }
 #[test]
-fn c5_3_table2_status_arms() {
+fn repeated_status_arms() {
     accepted(
         r#"client Matrix { base "https://matrix.test"; status { 4xx => () } GET leaf() { status { override 410 => (), 200 => (), 2xx => () } } }"#,
     );
     refuses(
         r#"client Matrix { status { 4xx => () } GET leaf() { status { 410 => () } } }"#,
         "an inherited arm already matches",
-        "table 2 arms / exact below class",
+        "arms / exact below class",
     );
     refuses(
         r#"client Matrix { status { 4xx => () } GET leaf() { status { remove 410 } } }"#,
         "covered by the inherited `4xx` arm",
-        "table 2 arms / removal matches key only",
+        "arms / removal matches key only",
     );
     refuses(
         r#"client Matrix { status { 201 => () } GET leaf() { status { override 2xx => () } } }"#,
         "leaves the inherited arm",
-        "table 2 arms / class over exact",
+        "arms / class over exact",
     );
     for edits in [
         "override 2xx => (), override 201 => ()",
@@ -647,16 +649,16 @@ fn c5_3_table2_status_arms() {
     refuses(
         r#"client Matrix { part one() { status { 410 => () } } GET leaf(..one) { status { 410 => () } } }"#,
         "declared both in part",
-        "table 2 arms / part and node",
+        "arms / part and node",
     );
     refuses(
         r#"client Matrix { part one() { status { 410 => () } } part two() { status { 410 => () } } GET leaf(..one,..two); }"#,
         "both parts",
-        "table 2 arms / two parts",
+        "arms / two parts",
     );
 }
 
-fn table9(row: &str, setup: &str, own: &str, paths: bool) {
+fn gate(row: &str, setup: &str, own: &str, paths: bool) {
     for changed in [false, true] {
         let change = if changed {
             r#"base "https://changed.test";"#
@@ -671,7 +673,7 @@ fn table9(row: &str, setup: &str, own: &str, paths: bool) {
         check::check(client, &model, &mut parsed.diagnostics);
         assert!(
             parsed.diagnostics.is_empty(),
-            "table 9 {row} / changed={changed}: {}",
+            "{row} / changed={changed}: {}",
             parsed.diagnostics.into_tokens()
         );
         let endpoint = &model.endpoints[0];
@@ -680,14 +682,14 @@ fn table9(row: &str, setup: &str, own: &str, paths: bool) {
         } else {
             endpoint.headers[0].crosses_base
         };
-        assert_eq!(actual, changed, "table 9 {row} / column changed={changed}");
+        assert_eq!(actual, changed, "{row} / column changed={changed}");
         // with_base is a caller operation: the list and its gate do not change.
-        assert_eq!(model.endpoints.len(), 1, "table 9 {row} / caller with_base");
+        assert_eq!(model.endpoints.len(), 1, "{row} / caller with_base");
     }
 }
 #[test]
-fn c8_9_table9_client_base() {
-    table9(
+fn client_base() {
+    gate(
         "client own base",
         r#"base "https://gate.test"; headers { "authorization" = token; }"#,
         "",
@@ -695,8 +697,8 @@ fn c8_9_table9_client_base() {
     );
 }
 #[test]
-fn c8_9_table9_client_no_base() {
-    table9(
+fn client_no_base() {
+    gate(
         "client no base",
         r#"headers { "authorization" = token; }"#,
         r#"base "https://gate.test";"#,
@@ -704,7 +706,7 @@ fn c8_9_table9_client_no_base() {
     );
 }
 #[test]
-fn c8_9_table9_scope_part_base() {
+fn scope_part_base() {
     for changed in [false, true] {
         let base = if changed {
             r#"base "https://changed.test";"#
@@ -716,13 +718,13 @@ fn c8_9_table9_scope_part_base() {
         ));
         assert!(
             text.contains(&format!("cross_base={changed}")),
-            "table 9 scope part base / changed={changed}"
+            "scope part base / changed={changed}"
         );
     }
 }
 #[test]
-fn c8_9_table9_scope_own_base() {
-    table9(
+fn scope_own_base() {
+    gate(
         "scope own base",
         "",
         r#"base "https://gate.test"; headers { "authorization" = client.token; }"#,
@@ -730,8 +732,8 @@ fn c8_9_table9_scope_own_base() {
     );
 }
 #[test]
-fn c8_9_table9_scope_inherited_base() {
-    table9(
+fn scope_inherited_base() {
+    gate(
         "scope inherited base",
         r#"base "https://gate.test";"#,
         r#"headers { "authorization" = client.token; }"#,
@@ -739,7 +741,7 @@ fn c8_9_table9_scope_inherited_base() {
     );
 }
 #[test]
-fn c8_9_table9_part_entry() {
+fn part_entry() {
     for changed in [false, true] {
         let base = if changed {
             r#"base "https://changed.test";"#
@@ -751,13 +753,13 @@ fn c8_9_table9_part_entry() {
         ));
         assert!(
             text.contains(&format!("cross_base={changed}")),
-            "table 9 part entry / changed={changed}"
+            "part entry / changed={changed}"
         );
     }
 }
 #[test]
-fn c8_9_table9_path() {
-    table9(
+fn gated_path() {
+    gate(
         "path",
         r#"base "https://gate.test"; path "{token}";"#,
         "",
@@ -765,74 +767,40 @@ fn c8_9_table9_path() {
     );
 }
 #[test]
-fn c8_9_table9_body_entry() {
+fn gated_body_entry() {
     let text = accepted(
         r#"client Gate { base "https://gate.test"; POST leaf(token: Secret) { body make { token; } } }"#,
     );
-    assert!(text.contains("body_entry"), "table 9 body / sent");
+    assert!(text.contains("body_entry"), "body / sent");
     assert!(
         !text.contains("cross_base=true"),
-        "table 9 body / no descendant base"
+        "body / no descendant base"
     );
 }
 #[test]
-fn c8_9_table9_nonsecret() {
+fn gated_nonsecret() {
     let text = accepted(
         r#"client Gate { base "https://gate.test"; headers { "x-value" = "public"; } GET leaf() { base "https://changed.test"; } }"#,
     );
     assert!(
         text.contains("cross_base=true"),
-        "table 9 nonsecret / adapter gate, no type inference"
+        "nonsecret / adapter gate, no type inference"
     );
 }
 #[test]
-fn c8_9_table9_middleware() {
+fn gated_middleware() {
     let text = accepted(
         r#"client Gate(token: Secret) { base "https://gate.test"; middleware Signed(token); GET leaf() { base "https://changed.test"; } }"#,
     );
     assert_eq!(
         text.lines().filter(|l| l.starts_with("middleware")).count(),
         1,
-        "table 9 middleware / once in new, retained under every base"
+        "middleware / once in new, retained under every base"
     );
 }
 
 #[test]
-fn c1_18_semantic_fixture_reaches_each_intended_catalogue_message() {
-    let mut covered = std::collections::BTreeSet::new();
-    for line in fs::read_to_string(path().join("tests/diagnostics/rules/coverage.tsv"))
-        .unwrap()
-        .lines()
-    {
-        let (file, number) = line.split_once('\t').unwrap();
-        let number: u8 = number.parse().unwrap();
-        let source = fs::read_to_string(path().join("tests/diagnostics/rules").join(file)).unwrap();
-        let body = source
-            .split("concord::api! {")
-            .nth(1)
-            .unwrap()
-            .rsplit_once("}\nfn main")
-            .unwrap()
-            .0;
-        let mut parsed = parse_source(body);
-        if let Some(client) = &parsed.client {
-            name::check(client, &mut parsed.diagnostics);
-            let model = resolve::resolve(client, &mut parsed.diagnostics);
-            check::check(client, &model, &mut parsed.diagnostics);
-        }
-        let numbers = parsed.diagnostics.numbers().to_vec();
-        assert!(
-            numbers.contains(&number),
-            "{file}: wanted {number}, got {numbers:?}: {}",
-            parsed.diagnostics.into_tokens()
-        );
-        covered.insert(number);
-    }
-    assert_eq!(covered, (1..=46).collect());
-}
-
-#[test]
-fn c1_18_accepted_description_is_written_as_rust() {
+fn accepted_description_is_written_as_rust() {
     let tokens = crate::expand(
         r#"client Complete { base "https://complete.test"; GET fetch(); }"#
             .parse()
@@ -844,16 +812,16 @@ fn c1_18_accepted_description_is_written_as_rust() {
 }
 
 #[test]
-fn c1_9_unary_not_does_not_turn_a_string_into_a_macro_use() {
+fn unary_not_does_not_turn_a_string_into_a_macro_use() {
     refuses(
         r#"client Usage { base "https://uses.test"; GET fetch(amount: u8) { idempotent !("amount".is_empty()); } }"#,
         "never used",
-        "C1.9 unary !",
+        "unary !",
     );
 }
 
 #[test]
-fn c8_9_rewrite_and_remove_reset_the_gate_but_identical_bases_count() {
+fn rewrite_and_remove_reset_the_gate_but_identical_bases_count() {
     for edit in [
         r#"override "authorization" = client.token;"#,
         r#"remove "authorization";"#,
@@ -861,7 +829,7 @@ fn c8_9_rewrite_and_remove_reset_the_gate_but_identical_bases_count() {
         let text = accepted(&format!(
             r#"client Gate(token: Secret) {{ base "https://gate.test"; headers {{ "authorization" = token; }} GET leaf() {{ base "https://gate.test"; headers {{ {edit} }} }} }}"#
         ));
-        assert!(!text.contains("cross_base=true"), "C8.9 {edit}");
+        assert!(!text.contains("cross_base=true"), "{edit}");
     }
     let text = accepted(
         r#"client Gate(token: Secret) { base "https://gate.test"; headers { "authorization" = token; } GET leaf() { base "https://gate.test"; } }"#,
@@ -870,30 +838,7 @@ fn c8_9_rewrite_and_remove_reset_the_gate_but_identical_bases_count() {
 }
 
 #[test]
-fn c1_20_resolution_inputs_match_regressions_and_tour_descriptions() {
-    for entry in fs::read_dir(path().join("tests/snapshots/resolved")).unwrap() {
-        let file = entry.unwrap().path();
-        if file.extension().is_none_or(|x| x != "api") {
-            continue;
-        }
-        let stem = file.file_stem().unwrap().to_str().unwrap();
-        let expected = if let Some(client) = stem.strip_prefix("tour_") {
-            tour_description(client)
-        } else {
-            let case = stem.strip_prefix("regression_").unwrap();
-            fs::read_to_string(path().join(format!("tests/parser/regressions/{case}.rs"))).unwrap()
-        };
-        assert_eq!(
-            fs::read_to_string(&file).unwrap(),
-            expected,
-            "copied description {}",
-            file.display()
-        );
-    }
-}
-
-#[test]
-fn c1_18_damage_does_not_invent_an_unused_part_or_unknown_ancestor_input() {
+fn damage_does_not_invent_an_unused_part_or_unknown_ancestor_input() {
     let (_, errors) = run(
         r#"client Recovered(region: String) { broken(); part routing() {} scope s { GET fetch() { path "{client.region}"; } } }"#,
     );
@@ -903,33 +848,60 @@ fn c1_18_damage_does_not_invent_an_unused_part_or_unknown_ancestor_input() {
     assert!(!errors.contains("never used"));
 }
 
-/// Copy the leading client description, with grant's separate Files fragment.
-fn tour_description(client: &str) -> String {
-    fn comment(source: &str, marker: &str) -> String {
-        let lines: Vec<_> = source.lines().collect();
-        let start = lines.iter().position(|line| line.contains(marker)).unwrap();
-        let text = lines[start..]
-            .iter()
-            .take_while(|line| line.starts_with("    // "))
-            .filter_map(|line| line.strip_prefix("    // "))
-            .collect::<Vec<_>>()
-            .join("\n");
-        text[..text.find("\n}").unwrap() + 2].to_owned() + "\n"
-    }
-    let source = fs::read_to_string(path().join(format!("../tests/tour/src/{client}.rs"))).unwrap();
-    let mut description = comment(&source, "// pub client ");
-    if client == "files" {
-        let source = fs::read_to_string(path().join("../tests/tour/src/grant.rs")).unwrap();
-        let grant = comment(&source, "// POST grant(");
-        description.truncate(description.len() - 2);
-        description.push_str(&grant);
-        description.push_str("}\n");
-    }
-    description
+fn binding_names(origin: &flat::Origin<'_>) -> Vec<String> {
+    origin
+        .owners
+        .iter()
+        .map(|owner| flat::owner_name(owner.node))
+        .chain(
+            origin
+                .locals
+                .iter()
+                .map(|input| input.input.name.to_string()),
+        )
+        .collect()
 }
 
-#[path = "client_bindings.rs"]
-mod tour;
+#[test]
+fn part_readers_and_arms_keep_part_bindings_beside_node_bindings() {
+    let mut parsed = parse_source(
+        r#"client Bound(root: R) {
+        base "https://bindings.example"; read root; problem E;
+        part response(reader: R) {
+            read reader;
+            status { 404 { headers } => f(client.root, reader, headers) }
+        }
+        scope region(zone: String) {
+            path "{zone}";
+            GET fetch(local: u8, ..response) -> u8 { query { local; } }
+        }
+    }"#,
+    );
+    let model = resolve::resolve(parsed.client.as_ref().unwrap(), &mut parsed.diagnostics);
+    assert!(
+        parsed.diagnostics.is_empty(),
+        "{}",
+        parsed.diagnostics.into_tokens()
+    );
+    let endpoint = &model.endpoints[0];
+    let reader = endpoint.reader.as_ref().unwrap();
+    let arm = &endpoint.arms[0];
+    for origin in [&reader.origin, &arm.origin] {
+        assert_eq!(origin.written.name, "response");
+        assert_eq!(origin.placed.name, "fetch");
+        assert_eq!(binding_names(origin), ["client", "reader"]);
+        assert_eq!(origin.locals[0].owner.name, "fetch");
+        assert_eq!(origin.locals[0].written.name, "response");
+    }
+    assert_eq!(
+        binding_names(&endpoint.query[0].line.origin),
+        ["client", "region", "local", "reader"]
+    );
+    assert_eq!(
+        binding_names(&endpoint.problem_reader.as_ref().unwrap().origin),
+        ["client", "root"]
+    );
+}
 
 #[path = "diagnostic_repairs.rs"]
 mod diagnostic_repairs;

@@ -1,5 +1,4 @@
-//! C8.6: a reported page number and last page are one statement.
-// PANIC-SAFETY: Unwraps make unexpected scripted outcomes fail the test.
+//! A reported page number and last page are one statement.
 #![allow(clippy::unwrap_used)]
 
 use concord::page::IntoItems;
@@ -84,7 +83,7 @@ fn lists(script: &Script) -> Lists {
 
 /// An empty envelope without IntoItems can still advance, with or without a requested number.
 #[tokio::test(start_paused = true)]
-async fn c8_6_bounds_are_read_once_and_the_reported_number_moves() {
+async fn bounds_are_read_once_and_the_reported_number_moves() {
     for requested in [None, Some(99i64)] {
         let script = Script::new();
         script.answer(200).body(MORE);
@@ -106,7 +105,7 @@ async fn c8_6_bounds_are_read_once_and_the_reported_number_moves() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_bounds_override_a_short_page_and_leave_counting_pagers_unchanged() {
+async fn bounds_override_a_short_page_and_leave_counting_pagers_unchanged() {
     let script = Script::new();
     script.answer(200).body(MORE);
     script.answer(200).body(LAST);
@@ -123,7 +122,7 @@ async fn c8_6_bounds_override_a_short_page_and_leave_counting_pagers_unchanged()
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_bounds_can_disagree_and_bind_an_alternate_move() {
+async fn bounds_can_disagree_and_bind_an_alternate_move() {
     let script = Script::new();
     script.answer(200).body(MORE);
     script.answer(200).body(MORE);
@@ -157,7 +156,7 @@ async fn c8_6_bounds_can_disagree_and_bind_an_alternate_move() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_missing_bounds_and_terminal_bounds_end_but_an_invalid_advance_fails() {
+async fn missing_bounds_and_terminal_bounds_end_but_an_invalid_advance_fails() {
     for (bounds, reason) in [
         ("null", None),
         ("[5,5]", None),
@@ -180,7 +179,7 @@ async fn c8_6_missing_bounds_and_terminal_bounds_end_but_an_invalid_advance_fail
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_gates_precede_bounds_and_an_unchanged_clamped_request_cannot_repeat() {
+async fn gates_precede_bounds_and_an_unchanged_clamped_request_cannot_repeat() {
     let script = Script::new();
     script.answer(200).body(MORE);
     script.answer(200).body(MORE);
@@ -201,7 +200,7 @@ async fn c8_6_gates_precede_bounds_and_an_unchanged_clamped_request_cannot_repea
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_a_reported_page_at_u64_max_cannot_advance() {
+async fn a_reported_page_at_u64_max_cannot_advance() {
     #[derive(Debug, Deserialize)]
     struct WideBounds {
         bounds: Option<(u128, u128)>,

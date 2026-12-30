@@ -4,7 +4,7 @@ use crate::error::Fail;
 use std::time::{Duration, SystemTime};
 
 // Share the retry package's parser without adding a format or a dependency.
-// PANIC-SAFETY: Both consumers compile the same private HTTP-date parser; no panic lint is relaxed.
+// Both consumers compile the same private HTTP-date parser.
 #[allow(clippy::duplicate_mod)] // The parser is private to retry; both consumers use the same source.
 #[path = "retry/http_date.rs"]
 mod http_date;
@@ -247,7 +247,7 @@ mod c5_tests {
     use crate::{__private::arm, error::Kind, transport::TryInfo};
 
     #[test]
-    fn c5_8_require_is_case_insensitive_and_missing_or_nontext_is_a_mismatch() {
+    fn require_is_case_insensitive_and_missing_or_nontext_is_a_mismatch() {
         let mut map = http::HeaderMap::new();
         map.insert("location", "/next".parse().unwrap());
         map.insert("x-binary", http::HeaderValue::from_bytes(b"\xff").unwrap());
@@ -291,7 +291,7 @@ mod c5_tests {
     }
 
     #[test]
-    fn c4_3_headers_read_retry_after_against_the_supplied_clock() {
+    fn headers_read_retry_after_against_the_supplied_clock() {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(784111777);
         for (text, expected) in [
             ("12", Some(12)),

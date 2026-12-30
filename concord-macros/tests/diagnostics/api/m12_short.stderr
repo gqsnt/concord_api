@@ -1,7 +1,0 @@
-error: a short entry cannot name a qualified input
-       label: a short entry names an input of this node
-       help: write `"upload_id" = upload.upload_id;`
-   --> tests/diagnostics/api/m12_short.rs:142:61
-    |
-142 |                         query { "partNumber" = part_number; upload.upload_id; }
-    |                                                             ^^^^^^

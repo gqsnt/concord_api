@@ -298,7 +298,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn c11_2_the_rule_for_a_complete_body() {
+    fn the_rule_for_a_complete_body() {
         let ok = StatusCode::OK;
         for (status, sent, announced, length, complete_body) in [
             // An HTTP/2 reset with no error before any data: eight announced, none came.

@@ -130,7 +130,7 @@ struct Last {
 
 // The whole machine is already boxed. Keep its in-flight request in that one
 // allocation rather than allocating a second box on every page transition.
-// PANIC-SAFETY: Keeping page state inline avoids an allocation on every state transition; no panic lint is relaxed.
+// Keeping page state inline avoids an allocation on every state transition.
 #[allow(clippy::large_enum_variant)]
 enum State<C: Call> {
     Ready(C),
@@ -420,7 +420,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn c8_6_next_url_fragments_are_dropped_without_changing_other_bytes() {
+    fn next_url_fragments_are_dropped_without_changing_other_bytes() {
         assert_eq!(
             without_fragment("https://example.com/a?b=%23c#part"),
             "https://example.com/a?b=%23c"
@@ -435,7 +435,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_4_page_comparison_checks_method_url_body_and_continuation_headers() {
+    fn page_comparison_checks_method_url_body_and_continuation_headers() {
         let a = request("https://example.test/a?page=1#old");
         let mut b = request("https://example.test/a?page=1#new");
         assert!(same_page_request(
@@ -509,7 +509,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_4_page_comparison_ignores_all_secret_pairs_and_headers() {
+    fn page_comparison_ignores_all_secret_pairs_and_headers() {
         let mut a = request("https://example.test/a?token=old&page=1&token=twice#old");
         let mut b = request("https://example.test/a?token=new&page=1#new");
         a.headers_mut()
@@ -578,7 +578,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_4_page_comparison_keeps_nonsecret_url_bytes_and_repeated_header_values() {
+    fn page_comparison_keeps_nonsecret_url_bytes_and_repeated_header_values() {
         let a = request("https://example.test/a?%74oken=x&key=%41");
         let b = request("https://example.test/a?key=%41&token=y&token=z");
         assert!(same_page_request(
@@ -622,9 +622,9 @@ mod tests {
         ));
     }
 
-    // Paging and URL replacement regressions.
+    // Paging and URL replacement.
     #[test]
-    fn c8_4_page_comparison_does_not_discard_public_values_of_repeated_sensitive_header() {
+    fn page_comparison_does_not_discard_public_values_of_repeated_sensitive_header() {
         let mut a = request("https://x.test/");
         let mut b = request("https://x.test/");
         for (request, plain) in [(&mut a, "page=1"), (&mut b, "page=2")] {
@@ -683,7 +683,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_4_page_comparison_handles_empty_query_components_without_hiding_values() {
+    fn page_comparison_handles_empty_query_components_without_hiding_values() {
         let a = request("https://example.test/a?&token=old&&page=1");
         let b = request("https://example.test/a?&token=new&&page=1");
         assert!(same_page_request(
@@ -723,7 +723,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_4_page_comparison_does_not_treat_unreadable_stream_bodies_as_equal() {
+    fn page_comparison_does_not_treat_unreadable_stream_bodies_as_equal() {
         let mut a = request("https://example.test/a");
         let mut b = request("https://example.test/a");
         for request in [&mut a, &mut b] {
@@ -744,7 +744,7 @@ mod tests {
     #[test]
     // These fixtures intentionally hold one secret byte range, not its individual offsets.
     #[allow(clippy::single_range_in_vec_init)]
-    fn c8_4_a_rotating_path_token_is_not_page_progress() {
+    fn a_rotating_path_token_is_not_page_progress() {
         // The same Telegram poll after replacing its path credential.
         let a = request("https://api.telegram.org/botOLD/getUpdates");
         let b = request("https://api.telegram.org/botLONGER/getUpdates");
@@ -786,7 +786,7 @@ mod tests {
     #[test]
     // These fixtures intentionally hold one secret byte range, not its individual offsets.
     #[allow(clippy::single_range_in_vec_init)]
-    fn c8_4_secret_host_pieces_are_omitted_while_adjacent_public_text_is_compared() {
+    fn secret_host_pieces_are_omitted_while_adjacent_public_text_is_compared() {
         let a = request("https://old.tenant.example/publicOLD/end?page=1");
         let b = request("https://new-secret.tenant.example/publicLONGER/end?page=1");
         let left = SecretUrl {
@@ -828,7 +828,7 @@ mod tests {
     #[test]
     // This fixture intentionally holds one invalid byte range, not its individual offsets.
     #[allow(clippy::single_range_in_vec_init)]
-    fn c8_4_invalid_secret_url_ranges_cannot_make_requests_equal() {
+    fn invalid_secret_url_ranges_cannot_make_requests_equal() {
         let a = request("https://example.test/a");
         let bad = SecretUrl {
             path: vec![2..99],
@@ -840,7 +840,7 @@ mod tests {
     #[test]
     // This fixture intentionally holds one secret byte range, not its individual offsets.
     #[allow(clippy::single_range_in_vec_init)]
-    fn c8_4_edited_urls_with_unknown_marks_are_compared_as_they_are() {
+    fn edited_urls_with_unknown_marks_are_compared_as_they_are() {
         let a = request("https://example.test/botOLD/poll?token=old&page=1#old");
         let b = request("https://example.test/botNEW/poll?token=new&page=1#new");
         let marks = SecretUrl {
@@ -1076,7 +1076,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_4_ready_builds_once_on_demand_and_gives_the_page_before_the_end() {
+    async fn ready_builds_once_on_demand_and_gives_the_page_before_the_end() {
         let script = Script::new();
         script.answer(200).body("a");
         script.answer(200).body("");
@@ -1101,7 +1101,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_4_same_request_and_pager_failures_arrive_once_after_the_page() {
+    async fn same_request_and_pager_failures_arrive_once_after_the_page() {
         for case in 0..3 {
             let script = Script::new();
             script.answer(201).header("x-head", "kept").body("a");
@@ -1140,7 +1140,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_4_secret_rotation_is_read_at_the_next_build_and_is_not_progress() {
+    async fn secret_rotation_is_read_at_the_next_build_and_is_not_progress() {
         for placement in [
             Placement::Header,
             Placement::Path,
@@ -1180,7 +1180,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_4_url_edits_discard_secret_marks() {
+    async fn url_edits_discard_secret_marks() {
         for placement in [Placement::Path, Placement::Query] {
             let script = Script::new();
             script.answer(200).body("a");
@@ -1201,7 +1201,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_4_public_headers_advance_and_sensitive_edits_do_not() {
+    async fn public_headers_advance_and_sensitive_edits_do_not() {
         for sensitive in [false, true] {
             let script = Script::new();
             script.answer(200).body("a");
@@ -1235,7 +1235,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_4_origin_is_the_first_finished_request_and_is_checked_before_identity() {
+    async fn origin_is_the_first_finished_request_and_is_checked_before_identity() {
         for edited in [false, true] {
             let script = Script::new();
             script.answer(200).body("a");
@@ -1275,7 +1275,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_6_at_url_is_checked_before_edits_on_first_and_later_pages() {
+    async fn at_url_is_checked_before_edits_on_first_and_later_pages() {
         for first in [false, true] {
             let script = Script::new();
             script.answer(200).body("a");
@@ -1298,7 +1298,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_6_answer_context_is_recorded_on_the_call_the_pager_returned() {
+    async fn answer_context_is_recorded_on_the_call_the_pager_returned() {
         let script = Script::new();
         script.answer(200).body("a");
         script.answer(200).body("");
@@ -1321,7 +1321,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_6_callers_relative_url_and_next_url_secret_collisions() {
+    async fn callers_relative_url_and_next_url_secret_collisions() {
         let script = Script::new();
         script.answer(200).body("a");
         script.answer(200).body("");
@@ -1352,7 +1352,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_4_a_next_call_that_does_not_build_ends_the_pages() {
+    async fn a_next_call_that_does_not_build_ends_the_pages() {
         for url in ["http://[", "https://other.test/"] {
             let script = Script::new();
             script.answer(200).body("a");
@@ -1365,7 +1365,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_4_shared_one_shot_and_composed_bodies_fail_before_the_second_send() {
+    async fn shared_one_shot_and_composed_bodies_fail_before_the_second_send() {
         for composed in [false, true] {
             let script = Script::new();
             script.answer(200).read_upload().body("a");
@@ -1391,7 +1391,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_4_streams_are_never_the_same_request() {
+    async fn streams_are_never_the_same_request() {
         let script = Script::new();
         script.answer(200).read_upload().body("a");
         script.answer(200).read_upload().body("");
@@ -1411,7 +1411,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_5_dropped_next_resumes_the_same_exchange_through_either_interface() {
+    async fn dropped_next_resumes_the_same_exchange_through_either_interface() {
         let script = Script::new();
         script.answer(200).after(Duration::from_secs(3)).body("a");
         script.answer(200).body("");
@@ -1425,7 +1425,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_5_clocks_keep_running_in_flight_but_do_not_count_time_between_pages() {
+    async fn clocks_keep_running_in_flight_but_do_not_count_time_between_pages() {
         let script = Script::new();
         script.never();
         let mut call = List::new(&script);
@@ -1453,7 +1453,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_7_items_skip_empty_pages_preserve_order_and_deliver_one_error() {
+    async fn items_skip_empty_pages_preserve_order_and_deliver_one_error() {
         let script = Script::new();
         script.answer(200).body("ab");
         script.answer(200).body("");
@@ -1484,7 +1484,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_4_middleware_changes_do_not_make_a_repeated_request_progress() {
+    async fn middleware_changes_do_not_make_a_repeated_request_progress() {
         struct Change(AtomicUsize);
         impl crate::Middleware for Change {
             async fn handle(
@@ -1511,7 +1511,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_5_each_page_uses_its_retry_policy_and_preserves_successful_try_count() {
+    async fn each_page_uses_its_retry_policy_and_preserves_successful_try_count() {
         let script = Script::new();
         script.answer(503);
         script.answer(200).body("a");
@@ -1543,7 +1543,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_5_a_page_already_ready_is_given_after_an_unpolled_deadline() {
+    async fn a_page_already_ready_is_given_after_an_unpolled_deadline() {
         let script = Script::new();
         script.answer(200).after(Duration::from_secs(1)).body("a");
         let mut call = List::new(&script);
@@ -1557,7 +1557,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_5_an_expired_preparation_is_not_sent_and_a_call_error_ends_the_pages() {
+    async fn an_expired_preparation_is_not_sent_and_a_call_error_ends_the_pages() {
         let script = Script::new();
         let mut call = List::new(&script);
         call.options.with_timeout(Duration::ZERO);
@@ -1574,7 +1574,7 @@ mod engine_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_7_dropped_item_future_resumes_without_requiring_sync_items() {
+    async fn dropped_item_future_resumes_without_requiring_sync_items() {
         let script = Script::new();
         script.answer(200).after(Duration::from_secs(1)).body("ab");
         let pages = pages(List::new(&script), |_, _| None);

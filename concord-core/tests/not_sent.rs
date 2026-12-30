@@ -1,4 +1,4 @@
-//! C9.5 and C9.6: when the call's error states that no byte of its request was written
+//! When the call's error states that no byte of its request was written
 //! (`Error::request_not_sent`), checked against what a local server received.
 #![allow(
     clippy::unwrap_used,
@@ -124,7 +124,7 @@ fn one_connection<T: Send + 'static>(
 }
 
 #[test]
-fn c9_5_http_leaves_delivery_unknown_for_a_refused_connection() {
+fn http_leaves_delivery_unknown_for_a_refused_connection() {
     // Nothing listens on the port: no byte can have arrived anywhere.
     let url = leak(format!("http://{}/token", closed_port()));
     let error = run(async {
@@ -142,7 +142,7 @@ fn c9_5_http_leaves_delivery_unknown_for_a_refused_connection() {
 }
 
 #[test]
-fn c9_5_http_leaves_delivery_unknown_when_dns_fails() {
+fn http_leaves_delivery_unknown_when_dns_fails() {
     // A host name that does not resolve: the connector fails before any socket.
     struct NoHost;
     impl reqwest::dns::Resolve for NoHost {
@@ -169,7 +169,7 @@ fn c9_5_http_leaves_delivery_unknown_when_dns_fails() {
 }
 
 #[test]
-fn c9_5_http_does_not_state_not_sent_after_the_request_was_written() {
+fn http_does_not_state_not_sent_after_the_request_was_written() {
     // Accepted, and closed before the server read anything: the request was written all
     // the same, into the server's buffer, where `peek` sees it without reading it.
     let (url, server) = one_connection(|stream| {
@@ -208,7 +208,7 @@ fn c9_5_http_does_not_state_not_sent_after_the_request_was_written() {
 }
 
 #[test]
-fn c9_5_http_does_not_state_not_sent_for_a_nested_connect_error() {
+fn http_does_not_state_not_sent_for_a_nested_connect_error() {
     // An upload whose stream fails, after the head was sent, with the error of another
     // request whose connection was refused. That inner error is a connect error, and
     // `reqwest::Error::is_connect` finds it anywhere in the chain.
@@ -260,7 +260,7 @@ async fn post_stream(core: &Core<()>, url: &'static str, body: Body) -> Error {
 
 #[cfg(feature = "rustls")]
 #[test]
-fn c9_5_http_leaves_delivery_unknown_after_the_connect_timeout() {
+fn http_leaves_delivery_unknown_after_the_connect_timeout() {
     // The server reads the TLS handshake and never answers it: no connection exists, and
     // what arrived is TLS handshake records only, never application data.
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -332,7 +332,7 @@ impl Transport for Fails {
 }
 
 #[test]
-fn c9_5_a_transport_of_the_authors_states_not_sent() {
+fn a_transport_of_the_authors_states_not_sent() {
     let url = "http://identity.test/token";
     let error = run(async {
         let core =
@@ -369,7 +369,7 @@ fn c9_5_a_transport_of_the_authors_states_not_sent() {
 }
 
 #[test]
-fn c9_5_a_transport_that_wraps_http_and_sends_twice_states_nothing() {
+fn a_transport_that_wraps_http_and_sends_twice_states_nothing() {
     // The author's transport sends once to a server that answers, then a second
     // transport rejects a send before writing anything.
     struct Twice(Http);
@@ -458,7 +458,7 @@ impl Transport for Scripted {
 }
 
 #[test]
-fn c9_6_a_second_send_in_one_attempt_takes_the_statement_away() {
+fn a_second_send_in_one_attempt_takes_the_statement_away() {
     let cases = [
         // (sends, answer_first, pending_first and drop_first, request_not_sent)
         // One send that states it, passed on by the middleware.
@@ -538,7 +538,7 @@ impl Transport for Attempts {
 }
 
 #[test]
-fn c9_3_a_failure_after_an_earlier_attempt_states_nothing() {
+fn a_failure_after_an_earlier_attempt_states_nothing() {
     // The first attempt gets a response. The transport stops the second before sending.
     let (url, server) = one_connection(|mut stream| {
         let head = read_head(&mut stream);
@@ -619,7 +619,7 @@ impl Middleware for NewMetadata {
 }
 
 #[test]
-fn c9_6_a_send_with_metadata_of_the_middlewares_making_is_still_recorded() {
+fn a_send_with_metadata_of_the_middlewares_making_is_still_recorded() {
     for failure in [
         (|| TransportError::connect().not_sent()) as fn() -> TransportError,
         TransportError::blocked,
@@ -685,7 +685,7 @@ impl Middleware for Deferred {
 }
 
 #[test]
-fn c9_6_a_send_that_holds_the_attempts_metadata_takes_the_statement_away() {
+fn a_send_that_holds_the_attempts_metadata_takes_the_statement_away() {
     for queued in [true, false] {
         let other = Arc::new(Recorded {
             arrivals: Arc::new(AtomicUsize::new(0)),
@@ -767,7 +767,7 @@ impl Middleware for Sideways {
 }
 
 #[test]
-fn c9_6_a_send_beside_the_chain_with_the_attempts_metadata_takes_the_statement_away() {
+fn a_send_beside_the_chain_with_the_attempts_metadata_takes_the_statement_away() {
     for (aside, rebuilt) in [
         (Aside::Alternate, false),
         (Aside::Kept, true),
@@ -827,7 +827,7 @@ impl Middleware for Direct {
 }
 
 #[test]
-fn c9_6_a_direct_send_to_a_fake_with_the_attempts_metadata_is_recorded() {
+fn a_direct_send_to_a_fake_with_the_attempts_metadata_is_recorded() {
     let answer: Answering = |_| Ok(concord_core::reply(200, ""));
     let error = run(async {
         let core = Core::<()>::default()
@@ -905,7 +905,7 @@ impl Middleware for Eager {
 }
 
 #[test]
-fn c9_6_a_send_is_recorded_before_any_code_of_the_authors_runs() {
+fn a_send_is_recorded_before_any_code_of_the_authors_runs() {
     for early in [
         Early::DropHttp,
         Early::DropClient,

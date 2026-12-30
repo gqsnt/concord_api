@@ -1,4 +1,4 @@
-//! The token parser and diagnostic catalogue for `concord::api!`.
+//! The parser, the messages and the generator of `concord::api!`.
 //!
 //! Descriptions are parsed, named, resolved, checked, and expanded into Rust code.
 

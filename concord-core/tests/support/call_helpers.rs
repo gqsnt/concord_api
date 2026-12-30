@@ -1,4 +1,4 @@
-//! Tests for the preparation and paging helpers used by generated calls.
+//! The preparation and paging helpers used by generated calls.
 use super::{Call, ConditionalAccess, ConditionalCall, Core, Options, Prepared, Run};
 use crate::__private::{pages_with_pager, prepare_call, prepare_conditional, Draft, Idempotent};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -93,7 +93,7 @@ impl ConditionalCall for TestCall {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c10_10_prepare_call_retains_the_call_for_its_response_reader() {
+async fn prepare_call_retains_the_call_for_its_response_reader() {
     for status in [200, 304] {
         let call = TestCall::new(Core::default().with_transport(crate::fake(move |request| {
             assert_eq!(request.headers().get("if-none-match").unwrap(), "tag");
@@ -112,7 +112,7 @@ async fn c10_10_prepare_call_retains_the_call_for_its_response_reader() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_4_pages_with_pager_builds_one_factory_and_reads_each_call() {
+async fn pages_with_pager_builds_one_factory_and_reads_each_call() {
     let call =
         TestCall::new(Core::default().with_transport(crate::fake(|_| Ok(crate::reply(200, "")))));
     let reads = call.reads.clone();

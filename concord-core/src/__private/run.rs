@@ -195,7 +195,7 @@ impl BodyClock for Run {
             body: bytes::Bytes::copy_from_slice(
                 evidence
                     .body
-                    // PANIC-SAFETY: 64 KiB is representable on supported 32/64-bit targets.
+                    // 64 KiB is representable on supported 32/64-bit targets.
                     .get(..evidence.body.len().min(64 * crate::KIB))
                     .unwrap_or_default(),
             ),
@@ -229,7 +229,7 @@ fn log_retry<P>(endpoint: &'static str, n: u32, outcome: Outcome<'_, P>, wait: D
 fn random(state: &impl BuildHasher, n: u32) -> f64 {
     let mut hash = state.build_hasher();
     hash.write_u32(n);
-    // PANIC-SAFETY: Shifts are below 64; the 53-bit numerator/denominator fit f64 exactly and the denominator is nonzero.
+    // Shifts are below 64; the 53-bit numerator/denominator fit f64 exactly and the denominator is nonzero.
     (hash.finish() >> 11) as f64 / ((1u64 << 53) - 1) as f64
 }
 
@@ -595,7 +595,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c4_3_each_retry_wait_uses_a_draw_from_a_fixed_source() {
+    async fn each_retry_wait_uses_a_draw_from_a_fixed_source() {
         let sent = Arc::new(Mutex::new(Vec::new()));
         let times = sent.clone();
         let core = Core::<()>::default()
@@ -640,7 +640,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_6_total_wins_a_body_idle_tie() {
+    async fn total_wins_a_body_idle_tie() {
         for description in [false, true] {
             let length = Duration::from_secs(5);
             let core = Core::<()>::default()
@@ -658,7 +658,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_6_total_wins_a_head_idle_tie() {
+    async fn total_wins_a_head_idle_tie() {
         struct Silent;
         impl Transport for Silent {
             async fn send(
@@ -697,7 +697,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_1_total_wins_a_connect_timeout_tie_without_a_socket() {
+    async fn total_wins_a_connect_timeout_tie_without_a_socket() {
         struct PendingResolver;
         impl reqwest::dns::Resolve for PendingResolver {
             fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
@@ -733,7 +733,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c4_3_a_retry_wait_tied_with_total_cannot_start_another_try() {
+    async fn a_retry_wait_tied_with_total_cannot_start_another_try() {
         let length = Duration::from_secs(5);
         let core = Core::<()>::default()
             .with_timeout(length)
@@ -772,13 +772,13 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c10_10_preparation_selects_description_idle_without_restarting_total() {
+    async fn preparation_selects_description_idle_without_restarting_total() {
         let core = Core::<()>::default()
             .with_timeout(Duration::from_secs(2))
             .with_transport(crate::fake(|_| Ok(crate::reply(200, "ready"))));
         let mut options = Options::default();
         let start = Instant::now();
-        let run = Run::start(&core, &options, "contract.prepare");
+        let run = Run::start(&core, &options, "test.prepare");
         tokio::time::advance(Duration::from_secs(1)).await;
         options.description_idle_timeout(Duration::from_secs(100));
         let prepared = draft()
@@ -815,13 +815,13 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_6_only_total_bounds_a_readers_own_wait() {
+    async fn only_total_bounds_a_readers_own_wait() {
         let core = Core::<()>::default()
             .with_timeout(Duration::from_secs(50))
             .with_idle_timeout(Duration::from_secs(1))
             .with_transport(crate::fake(|_| Ok(crate::reply(200, "ready"))));
         let options = Options::default();
-        let run = Run::start(&core, &options, "contract.reader");
+        let run = Run::start(&core, &options, "test.reader");
         let start = Instant::now();
         let reading = exchange_prepared(
             run,
@@ -830,7 +830,7 @@ mod tests {
             Idempotent::ByMethod,
             PreparedRequest::plain(
                 draft()
-                    .finish_for_send(&core, &options, "contract.reader")
+                    .finish_for_send(&core, &options, "test.reader")
                     .unwrap(),
             ),
             |response, info| async move {
@@ -847,7 +847,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_6_no_arm_survives_total_cancellation_with_progressive_evidence() {
+    async fn no_arm_survives_total_cancellation_with_progressive_evidence() {
         let core = Core::<()>::default()
             .with_timeout(Duration::from_secs(2))
             .with_idle_timeout(Duration::from_secs(100))
@@ -864,7 +864,7 @@ mod tests {
                 ))
             }));
         let options = Options::default();
-        let run = Run::start(&core, &options, "contract.no_arm");
+        let run = Run::start(&core, &options, "test.no_arm");
         let result: Result<Answer<()>, Error> = exchange_prepared(
             run,
             &core,
@@ -872,7 +872,7 @@ mod tests {
             Idempotent::ByMethod,
             PreparedRequest::plain(
                 draft()
-                    .finish_for_send(&core, &options, "contract.no_arm")
+                    .finish_for_send(&core, &options, "test.no_arm")
                     .unwrap(),
             ),
             |response, info| async move { Err(crate::__private::no_arm(response, &info).await) },
@@ -967,7 +967,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_7_drop_stops_at_every_await_boundary() {
+    async fn drop_stops_at_every_await_boundary() {
         use futures_util::FutureExt;
         for stage in [
             Stage::Before,
@@ -992,7 +992,7 @@ mod tests {
                     dropped: dropped.clone(),
                 });
             let options = Options::default();
-            let run = Run::start(&core, &options, "contract.drop");
+            let run = Run::start(&core, &options, "test.drop");
             let notice = dropped.clone();
             let mut draft = draft();
             if stage == Stage::Upload {
@@ -1044,7 +1044,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c10_6_retry_events_have_only_contract_fields_and_whole_millisecond_waits() {
+    async fn retry_events_have_only_the_documented_fields_and_whole_millisecond_waits() {
         use std::collections::BTreeMap;
         use tracing::{
             field::{Field, Visit},
@@ -1142,7 +1142,7 @@ mod tests {
                     }
                 }));
             let options = Options::default();
-            let run = Run::start(&core, &options, "contract.log");
+            let run = Run::start(&core, &options, "test.log");
             exchange_prepared(
                 run,
                 &core,
@@ -1150,7 +1150,7 @@ mod tests {
                 Idempotent::ByMethod,
                 PreparedRequest::plain(
                     draft()
-                        .finish_for_send(&core, &options, "contract.log")
+                        .finish_for_send(&core, &options, "test.log")
                         .unwrap(),
                 ),
                 |response, info| async move {
@@ -1180,7 +1180,7 @@ mod tests {
                 keys
             );
             assert_eq!(event.fields["message"].0, "retry");
-            assert_eq!(event.fields["endpoint"].0, "\"contract.log\"");
+            assert_eq!(event.fields["endpoint"].0, "\"test.log\"");
             assert_eq!(event.fields["try"].1, Some(1));
             assert_eq!(event.fields["wait_ms"].1, Some(1234));
             assert_eq!(
@@ -1217,7 +1217,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c4_3_a_retry_wait_has_one_deadline_even_with_a_slow_log_sink() {
+    async fn a_retry_wait_has_one_deadline_even_with_a_slow_log_sink() {
         for raw in [false, true] {
             for delay in [
                 Duration::ZERO,
@@ -1237,9 +1237,9 @@ mod tests {
                         Ok(crate::reply_with(503, &[("x-evidence", "kept")], "busy"))
                     }));
                 let options = Options::default();
-                let run = Run::start(&core, &options, "contract.wait");
+                let run = Run::start(&core, &options, "test.wait");
                 let request = draft()
-                    .finish_for_send(&core, &options, "contract.wait")
+                    .finish_for_send(&core, &options, "test.wait")
                     .unwrap();
                 let start = Instant::now();
                 let tries = if raw {
@@ -1294,16 +1294,16 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c4_3_a_started_wait_cut_by_timeout_keeps_the_last_outcome_for_both_readers() {
+    async fn a_started_wait_cut_by_timeout_keeps_the_last_outcome_for_both_readers() {
         for raw in [false, true] {
             let core = Core::<()>::default()
                 .with_timeout(Duration::from_secs(1))
                 .with_retry(Retry::standard().when(|_| Some(Duration::from_millis(600))))
                 .with_transport(crate::fake(|_| Ok(crate::reply(503, "busy"))));
             let options = Options::default();
-            let run = Run::start(&core, &options, "contract.wait");
+            let run = Run::start(&core, &options, "test.wait");
             let request = draft()
-                .finish_for_send(&core, &options, "contract.wait")
+                .finish_for_send(&core, &options, "test.wait")
                 .unwrap();
             let work = async {
                 if raw {

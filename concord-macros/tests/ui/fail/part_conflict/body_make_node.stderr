@@ -1,0 +1,13 @@
+error: body entry `q` is declared both in part `one` and in this node
+       label: the statements of a part count as this node's own
+       help: keep one declaration with the intended value or body function and every input placement; use compatible parts, or remove inputs that become unused
+ --> tests/ui/fail/part_conflict/body_make_node.rs:2:135
+  |
+2 | ...ne() { body make { "q" = 1; } } GET fetch(..one) { body make { "q" = 1; } } }
+  |                                                                   ^^^
+
+error: part `one` declares `q` here
+ --> tests/ui/fail/part_conflict/body_make_node.rs:2:91
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; part one() { body make { "q" = 1; } } GET fetch(..one) { body make {...
+  |                                                                                           ^^^

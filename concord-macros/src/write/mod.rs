@@ -737,7 +737,6 @@ impl<'a> Writer<'a> {
         // rustc may infer a diverging type for a sibling while it recovers from
         // the description's primary error. Keep that inference lint out of the
         // recovered shell so the primary diagnostics stay readable.
-        // PANIC-SAFETY: This only silences a type-inference lint on invalid input.
         let recovering = (!self.refused.is_empty())
             .then(|| emit!(#[allow(dependency_on_unit_never_type_fallback)]));
         emit! {

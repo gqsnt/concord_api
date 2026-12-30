@@ -1,4 +1,4 @@
-//! C8.6: what the pages end with when a page and its pager disagree, kind and text, through a
+//! What the pages end with when a page and its pager disagree, kind and text, through a
 //! scripted client.
 // Test fixtures intentionally fail on unexpected outcomes.
 #![allow(clippy::unwrap_used)]
@@ -56,7 +56,7 @@ const MORE: &str = "the page says that more items follow, and gives no next page
 
 /// The largest offset, a short page of one item: the end, unless the page says that more follow.
 #[tokio::test(start_paused = true)]
-async fn c8_6_a_short_page_at_the_largest_offset_ends_unless_the_page_says_more() {
+async fn a_short_page_at_the_largest_offset_ends_unless_the_page_says_more() {
     for (endpoint, said) in [
         ("offsets", None),
         ("less", Some(false)),
@@ -85,7 +85,7 @@ async fn c8_6_a_short_page_at_the_largest_offset_ends_unless_the_page_says_more(
 
 /// An empty page that says more follow is never the end.
 #[tokio::test(start_paused = true)]
-async fn c8_6_an_empty_page_that_announces_another_is_a_mismatch() {
+async fn an_empty_page_that_announces_another_is_a_mismatch() {
     let script = Script::new();
     script.answer(200).body(r#"{"items":[]}"#);
     script.answer(200).body(r#"{"items":[1]}"#);
@@ -149,7 +149,7 @@ mod a_glob_import {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_6_a_glob_import_makes_a_boxed_closure_call_concords_next_call_not_the_authors() {
+    async fn a_glob_import_makes_a_boxed_closure_call_concords_next_call_not_the_authors() {
         let script = concord_testkit::Script::new();
         script.answer(200).body(r#"{"items":[1]}"#);
         script.answer(200).body(r#"{"items":[2]}"#);
@@ -239,7 +239,7 @@ mod offsets {
     const UNREADABLE: &str = "the offset of the call is not a number of items";
 
     #[tokio::test(start_paused = true)]
-    async fn c8_6_an_offset_that_cannot_be_read_is_its_own_mismatch() {
+    async fn an_offset_that_cannot_be_read_is_its_own_mismatch() {
         // by_offset_total at -3: the statement cannot read the offset
         let script = Script::new();
         script.answer(200).body(r#"{"items":[1],"total":9}"#);
@@ -283,7 +283,7 @@ mod offsets {
     /// The same mistake does not pass on an empty list and fail on a full one: the offset is read
     /// when the move runs, whatever the page holds.
     #[tokio::test(start_paused = true)]
-    async fn c8_6_an_offset_that_cannot_be_read_is_a_mismatch_on_an_empty_page_too() {
+    async fn an_offset_that_cannot_be_read_is_a_mismatch_on_an_empty_page_too() {
         for which in [
             "by_offset",
             "by_offset_limit",
@@ -311,7 +311,7 @@ mod offsets {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_6_an_offset_type_needs_no_default() {
+    async fn an_offset_type_needs_no_default() {
         let script = Script::new();
         script.answer(200).body(r#"{"items":[1,2]}"#);
         script.answer(200).body(r#"{"items":[]}"#);
@@ -368,7 +368,7 @@ mod a_macro_in_the_expression {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_6_a_closure_that_a_macro_returns_inside_a_block_is_inferred() {
+    async fn a_closure_that_a_macro_returns_inside_a_block_is_inferred() {
         let script = Script::new();
         script.answer(200).body(r#"{"items":[1],"more":false}"#);
         let mut pages = Macros::new().with_transport(script.clone()).list().pages();

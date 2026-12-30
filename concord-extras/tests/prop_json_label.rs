@@ -1,4 +1,4 @@
-//! C5.2: `Json.strict()` reads a body only under a JSON content type, in every spelling of one.
+//! `Json.strict()` reads a body only under a JSON content type, in every spelling of one.
 #![cfg(feature = "json")]
 #![allow(clippy::unwrap_used)]
 
@@ -99,7 +99,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    fn c5_2_a_strict_json_reader_reads_every_spelling_of_a_json_content_type(label in label()) {
+    fn a_strict_json_reader_reads_every_spelling_of_a_json_content_type(label in label()) {
         let mut response = Response::new(reqwest::Body::from("[1]"));
         if let Some(label) = &label {
             response.headers_mut().insert("content-type", HeaderValue::from_str(label).unwrap());
@@ -124,7 +124,7 @@ proptest! {
 }
 
 #[test]
-fn c5_2_a_content_type_without_a_slash_is_not_json() {
+fn a_content_type_without_a_slash_is_not_json() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
@@ -149,7 +149,7 @@ fn c5_2_a_content_type_without_a_slash_is_not_json() {
 }
 
 #[tokio::test]
-async fn c5_11_a_json_suffix_does_not_make_an_invalid_type_token_valid() {
+async fn a_json_suffix_does_not_make_an_invalid_type_token_valid() {
     let mut response = Response::new(reqwest::Body::from("[1]"));
     response.headers_mut().insert(
         "content-type",

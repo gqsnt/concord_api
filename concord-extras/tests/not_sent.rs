@@ -1,4 +1,4 @@
-//! C9.3, C9.5 and C12.6: `Error::request_not_sent` and `RenewalError::from_call` on real
+//! `Error::request_not_sent` and `RenewalError::from_call` on real
 //! connections, through each shipped middleware, on a later page, and in a refresh-token
 //! exchange written as a Concord call.
 #![cfg(all(
@@ -148,7 +148,7 @@ fn assert_not_sent(error: concord::Error) {
 }
 
 #[tokio::test]
-async fn c9_5_each_shipped_middleware_passes_not_sent_on() {
+async fn each_shipped_middleware_passes_not_sent_on() {
     let url = "http://identity.test";
     let base: Base = url.parse().unwrap();
 
@@ -183,7 +183,7 @@ async fn c9_5_each_shipped_middleware_passes_not_sent_on() {
 }
 
 #[tokio::test]
-async fn c12_6_from_call_is_failed_when_the_server_may_have_read_the_request() {
+async fn from_call_is_failed_when_the_server_may_have_read_the_request() {
     // The server reads the request and closes the connection without an answer.
     let server = Server::start().await;
     server.on("POST", "/token").close();
@@ -204,7 +204,7 @@ async fn c12_6_from_call_is_failed_when_the_server_may_have_read_the_request() {
 }
 
 #[tokio::test]
-async fn c12_6_from_call_is_failed_for_a_later_page() {
+async fn from_call_is_failed_for_a_later_page() {
     let server = Server::start().await;
     server
         .on("GET", "/list")
@@ -234,7 +234,7 @@ async fn c12_6_from_call_is_failed_for_a_later_page() {
 }
 
 #[tokio::test]
-async fn c12_6_an_exchange_stopped_before_send_keeps_the_refresh_token() {
+async fn an_exchange_stopped_before_send_keeps_the_refresh_token() {
     // The transport stops the first exchange before handing it to Http. The second reaches the server.
     let identity = Server::start().await;
     identity
@@ -302,7 +302,7 @@ async fn c12_6_an_exchange_stopped_before_send_keeps_the_refresh_token() {
 }
 
 #[tokio::test]
-async fn c12_6_an_http_dns_failure_requires_reauthorization() {
+async fn an_http_dns_failure_requires_reauthorization() {
     #[derive(Default)]
     struct NoHost(AtomicUsize);
     impl reqwest::dns::Resolve for NoHost {
@@ -359,7 +359,7 @@ async fn c12_6_an_http_dns_failure_requires_reauthorization() {
 }
 
 #[tokio::test]
-async fn c12_6_an_exchange_that_the_server_read_leaves_the_marker() {
+async fn an_exchange_that_the_server_read_leaves_the_marker() {
     // The token endpoint reads the exchange and closes the connection without an answer:
     // the refresh token may be consumed.
     let identity = Server::start().await;
@@ -422,7 +422,7 @@ async fn c12_6_an_exchange_that_the_server_read_leaves_the_marker() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_from_call_is_failed_after_more_than_one_attempt() {
+async fn from_call_is_failed_after_more_than_one_attempt() {
     // Two attempts, neither of which was sent: the call states it, and `from_call` still asks
     // for one attempt.
     let script = concord_testkit::Script::new();

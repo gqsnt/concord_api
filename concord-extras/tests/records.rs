@@ -1,4 +1,4 @@
-//! Contract tests for bounded, cancel-safe record readers.
+//! Bounded, cancel-safe record readers.
 
 #![cfg(feature = "json")]
 
@@ -60,7 +60,7 @@ fn seconds(n: u64) -> Duration {
 }
 
 #[test]
-fn c11_8_record_readers_require_an_explicit_bound() {
+fn record_readers_require_an_explicit_bound() {
     // Inference has one possible marker for a type without Default, and is
     // ambiguous if Default is added. Neither reader may silently pick a bound.
     trait AmbiguousIfDefault<Marker> {
@@ -75,7 +75,7 @@ fn c11_8_record_readers_require_an_explicit_bound() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_9_json_lines_every_split_and_eof() {
+async fn json_lines_every_split_and_eof() {
     let wire = format!("{ONE}\r\n{{\"n\":2,\"text\":\"tail\"}}");
     for split in 0..=wire.len() {
         let script = Script::new();
@@ -102,7 +102,7 @@ async fn c11_9_json_lines_every_split_and_eof() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_8_records_memory_is_bounded() {
+async fn records_memory_is_bounded() {
     let script = Script::new();
     script.answer(200).body(format!(
         "{}{}",
@@ -140,7 +140,7 @@ async fn c11_8_records_memory_is_bounded() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_8_records_first_error_ends_stream() {
+async fn records_first_error_ends_stream() {
     for bad in [
         "not-json\n",
         "\n",
@@ -162,7 +162,7 @@ async fn c11_8_records_first_error_ends_stream() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_records_keep_transport_failure_and_head() {
+async fn records_keep_transport_failure_and_head() {
     for mode in 0..3 {
         let script = Script::new();
         let answer = script
@@ -225,7 +225,7 @@ async fn c11_10_records_keep_transport_failure_and_head() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_records_timeouts_follow_byte_stream_fragments() {
+async fn records_timeouts_follow_byte_stream_fragments() {
     let script = Script::new();
     script
         .answer(200)
@@ -251,7 +251,7 @@ async fn c11_10_records_timeouts_follow_byte_stream_fragments() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_records_timeouts_follow_byte_stream_comments() {
+async fn records_timeouts_follow_byte_stream_comments() {
     let script = Script::new();
     script
         .answer(200)
@@ -275,7 +275,7 @@ async fn c11_10_records_timeouts_follow_byte_stream_comments() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_records_timeouts_follow_byte_stream_buffered_work() {
+async fn records_timeouts_follow_byte_stream_buffered_work() {
     let script = Script::new();
     script.answer(200).body(format!("{ONE}\n{ONE}\n")).stall();
     let mut records = RecordsApi::new()
@@ -295,7 +295,7 @@ async fn c11_10_records_timeouts_follow_byte_stream_buffered_work() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_records_never_resend_after_handoff() {
+async fn records_never_resend_after_handoff() {
     let script = Script::new();
     script.fail(concord::transport::TransportError::connect());
     let error = match RecordsApi::new()
@@ -325,7 +325,7 @@ async fn c11_10_records_never_resend_after_handoff() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_9_sse_every_split_and_control_fields() {
+async fn sse_every_split_and_control_fields() {
     let wire = "\u{feff}: hello\r\nid: 7\r\nretry: 1500\r\nevent: delta\r\ndata: hé\r\ndata: there\r\n\r\n\
                 : comment\nid: bad\0id\nretry: 1x\nunknown: ignored\ndata:\n\n\
                 id:\nretry: 2000\n\ndata: last\n\n";
@@ -370,7 +370,7 @@ async fn c11_9_sse_every_split_and_control_fields() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_9_sse_cr_only_eof_and_invalid_utf8() {
+async fn sse_cr_only_eof_and_invalid_utf8() {
     let script = Script::new();
     script.answer(200).body("data: one\r\rdata: discarded\n");
     let mut events = RecordsApi::new()
@@ -394,7 +394,7 @@ async fn c11_9_sse_cr_only_eof_and_invalid_utf8() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_8_sse_whole_event_bound_counts_ignored_fields() {
+async fn sse_whole_event_bound_counts_ignored_fields() {
     for wire in [
         "data: a\n".repeat(20),
         ": ignored\n".repeat(20),
@@ -415,7 +415,7 @@ async fn c11_8_sse_whole_event_bound_counts_ignored_fields() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_8_records_keep_safe_causes_and_optional_positions() {
+async fn records_keep_safe_causes_and_optional_positions() {
     let bad = b"data: \xff\n\n";
     let mut events = Sse::new(128)
         .read(Incoming::new(concord::reply(200, bad.to_vec())))
@@ -472,7 +472,7 @@ async fn c11_8_records_keep_safe_causes_and_optional_positions() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_8_records_never_print_values() {
+async fn records_never_print_values() {
     let secret = "private-record-value";
     let mut event = SseEvent::new(secret);
     event.event = secret.into();
@@ -520,7 +520,7 @@ async fn c11_8_records_never_print_values() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_8_zero_and_exact_bounds_include_cr_and_normalized_delimiters() {
+async fn zero_and_exact_bounds_include_cr_and_normalized_delimiters() {
     for (wire, limit, succeeds) in [("1\n", 1, true), ("1\r\n", 1, false), ("1\r\n", 2, true)] {
         let mut records: RecordStream<u32> = JsonLines::new(limit)
             .read(Incoming::new(concord::reply(200, wire)))
@@ -595,7 +595,7 @@ async fn c11_8_zero_and_exact_bounds_include_cr_and_normalized_delimiters() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_8_sse_bounds_fragmented_unfinished_lines_and_unknown_fields() {
+async fn sse_bounds_fragmented_unfinished_lines_and_unknown_fields() {
     for chunks in [
         vec!["x".repeat(1_000_000)],
         vec!["x".repeat(64), "x".repeat(65)],
@@ -624,7 +624,7 @@ async fn c11_8_sse_bounds_fragmented_unfinished_lines_and_unknown_fields() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_9_sse_retry_is_duration_and_provider_data_is_uninterpreted() {
+async fn sse_retry_is_duration_and_provider_data_is_uninterpreted() {
     let mut events = Sse::new(512)
         .read(Incoming::new(concord::reply(
             200,
@@ -653,7 +653,7 @@ async fn c11_9_sse_retry_is_duration_and_provider_data_is_uninterpreted() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_9_single_byte_chunks_and_unterminated_sse_blocks() {
+async fn single_byte_chunks_and_unterminated_sse_blocks() {
     let wire = "\u{feff}data: hé\r\ndata: there\r\n\r\n";
     let script = Script::new();
     let mut answer = script.answer(200);
@@ -685,7 +685,7 @@ async fn c11_9_single_byte_chunks_and_unterminated_sse_blocks() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_records_canceled_pull_keeps_partial_record_every_split() {
+async fn records_canceled_pull_keeps_partial_record_every_split() {
     let json = format!("{ONE}\r\n");
     let sse =
         "\u{feff}: beat\r\nid: 7\r\nretry: 1500\r\nevent: delta\r\ndata: hé\r\ndata: there\r\n\r\n";
@@ -772,7 +772,7 @@ async fn canceled_idle<T: std::fmt::Debug>(mut records: RecordStream<T>) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_records_canceled_try_next_stops_idle_timer_like_byte_stream() {
+async fn records_canceled_try_next_stops_idle_timer_like_byte_stream() {
     let script = Script::new();
     script.answer(200).body("{\"n\":").stall();
     let records = RecordsApi::new()
@@ -817,7 +817,7 @@ async fn c11_10_records_canceled_try_next_stops_idle_timer_like_byte_stream() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_records_stream_poll_timer_and_total_deadline_match_bytes() {
+async fn records_stream_poll_timer_and_total_deadline_match_bytes() {
     for total in [false, true] {
         let script = Script::new();
         script.answer(200).body("data: par").stall();
@@ -917,7 +917,7 @@ impl concord::Middleware for BodyLease {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_records_drop_leaves_no_body_or_permit_state() {
+async fn records_drop_leaves_no_body_or_permit_state() {
     for mode in 0..7 {
         let script = Script::new();
         match mode {
@@ -996,7 +996,7 @@ async fn c11_10_records_drop_leaves_no_body_or_permit_state() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_canceled_sse_pull_keeps_split_crlf_and_control_state() {
+async fn canceled_sse_pull_keeps_split_crlf_and_control_state() {
     let script = Script::new();
     script
         .answer(200)
@@ -1037,7 +1037,7 @@ async fn c11_10_canceled_sse_pull_keeps_split_crlf_and_control_state() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_8_stream_errors_are_terminal_with_record_positions() {
+async fn stream_errors_are_terminal_with_record_positions() {
     for bad in [b"\xff\n".as_slice(), b"\n", b"no-json\n"] {
         let wire = [
             format!("{ONE}\n").as_bytes(),
@@ -1065,7 +1065,7 @@ async fn c11_8_stream_errors_are_terminal_with_record_positions() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_sse_never_reconnects_or_prints_body_failure_values() {
+async fn sse_never_reconnects_or_prints_body_failure_values() {
     for timeout in [false, true] {
         let script = Script::new();
         let answer = script
@@ -1119,7 +1119,7 @@ async fn c11_10_sse_never_reconnects_or_prints_body_failure_values() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_9_sse_initial_bom_precedes_framing_and_does_not_use_the_bound() {
+async fn sse_initial_bom_precedes_framing_and_does_not_use_the_bound() {
     for (wire, limit, data) in [
         ("\u{feff}", 0, None),
         ("\u{feff}\n\r\n", 0, None),
@@ -1162,7 +1162,7 @@ async fn c11_9_sse_initial_bom_precedes_framing_and_does_not_use_the_bound() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_8_empty_json_lines_decode_at_every_bound_including_zero() {
+async fn empty_json_lines_decode_at_every_bound_including_zero() {
     for limit in [0, 1, 64] {
         for wire in ["\n", "\r\n"] {
             let mut records: RecordStream<u32> = JsonLines::new(limit)
@@ -1200,7 +1200,7 @@ async fn c11_8_empty_json_lines_decode_at_every_bound_including_zero() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_9_sse_only_skips_a_complete_bom_at_the_start() {
+async fn sse_only_skips_a_complete_bom_at_the_start() {
     for wire in [b"\xef".as_slice(), b"\xef\xbb", b"\xefx\n", b"\xef\xbbx\n"] {
         let mut events = Sse::new(32)
             .read(Incoming::new(concord::reply(200, wire.to_vec())))
@@ -1253,7 +1253,7 @@ async fn c11_9_sse_only_skips_a_complete_bom_at_the_start() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_canceled_pulls_keep_bom_prefix_and_empty_crlf_state() {
+async fn canceled_pulls_keep_bom_prefix_and_empty_crlf_state() {
     for use_stream in [false, true] {
         for split in [1, 2] {
             let wire = "\u{feff}data:\n\n";
@@ -1357,7 +1357,7 @@ fn ready_prefix(
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_ready_chunks_yield() {
+async fn ready_chunks_yield() {
     for chunk in [b":\n\n".as_slice(), b"x\n\n"] {
         let polls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let mut events = Sse::new(2)
@@ -1401,7 +1401,7 @@ async fn c11_10_ready_chunks_yield() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_json_chunks_yield() {
+async fn json_chunks_yield() {
     // Empty chunks can spin the JSON Lines framer without using any byte bound.
     let polls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let mut records: RecordStream<u32> = JsonLines::new(16)
@@ -1443,7 +1443,7 @@ async fn c11_10_json_chunks_yield() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_ready_bytes_yield() {
+async fn ready_bytes_yield() {
     let data = "é".repeat(33_000);
     for (wire, expected) in [
         (
@@ -1476,7 +1476,7 @@ async fn c11_10_ready_bytes_yield() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_json_bytes_yield() {
+async fn json_bytes_yield() {
     let mut records: RecordStream<u32> = JsonLines::new(100_000)
         .read(Incoming::new(concord::reply(
             200,
@@ -1510,7 +1510,7 @@ async fn c11_10_json_bytes_yield() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_8_partial_event_bound() {
+async fn partial_event_bound() {
     let script = Script::new();
     script.answer(200).body("data: abc\nx").stall();
     let mut events = RecordsApi::new()
@@ -1531,7 +1531,7 @@ async fn c11_8_partial_event_bound() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_unpolled_pull_clears_idle() {
+async fn unpolled_pull_clears_idle() {
     let script = Script::new();
     script.answer(200).body("data: partial").stall();
     let mut events = RecordsApi::new()
@@ -1560,7 +1560,7 @@ async fn c11_10_unpolled_pull_clears_idle() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_8_partial_delimiter_bound() {
+async fn partial_delimiter_bound() {
     // The first unfinished line also needs its normalized delimiter allowance.
     let script = Script::new();
     script.answer(200).body("x").stall();

@@ -1,5 +1,4 @@
-//! C8.6: fallible edits share the same decision as infallible edits.
-// PANIC-SAFETY: Unwraps make unexpected scripted outcomes fail the test.
+//! Fallible edits share the same decision as infallible edits.
 #![allow(clippy::unwrap_used)]
 
 use concord::error::Kind;
@@ -73,7 +72,7 @@ concord::api! {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_mixed_edits_share_one_order_and_later_rules_can_end_the_list() {
+async fn mixed_edits_share_one_order_and_later_rules_can_end_the_list() {
     let script = Script::new();
     script.answer(200).body("[1]");
     script.answer(200).body("[]");
@@ -87,7 +86,7 @@ async fn c8_6_mixed_edits_share_one_order_and_later_rules_can_end_the_list() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_edits_need_a_successor_that_survives_the_short_page_rules() {
+async fn edits_need_a_successor_that_survives_the_short_page_rules() {
     let script = Script::new();
     script.answer(200).body("[1]");
     script.answer(200).body("[2]");
@@ -100,7 +99,7 @@ async fn c8_6_edits_need_a_successor_that_survives_the_short_page_rules() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_the_first_edit_failure_keeps_the_page_evidence_and_ends_the_list() {
+async fn the_first_edit_failure_keeps_the_page_evidence_and_ends_the_list() {
     let script = Script::new();
     script.answer(503);
     script.answer(200).header("x-trace", "kept").body("[1]");
@@ -122,7 +121,7 @@ async fn c8_6_the_first_edit_failure_keeps_the_page_evidence_and_ends_the_list()
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_an_edit_can_return_a_decoder_failure() {
+async fn an_edit_can_return_a_decoder_failure() {
     let script = Script::new();
     script.answer(200).body("[1]");
     let mut pages = Lists::new()
@@ -143,7 +142,7 @@ async fn c8_6_an_edit_can_return_a_decoder_failure() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_a_failed_edit_never_runs_the_following_edit() {
+async fn a_failed_edit_never_runs_the_following_edit() {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     static LATER_EDIT_RAN: AtomicBool = AtomicBool::new(false);

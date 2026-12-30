@@ -201,7 +201,6 @@ impl<T: Send, E: Send> Pages<T, E> {
     /// `Ok(Some(page))`; the error, from the next `try_next()`; then `Ok(None)` from every
     /// later one, and nothing more is sent.
     // The public signature explicitly promises a Send future.
-    // PANIC-SAFETY: The explicit returned future states the hidden/public Send contract; no panic lint is relaxed.
     #[allow(clippy::manual_async_fn)]
     pub fn try_next(&mut self) -> impl Future<Output = Result<Option<T>, Error<E>>> + Send + '_ {
         async {
@@ -265,7 +264,6 @@ impl<I: Send, E: Send> Items<I, E> {
     ///
     /// The same as [`Pages::try_next`].
     // The public signature explicitly promises a Send future.
-    // PANIC-SAFETY: The explicit returned future states the hidden/public Send contract; no panic lint is relaxed.
     #[allow(clippy::manual_async_fn)]
     pub fn try_next(&mut self) -> impl Future<Output = Result<Option<I>, Error<E>>> + Send + '_ {
         self.pages.try_next()

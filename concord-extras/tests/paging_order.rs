@@ -1,8 +1,8 @@
-//! C8.6: the order in which a `Paging` decides each page, row by row, as the rustdoc of
+//! The order in which a `Paging` decides each page, row by row, as the rustdoc of
 //! `concord::page::Paging` numbers it: the gate, what the page states, the move, the short-page
 //! rule when nothing is stated, the edits. For each row: the requests sent, what `.pages()` and
 //! `.pages().items()` give, and how the walk ends (the kind, the line and the reason of the
-//! error). Then C8.4: what the caller receives, and a dropped `Pages`.
+//! error). Then what the caller receives, and a dropped `Pages`.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 mod walk;
@@ -30,7 +30,7 @@ use Event::{Count, Edit, Move, StatementA as A, StatementB as B};
 // 1. The gate --------------------------------------------------------------------------
 
 #[tokio::test]
-async fn c8_6_a_gate_whose_input_is_not_set_ends_the_list_and_nothing_else_is_read() {
+async fn a_gate_whose_input_is_not_set_ends_the_list_and_nothing_else_is_read() {
     let walked = walk::walk(
         &spec(
             Base::Cursor,
@@ -54,7 +54,7 @@ async fn c8_6_a_gate_whose_input_is_not_set_ends_the_list_and_nothing_else_is_re
 }
 
 #[tokio::test]
-async fn c8_6_a_gate_whose_input_is_set_lets_the_rest_decide() {
+async fn a_gate_whose_input_is_set_lets_the_rest_decide() {
     let walked = walk::walk(
         &spec(Base::Cursor, &[Rule::Gate(Input::Gate), Rule::MoreA]),
         &Inputs {
@@ -76,7 +76,7 @@ async fn c8_6_a_gate_whose_input_is_set_lets_the_rest_decide() {
 /// Step 0 comes before the gate: a call that sets two inputs that each choose a move is refused
 /// also when a gate it does not open would end the list.
 #[tokio::test]
-async fn c8_6_two_inputs_that_each_choose_are_refused_before_a_closed_gate() {
+async fn two_inputs_that_each_choose_are_refused_before_a_closed_gate() {
     let walked = walk::walk(
         &spec(
             Base::Cursor,
@@ -101,7 +101,7 @@ async fn c8_6_two_inputs_that_each_choose_are_refused_before_a_closed_gate() {
 }
 
 #[tokio::test]
-async fn c8_6_one_gate_of_two_that_is_not_set_ends_the_list() {
+async fn one_gate_of_two_that_is_not_set_ends_the_list() {
     let walked = walk::walk(
         &spec(
             Base::Cursor,
@@ -124,7 +124,7 @@ async fn c8_6_one_gate_of_two_that_is_not_set_ends_the_list() {
 }
 
 #[tokio::test]
-async fn c8_6_a_gate_ends_the_list_before_a_move_that_would_fail() {
+async fn a_gate_ends_the_list_before_a_move_that_would_fail() {
     let walked = walk::walk(
         &spec(Base::Failing, &[Rule::Gate(Input::Gate)]),
         &none(),
@@ -139,7 +139,7 @@ async fn c8_6_a_gate_ends_the_list_before_a_move_that_would_fail() {
 // 2. What the page states ----------------------------------------------------------------
 
 #[tokio::test]
-async fn c8_6_a_statement_alone_says_more_or_ends_the_list_though_a_cursor_is_there() {
+async fn a_statement_alone_says_more_or_ends_the_list_though_a_cursor_is_there() {
     let walked = walk::walk(
         &spec(Base::Cursor, &[Rule::MoreA]),
         &none(),
@@ -161,7 +161,7 @@ async fn c8_6_a_statement_alone_says_more_or_ends_the_list_though_a_cursor_is_th
 }
 
 #[tokio::test]
-async fn c8_6_a_total_alone_moves_below_it_and_ends_when_reached() {
+async fn a_total_alone_moves_below_it_and_ends_when_reached() {
     let walked = walk::walk(
         &spec(Base::Total, &[]),
         &none(),
@@ -181,7 +181,7 @@ async fn c8_6_a_total_alone_moves_below_it_and_ends_when_reached() {
 }
 
 #[tokio::test]
-async fn c8_6_two_statements_that_say_more_go_on_and_two_that_say_no_more_end() {
+async fn two_statements_that_say_more_go_on_and_two_that_say_no_more_end() {
     let walked = walk::walk(
         &spec(Base::Cursor, &[Rule::MoreA, Rule::MoreB]),
         &none(),
@@ -199,7 +199,7 @@ async fn c8_6_two_statements_that_say_more_go_on_and_two_that_say_no_more_end() 
 }
 
 #[tokio::test]
-async fn c8_6_the_statements_are_read_in_the_order_written() {
+async fn the_statements_are_read_in_the_order_written() {
     let walked = walk::walk(
         &spec(Base::Cursor, &[Rule::MoreB, Rule::MoreA]),
         &none(),
@@ -213,7 +213,7 @@ async fn c8_6_the_statements_are_read_in_the_order_written() {
 }
 
 #[tokio::test]
-async fn c8_6_two_statements_that_disagree_end_the_list_with_a_mismatch_before_the_move() {
+async fn two_statements_that_disagree_end_the_list_with_a_mismatch_before_the_move() {
     for (a, b) in [(true, false), (false, true)] {
         let walked = walk::walk(
             &spec(Base::Cursor, &[Rule::MoreA, Rule::MoreB]),
@@ -232,7 +232,7 @@ async fn c8_6_two_statements_that_disagree_end_the_list_with_a_mismatch_before_t
 }
 
 #[tokio::test]
-async fn c8_6_a_total_reached_and_a_statement_that_says_more_disagree() {
+async fn a_total_reached_and_a_statement_that_says_more_disagree() {
     let walked = walk::walk(
         &spec(Base::Total, &[Rule::MoreA]),
         &none(),
@@ -244,7 +244,7 @@ async fn c8_6_a_total_reached_and_a_statement_that_says_more_disagree() {
 }
 
 #[tokio::test]
-async fn c8_6_a_statement_that_cannot_be_read_is_the_result_and_every_statement_is_read() {
+async fn a_statement_that_cannot_be_read_is_the_result_and_every_statement_is_read() {
     let walked = walk::walk(
         &spec(Base::Total, &[Rule::MoreA]),
         &none(),
@@ -266,7 +266,7 @@ async fn c8_6_a_statement_that_cannot_be_read_is_the_result_and_every_statement_
 }
 
 #[tokio::test]
-async fn c8_6_a_statement_that_cannot_be_read_wins_over_two_that_disagree() {
+async fn a_statement_that_cannot_be_read_wins_over_two_that_disagree() {
     let walked = walk::walk(
         &spec(Base::Total, &[Rule::MoreA, Rule::MoreB]),
         &none(),
@@ -277,7 +277,7 @@ async fn c8_6_a_statement_that_cannot_be_read_wins_over_two_that_disagree() {
 }
 
 #[tokio::test]
-async fn c8_6_more_with_a_next_call_moves_and_more_without_one_is_a_mismatch() {
+async fn more_with_a_next_call_moves_and_more_without_one_is_a_mismatch() {
     let walked = walk::walk(
         &spec(Base::Cursor, &[Rule::MoreA]),
         &none(),
@@ -297,7 +297,7 @@ async fn c8_6_more_with_a_next_call_moves_and_more_without_one_is_a_mismatch() {
 // 3 and 4. The move, and the short-page rule ------------------------------------------------
 
 #[tokio::test]
-async fn c8_6_with_no_statement_the_move_decides_and_no_next_call_is_the_end() {
+async fn with_no_statement_the_move_decides_and_no_next_call_is_the_end() {
     let walked = walk::walk(
         &spec(Base::Cursor, &[]),
         &none(),
@@ -310,7 +310,7 @@ async fn c8_6_with_no_statement_the_move_decides_and_no_next_call_is_the_end() {
 }
 
 #[tokio::test]
-async fn c8_6_a_fixed_short_page_rule_ends_on_a_short_page_counted_after_the_move() {
+async fn a_fixed_short_page_rule_ends_on_a_short_page_counted_after_the_move() {
     let walked = walk::walk(
         &spec(Base::Cursor, &[Rule::ShortOf(3)]),
         &none(),
@@ -328,7 +328,7 @@ async fn c8_6_a_fixed_short_page_rule_ends_on_a_short_page_counted_after_the_mov
 }
 
 #[tokio::test]
-async fn c8_6_a_short_page_rule_takes_the_count_the_caller_set_or_its_default() {
+async fn a_short_page_rule_takes_the_count_the_caller_set_or_its_default() {
     let replies = [
         items(&[1, 2]).next("n1").reply(),
         items(&[3, 4, 5]).next("n2").reply(),
@@ -361,7 +361,7 @@ async fn c8_6_a_short_page_rule_takes_the_count_the_caller_set_or_its_default() 
 }
 
 #[tokio::test]
-async fn c8_6_a_statement_has_authority_over_the_short_page_rule_which_is_not_read() {
+async fn a_statement_has_authority_over_the_short_page_rule_which_is_not_read() {
     let walked = walk::walk(
         &spec(Base::Cursor, &[Rule::ShortOf(3), Rule::MoreA]),
         &none(),
@@ -383,7 +383,7 @@ async fn c8_6_a_statement_has_authority_over_the_short_page_rule_which_is_not_re
 }
 
 #[tokio::test]
-async fn c8_6_on_a_short_page_the_failure_of_the_move_is_the_result() {
+async fn on_a_short_page_the_failure_of_the_move_is_the_result() {
     let walked = walk::walk(
         &spec(Base::Failing, &[Rule::ShortOf(3)]),
         &none(),
@@ -396,7 +396,7 @@ async fn c8_6_on_a_short_page_the_failure_of_the_move_is_the_result() {
 }
 
 #[tokio::test]
-async fn c8_6_on_a_short_page_an_unreadable_link_is_the_result() {
+async fn on_a_short_page_an_unreadable_link_is_the_result() {
     let walked = walk::walk(
         &spec(Base::Link, &[Rule::ShortOf(3)]),
         &none(),
@@ -418,7 +418,7 @@ async fn c8_6_on_a_short_page_an_unreadable_link_is_the_result() {
 }
 
 #[tokio::test]
-async fn c8_6_an_input_chooses_the_move_and_with_it_unset_the_default_moves() {
+async fn an_input_chooses_the_move_and_with_it_unset_the_default_moves() {
     let rules = [Rule::Or(Input::Before)];
     let replies = [
         items(&[1]).next("n1").prev("p1").reply(),
@@ -444,7 +444,7 @@ async fn c8_6_an_input_chooses_the_move_and_with_it_unset_the_default_moves() {
 }
 
 #[tokio::test]
-async fn c8_6_the_default_input_set_beside_one_that_chooses_is_no_error() {
+async fn the_default_input_set_beside_one_that_chooses_is_no_error() {
     let walked = walk::walk(
         &spec(Base::Cursor, &[Rule::Or(Input::Before)]),
         &Inputs {
@@ -466,7 +466,7 @@ async fn c8_6_the_default_input_set_beside_one_that_chooses_is_no_error() {
 }
 
 #[tokio::test]
-async fn c8_6_two_inputs_that_each_choose_the_move_end_the_list_at_the_first_decision() {
+async fn two_inputs_that_each_choose_the_move_end_the_list_at_the_first_decision() {
     let walked = walk::walk(
         &spec(
             Base::Cursor,
@@ -491,7 +491,7 @@ async fn c8_6_two_inputs_that_each_choose_the_move_end_the_list_at_the_first_dec
 /// Two inputs that each choose the move are a mistake of the call, refused at the first
 /// decision whatever the page says: also when it says "no more", and before it is read.
 #[tokio::test]
-async fn c8_6_two_inputs_that_each_choose_are_refused_also_when_the_page_says_no_more() {
+async fn two_inputs_that_each_choose_are_refused_also_when_the_page_says_no_more() {
     let walked = walk::walk(
         &spec(
             Base::Cursor,
@@ -513,7 +513,7 @@ async fn c8_6_two_inputs_that_each_choose_are_refused_also_when_the_page_says_no
 
 /// One input registered twice is one choice: the first written moves.
 #[tokio::test]
-async fn c8_6_one_input_given_to_two_or_when_set_counts_once() {
+async fn one_input_given_to_two_or_when_set_counts_once() {
     let walked = walk::walk(
         &spec(
             Base::Cursor,
@@ -532,7 +532,7 @@ async fn c8_6_one_input_given_to_two_or_when_set_counts_once() {
 }
 
 #[tokio::test]
-async fn c8_6_the_rules_of_the_value_apply_to_a_move_chosen_by_an_input() {
+async fn the_rules_of_the_value_apply_to_a_move_chosen_by_an_input() {
     let walked = walk::walk(
         &spec(
             Base::Cursor,
@@ -555,7 +555,7 @@ async fn c8_6_the_rules_of_the_value_apply_to_a_move_chosen_by_an_input() {
 // 5. The edits ----------------------------------------------------------------------------
 
 #[tokio::test]
-async fn c8_6_the_edits_run_on_each_next_call_in_the_order_written() {
+async fn the_edits_run_on_each_next_call_in_the_order_written() {
     let replies = [
         items(&[1]).next("n1").reply(),
         items(&[2]).next("n2").reply(),
@@ -597,7 +597,7 @@ async fn c8_6_the_edits_run_on_each_next_call_in_the_order_written() {
 }
 
 #[tokio::test]
-async fn c8_6_an_edit_runs_after_every_decision_and_only_when_there_is_a_next_call() {
+async fn an_edit_runs_after_every_decision_and_only_when_there_is_a_next_call() {
     let walked = walk::walk(
         &spec(
             Base::Cursor,
@@ -614,10 +614,10 @@ async fn c8_6_an_edit_runs_after_every_decision_and_only_when_there_is_a_next_ca
     assert_eq!(walked.events, [A, Move("after"), Edit(1), A]);
 }
 
-// C8.4: what the caller receives ------------------------------------------------------------
+// What the caller receives ------------------------------------------------------------
 
 #[tokio::test]
-async fn c8_4_a_page_comes_first_and_the_decision_about_it_with_the_next_pull() {
+async fn a_page_comes_first_and_the_decision_about_it_with_the_next_pull() {
     walk::set(&spec(Base::Cursor, &[Rule::MoreA, Rule::MoreB]));
     let script = concord_testkit::Script::new();
     script
@@ -643,7 +643,7 @@ async fn c8_4_a_page_comes_first_and_the_decision_about_it_with_the_next_pull() 
 }
 
 #[tokio::test]
-async fn c8_4_the_items_of_a_page_come_before_the_error_about_the_next() {
+async fn the_items_of_a_page_come_before_the_error_about_the_next() {
     walk::set(&spec(Base::Cursor, &[Rule::MoreA]));
     let script = concord_testkit::Script::new();
     script
@@ -662,7 +662,7 @@ async fn c8_4_the_items_of_a_page_come_before_the_error_about_the_next() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_4_a_dropped_pages_sends_nothing_more() {
+async fn a_dropped_pages_sends_nothing_more() {
     walk::set(&spec(Base::Cursor, &[Rule::MoreA]));
     let script = concord_testkit::Script::new();
     script

@@ -1,4 +1,4 @@
-//! C11.11: `transfer::at` accepts only a URL that is sent as it is written, for every text.
+//! `transfer::at` accepts only a URL that is sent as it is written, for every text.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
 use concord_core::{
@@ -67,7 +67,7 @@ fn sent(url: &str) -> Option<String> {
     Some(request.url().as_str().to_owned())
 }
 
-/// Checks what C11.11 promises of one text, whatever it is.
+/// Checks what `transfer::at` promises of one text, whatever it is.
 fn check(url: &str) -> Result<bool, TestCaseError> {
     match at(Upload::default(), url) {
         Ok(call) => {
@@ -140,7 +140,7 @@ fn kept_url() -> impl Strategy<Value = String> {
             url
         })
 }
-/// One change that C11.11 refuses, with the words of its refusal.
+/// One change that `transfer::at` refuses, with the words of its refusal.
 fn refused(url: &str, how: u8) -> (String, &'static str) {
     let (scheme, rest) = url.split_once("://").unwrap();
     match how % 10 {
@@ -206,19 +206,19 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    fn c11_11_a_url_that_keeps_its_spelling_is_accepted_and_sent_byte_for_byte(url in kept_url()) {
+    fn a_url_that_keeps_its_spelling_is_accepted_and_sent_byte_for_byte(url in kept_url()) {
         prop_assert!(check(&url)?, "refused {:?}", url);
     }
 
     #[test]
-    fn c11_11_each_listed_refusal_has_its_own_error(url in kept_url(), how in any::<u8>()) {
+    fn each_listed_refusal_has_its_own_error(url in kept_url(), how in any::<u8>()) {
         let (changed, words) = refused(&url, how);
         prop_assert!(!check(&changed)?);
         prop_assert_eq!(at(Upload::default(), &changed).unwrap_err().to_string(), words, "{:?}", changed);
     }
 
     #[test]
-    fn c11_11_any_text_is_accepted_only_as_it_is_sent(
+    fn any_text_is_accepted_only_as_it_is_sent(
         url in prop_oneof![
             2 => proptest::collection::vec(any::<char>(), 0..64).prop_map(|c| c.into_iter().collect::<String>()),
             3 => (kept_url(), any::<prop::sample::Index>(), prop::sample::select(vec![
@@ -235,7 +235,7 @@ proptest! {
 }
 
 #[test]
-fn c11_11_the_byte_bound_is_65_534_bytes() {
+fn the_byte_bound_is_65_534_bytes() {
     let base = "https://storage.test/upload?k=";
     let at_bound = format!("{base}{}", "a".repeat(65_534 - base.len()));
     assert_eq!(at_bound.len(), 65_534);
@@ -255,7 +255,7 @@ fn c11_11_the_byte_bound_is_65_534_bytes() {
 }
 
 #[test]
-fn c11_11_the_transfer_corpus_reads_as_written() {
+fn the_transfer_corpus_reads_as_written() {
     for (line, fields) in corpus::cases(include_str!("corpus/transfer.txt")) {
         let url = std::str::from_utf8(&fields[1]).unwrap();
         let accepted = check(url).unwrap_or_else(|e| panic!("line {line}: {e}"));

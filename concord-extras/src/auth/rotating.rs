@@ -792,7 +792,6 @@ impl Middleware for Rotating {
             if self.inner.is_current(&access, &wait) {
                 break access;
             }
-            // PANIC-SAFETY: HeaderMap::remove looks up a name; it does not index a sequence.
             drop(request.headers_mut().remove(&access.name));
             drop(access);
         };

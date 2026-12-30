@@ -1,0 +1,7 @@
+error: no inherited body entry `mode` to override
+       label: a body inherits no entries
+       help: write `"mode" = 1;`
+ --> tests/ui/fail/override_entry/body_make.rs:2:92
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch() { body make { override "mode" = 1; } } }
+  |                                                                                            ^^^^^^^^

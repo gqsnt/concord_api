@@ -1,0 +1,7 @@
+error: `call` is reserved by Concord
+       label: reserved for generated methods
+       help: rename this child to `call_item`
+ --> tests/ui/fail/reserved_name/child_handle_call.rs:2:85
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; scope branch { GET call(); } }
+  |                                                                                     ^^^^

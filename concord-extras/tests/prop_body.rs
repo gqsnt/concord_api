@@ -1,4 +1,4 @@
-//! C1.21/C2.16 ordered Entries and an independent RFC 7578 multipart parser.
+//! Ordered `Entries` and an independent RFC 7578 multipart parser.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 use concord_core::{
     __private::{AdaptValue as _, ValueRef},
@@ -56,7 +56,7 @@ const KEYS: [&str; 6] = ["", "x", "x", "a&b", "é", "quote\"\\\n"];
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
-    fn c1_21_entries_json_preserves_order_presence_and_nested_values(
+    fn entries_json_preserves_order_presence_and_nested_values(
         input in proptest::collection::vec((0usize..KEYS.len(),prop::option::of(value())),0..16),secret in ".{0,80}",
     ){
         let secret = Secret::new(format!("SECRET_BEGIN{secret}SECRET_END"));
@@ -84,7 +84,7 @@ proptest! {
     }
 
     #[test]
-    fn c2_4_finite_float_text_matches_json_digits(bits in any::<u64>()){
+    fn finite_float_text_matches_json_digits(bits in any::<u64>()){
         let v = f64::from_bits(bits);
         let mut d = concord_core::__private::Draft::new(concord_core::http::Method::GET);
         d.base(&[concord_core::__private::Piece::Lit("https://example.test")]);
@@ -110,7 +110,7 @@ proptest! {
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
-    fn c1_21_entries_form_preserves_each_present_pair(input in proptest::collection::vec((0usize..KEYS.len(),prop::option::of(".{0,64}")),0..16)){
+    fn entries_form_preserves_each_present_pair(input in proptest::collection::vec((0usize..KEYS.len(),prop::option::of(".{0,64}")),0..16)){
         let mut entries = Entries::new();
         let mut expected = Vec::new();
         for (k, v) in &input {
@@ -287,7 +287,7 @@ mod multipart {
     }
     #[test]
 
-    fn c2_16_regression_nul_field_name() {
+    fn nul_field_name() {
         check(vec![Part {
             name: "\0".into(),
             file: None,
@@ -296,7 +296,7 @@ mod multipart {
     }
     #[test]
 
-    fn c2_16_regression_newline_aliases_literal_percent_0a() {
+    fn newline_aliases_literal_percent_0a() {
         let newline = concord_extras::multipart().text("\n", "").finish();
         let literal = concord_extras::multipart()
             .text("%0A", "")
@@ -310,12 +310,12 @@ mod multipart {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
         #[test]
 
-        fn c2_16_multipart_arbitrary_parts_round_trip(parts in parts()){
+        fn multipart_arbitrary_parts_round_trip(parts in parts()){
             check(parts);
         }
 
         #[test]
-        fn c2_16_multipart_valid_disposition_parameters_round_trip(mut parts in parts()){
+        fn multipart_valid_disposition_parameters_round_trip(mut parts in parts()){
             for p in &mut parts {
                 p.name.retain(|c| !c.is_control());
                 if let Some((name, _)) = &mut p.file {
@@ -325,7 +325,7 @@ mod multipart {
             check(parts);
         }
         #[test]
-        fn c2_16_multipart_any_input_finishes_or_errors_never_panics(parts in parts()){
+        fn multipart_any_input_finishes_or_errors_never_panics(parts in parts()){
             let mut writer = concord_extras::multipart();
             for p in parts {
                 writer = match p.file {
@@ -336,7 +336,7 @@ mod multipart {
             let _ = writer.finish();
         }
         #[test]
-        fn c2_16_multipart_boundary_is_absent_even_when_candidates_are_supplied(n in 0u8..12,prefix in ".{0,32}",suffix in ".{0,32}"){
+        fn multipart_boundary_is_absent_even_when_candidates_are_supplied(n in 0u8..12,prefix in ".{0,32}",suffix in ".{0,32}"){
             let collision = (0..n)
                 .map(|i| format!("concord-{i:032x}"))
                 .collect::<String>();
@@ -350,7 +350,7 @@ mod multipart {
 }
 
 #[test]
-fn c2_4_entries_bound_options_newtypes_and_collections_with_a_named_build_error() {
+fn entries_bound_options_newtypes_and_collections_with_a_named_build_error() {
     use concord_core::__private::{Core, Draft, Options, Piece};
     use serde::{Serialize, Serializer};
     struct Deep(usize, u8);

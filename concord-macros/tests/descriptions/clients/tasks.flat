@@ -1,0 +1,22 @@
+endpoint tasks.list GET -> Vec < Task >
+input list.done?: bool @list:22:9
+input list.tags?: Vec < String > @list:24:9
+base "https://tasks.example.com/api/tasks" @tasks:17:5
+query wire=0 done ; cross_base=false @tasks.list:26:17
+query wire=1 tags ; cross_base=false @tasks.list:26:23
+read Json @tasks:18:10
+endpoint tasks.create POST -> Task
+input create.task: NewTask @create:31:9
+base "https://tasks.example.com/api/tasks" @tasks:17:5
+body json (task) @tasks.create:33:14
+read Json @tasks:18:10
+endpoint tasks.get GET -> Task
+input get.id: u64 @get:38:9
+base "https://tasks.example.com/api/tasks" @tasks:17:5
+path hole={id} cross_base=false @tasks.get:40:14
+read Json @tasks:18:10
+endpoint tasks.delete DELETE -> ()
+input delete.id: u64 @delete:45:9
+base "https://tasks.example.com/api/tasks" @tasks:17:5
+path hole={id} cross_base=false @tasks.delete:47:14
+read Json @tasks:18:10

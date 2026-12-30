@@ -1,0 +1,7 @@
+error: `new` is reserved by Concord
+       label: reserved for generated methods
+       help: rename this child to `new_item`
+ --> tests/ui/fail/reserved_name/child_reserved.rs:2:70
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET new(); }
+  |                                                                      ^^^

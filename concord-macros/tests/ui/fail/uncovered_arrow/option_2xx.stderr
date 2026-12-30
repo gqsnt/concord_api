@@ -1,0 +1,13 @@
+error: an inherited arm reads the body for an `Option` return type
+       label: `null` in the body could become `None` without an explicit arm on this endpoint
+       help: add `status { override 2xx { body } => Some(unpack(body)) }` to this endpoint
+ --> tests/ui/fail/uncovered_arrow/option_2xx.rs:2:118
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; status { 2xx { body } => unpack(body) } GET fetch() -> Option<Record...
+  |                                                                                                                      ^^
+
+error: the inherited `2xx` arm reads the body here
+ --> tests/ui/fail/uncovered_arrow/option_2xx.rs:2:75
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; status { 2xx { body } => unpack(body) } GET fetch() -> Option<Record...
+  |                                                                           ^^^

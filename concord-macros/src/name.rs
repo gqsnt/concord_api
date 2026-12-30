@@ -14,10 +14,7 @@ use crate::{
 #[cfg(test)]
 use growth::{inspect, Inspection};
 
-// The tables of this file are the source of `docs/reference/reserved-names.json`, for
-// programs that write descriptions; a unit test keeps that file equal to them.
-
-/// C1.4's closed, edition-independent keyword set.
+/// The closed, edition-independent keyword set.
 pub(crate) const KEYWORDS: [&str; 52] = [
     "abstract", "as", "async", "await", "become", "box", "break", "const", "continue", "crate",
     "do", "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if", "impl",
@@ -26,12 +23,12 @@ pub(crate) const KEYWORDS: [&str; 52] = [
     "typeof", "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
 ];
 
-/// C1.4: a keyword is never a name.
+/// A keyword is never a name.
 pub(crate) fn keyword(name: &str) -> bool {
     KEYWORDS.contains(&name)
 }
 
-/// C1.5: a digit never cuts a type name.
+/// A digit never cuts a type name.
 pub(crate) fn type_name(name: &str) -> String {
     name.split('_')
         .map(|piece| {
@@ -43,7 +40,7 @@ pub(crate) fn type_name(name: &str) -> String {
         .collect()
 }
 
-/// C1.5's acronym-aware conversion, without a casing dependency.
+/// Acronym-aware conversion, without a casing dependency.
 pub(crate) fn module_name(name: &str) -> String {
     let chars: Vec<_> = name.chars().collect();
     let mut out = String::new();
@@ -64,16 +61,16 @@ pub(crate) fn module_name(name: &str) -> String {
     out
 }
 
-/// C1.4: the first character of the name of a scope, an endpoint, a part or an input.
+/// The first character of the name of a scope, an endpoint, a part or an input.
 pub(crate) const NAME_FIRST: &str = "abcdefghijklmnopqrstuvwxyz";
 
-/// C1.4: every character of such a name. A `_` is neither doubled nor last.
+/// Every character of such a name. A `_` is neither doubled nor last.
 pub(crate) const NAME_CHARACTERS: &str = "abcdefghijklmnopqrstuvwxyz0123456789_";
 
-/// C1.5: the first character of the name of a client.
+/// The first character of the name of a client.
 pub(crate) const CLIENT_FIRST: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-/// C1.5: every character of the name of a client.
+/// Every character of the name of a client.
 pub(crate) const CLIENT_CHARACTERS: &str =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -111,19 +108,19 @@ pub(crate) fn replacement(name: &str) -> String {
     result
 }
 
-/// C1.6: a name with this prefix is reserved for the settings of every receiver.
+/// A name with this prefix is reserved for the settings of every receiver.
 pub(crate) const SETTER_PREFIX: &str = "with_";
 
-/// C1.6: the methods of every receiver: a client, a handle and a call.
+/// The methods of every receiver: a client, a handle and a call.
 pub(crate) const EVERY_RECEIVER: [&str; 1] = ["clone"];
 
-/// C1.6: the methods of a client, besides those of every receiver.
+/// The methods of a client, besides those of every receiver.
 pub(crate) const CLIENT_METHODS: [&str; 2] = ["call", "new"];
 
-/// C1.6: the methods of a scope's handle, besides those of every receiver.
+/// The methods of a scope's handle, besides those of every receiver.
 pub(crate) const HANDLE_METHODS: [&str; 1] = ["call"];
 
-/// C1.6: the methods of a call, besides those of every receiver.
+/// The methods of a call, besides those of every receiver.
 pub(crate) const CALL_METHODS: [&str; 11] = [
     "send",
     "send_full",
@@ -138,7 +135,7 @@ pub(crate) const CALL_METHODS: [&str; 11] = [
     "into_future",
 ];
 
-/// C1.6: the type aliases at the root of a client's module. A child of the client may not
+/// The type aliases at the root of a client's module. A child of the client may not
 /// generate one of these types. The module's other items, `Call` and `Endpoint`, are kept
 /// apart elsewhere: `call` is a method of the client, and the writer refuses `endpoint`.
 pub(crate) const ROOT_ALIASES: [&str; 3] = ["Error", "Result", "Retry"];
@@ -618,7 +615,7 @@ fn receivers<'a>(client: &'a Node, written: &Node) -> Vec<(&'a Node, Vec<String>
     found
 }
 
-/// Message 7's help. The input may reach short entries that the macro does not see from
+/// The help of an input that repeats the name of its scope. The input may reach short entries that the macro does not see from
 /// here (at each node that spreads a part), so the help states the rule for every one of
 /// them instead of listing some. The proposed name is free at every node that receives
 /// the input; when none of the few tried is, the help proposes none.

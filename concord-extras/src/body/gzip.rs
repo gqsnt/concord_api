@@ -103,11 +103,11 @@ fn stored_member(bytes: &[u8]) -> Vec<u8> {
     if bytes.is_empty() {
         output.extend_from_slice(&[1, 0, 0, 255, 255]);
     } else {
-        // PANIC-SAFETY: u16::MAX is a nonzero block size.
+        // u16::MAX is a nonzero block size.
         let mut blocks = bytes.chunks(usize::from(u16::MAX)).peekable();
         while let Some(block) = blocks.next() {
             output.push(u8::from(blocks.peek().is_none()));
-            // PANIC-SAFETY: chunks limits each block length to u16::MAX.
+            // chunks limits each block length to u16::MAX.
             let length = block.len() as u16;
             output.extend_from_slice(&length.to_le_bytes());
             output.extend_from_slice(&(!length).to_le_bytes());
@@ -116,7 +116,6 @@ fn stored_member(bytes: &[u8]) -> Vec<u8> {
     }
     let mut crc = flate2::Crc::new();
     crc.update(bytes);
-    // PANIC-SAFETY: Crc::sum is a checksum accessor, not an iterator's unchecked arithmetic sum.
     output.extend_from_slice(&crc.sum().to_le_bytes());
     output.extend_from_slice(&crc.amount().to_le_bytes());
     output

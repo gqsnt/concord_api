@@ -1,0 +1,13 @@
+error: `body` is declared both in part `one` and in this endpoint
+       label: only body entry blocks with the same function path can be merged
+       help: keep one declaration with the intended value or body function and every input placement; use compatible parts, or remove inputs that become unused
+ --> tests/ui/fail/part_conflict/body_functions.rs:2:124
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; part one() { body make { "a" = 1; } } POST fetch(..one) { body other...
+  |                                                                                                                            ^^^^
+
+error: part `one` declares its body here
+ --> tests/ui/fail/part_conflict/body_functions.rs:2:79
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; part one() { body make { "a" = 1; } } POST fetch(..one) { body other...
+  |                                                                               ^^^^

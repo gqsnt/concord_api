@@ -1,4 +1,4 @@
-//! C8.6: `or_when_set` knows an input by the input of the call, not by the Rust type of the slot
+//! `or_when_set` knows an input by the input of the call, not by the Rust type of the slot
 //! that names it. Two inputs behind one slot type are two inputs; one input reached directly and
 //! through a slot of your own that forwards to it is one input; of two registrations of one
 //! input, the first written moves.
@@ -121,7 +121,7 @@ async fn walk(which: &str, first: &'static str) -> (Vec<String>, Result<(), Opti
 const TWO_MOVES: &str = "the call chooses two moves: it sets two inputs that each choose one";
 
 #[tokio::test]
-async fn c8_6_two_inputs_behind_one_slot_type_are_two_inputs() {
+async fn two_inputs_behind_one_slot_type_are_two_inputs() {
     for first in ["[4]", "[]"] {
         let (urls, end) = walk("two", first).await;
         assert_eq!(urls, ["https://api.test/?y=8&x=7"], "{first}");
@@ -130,7 +130,7 @@ async fn c8_6_two_inputs_behind_one_slot_type_are_two_inputs() {
 }
 
 #[tokio::test]
-async fn c8_6_one_input_reached_through_a_slot_of_your_own_is_one_input() {
+async fn one_input_reached_through_a_slot_of_your_own_is_one_input() {
     let (urls, end) = walk("forwarded", "[4]").await;
     assert_eq!(urls, ["https://api.test/?x=7", "https://api.test/?x=1"]);
     assert_eq!(end, Ok(()));
@@ -140,7 +140,7 @@ async fn c8_6_one_input_reached_through_a_slot_of_your_own_is_one_input() {
 }
 
 #[tokio::test]
-async fn c8_6_of_two_registrations_of_one_input_the_first_written_moves() {
+async fn of_two_registrations_of_one_input_the_first_written_moves() {
     let (urls, end) = walk("twice", "[4]").await;
     assert_eq!(urls, ["https://api.test/?x=7", "https://api.test/?x=1"]);
     assert_eq!(end, Ok(()));
@@ -262,28 +262,28 @@ async fn walk_storage(which: &str) -> (Vec<String>, Result<(), Option<String>>) 
 }
 
 #[tokio::test]
-async fn c8_6_two_required_inputs_of_a_zero_sized_type_are_two_inputs() {
+async fn two_required_inputs_of_a_zero_sized_type_are_two_inputs() {
     let (urls, end) = walk_storage("required").await;
     assert_eq!(urls, ["https://storage.test/?y=on&x=on"]);
     assert_eq!(end, Err(Some(TWO_MOVES.to_owned())));
 }
 
 #[tokio::test]
-async fn c8_6_a_required_flag_and_an_optional_flag_are_two_inputs() {
+async fn a_required_flag_and_an_optional_flag_are_two_inputs() {
     let (urls, end) = walk_storage("mixed").await;
     assert_eq!(urls, ["https://storage.test/?x=on&y=on"]);
     assert_eq!(end, Err(Some(TWO_MOVES.to_owned())));
 }
 
 #[tokio::test]
-async fn c8_6_two_inputs_that_share_storage_are_two_inputs() {
+async fn two_inputs_that_share_storage_are_two_inputs() {
     let (urls, end) = walk_storage("shared").await;
     assert_eq!(urls, ["https://storage.test/?x=7&y=7"]);
     assert_eq!(end, Err(Some(TWO_MOVES.to_owned())));
 }
 
 #[tokio::test]
-async fn c8_6_a_slot_that_answers_from_its_own_storage_is_the_input_it_forwards_to() {
+async fn a_slot_that_answers_from_its_own_storage_is_the_input_it_forwards_to() {
     let (urls, end) = walk_storage("answered").await;
     assert_eq!(
         urls,
@@ -401,7 +401,7 @@ async fn walk_switching(to_y: bool) -> (Vec<String>, Result<(), Option<String>>)
 
 /// Built naming `x`, deciding naming `y`: the call sets two inputs that each choose a move.
 #[tokio::test]
-async fn c8_6_a_slot_that_names_another_input_at_the_decision_is_that_input() {
+async fn a_slot_that_names_another_input_at_the_decision_is_that_input() {
     let (urls, end) = walk_switching(true).await;
     assert_eq!(urls, ["https://switch.test/?x=5&y=6"]);
     assert_eq!(end, Err(Some(TWO_MOVES.to_owned())));
@@ -409,7 +409,7 @@ async fn c8_6_a_slot_that_names_another_input_at_the_decision_is_that_input() {
 
 /// Built naming `y`, deciding naming `x`: one input, and the first written moves.
 #[tokio::test]
-async fn c8_6_a_slot_that_names_the_same_input_at_the_decision_is_one_choice() {
+async fn a_slot_that_names_the_same_input_at_the_decision_is_one_choice() {
     let (urls, end) = walk_switching(false).await;
     assert_eq!(
         urls,
@@ -425,7 +425,7 @@ async fn c8_6_a_slot_that_names_the_same_input_at_the_decision_is_one_choice() {
 /// the second sees two inputs that each choose a move, although the first saw one. The conflict
 /// is found before `has_more` ends the walk at the empty page.
 #[tokio::test]
-async fn c8_6_a_slot_that_names_another_input_at_a_later_page_is_that_input() {
+async fn a_slot_that_names_another_input_at_a_later_page_is_that_input() {
     use std::sync::atomic::Ordering;
     TO_Y_ON_PAGE_TWO.store(false, Ordering::SeqCst);
     let script = Script::new();
@@ -483,7 +483,7 @@ concord::api! {
 }
 
 #[tokio::test]
-async fn c8_6_the_identity_of_an_input_is_its_position_in_the_endpoint() {
+async fn the_identity_of_an_input_is_its_position_in_the_endpoint() {
     use concord::page::InputId;
     let script = Script::new();
     script.answer(200).body("[]");

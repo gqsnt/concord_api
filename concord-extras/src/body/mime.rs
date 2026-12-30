@@ -245,7 +245,7 @@ where
         }) {
             break candidate;
         }
-        // PANIC-SAFETY: Each rejected candidate needs a distinct stored substring; addressable input has fewer than u128::MAX such substrings.
+        // Each rejected candidate needs a distinct stored substring; addressable input has fewer than u128::MAX such substrings.
         index += 1;
     };
     let content_type = if related {
@@ -294,7 +294,7 @@ where
 }
 fn contains(bytes: &[u8], boundary: &[u8]) -> bool {
     bytes
-        // PANIC-SAFETY: The generated boundary is always 40 bytes, never empty.
+        // The generated boundary is always 40 bytes, never empty.
         .windows(boundary.len())
         .any(|window| window == boundary)
 }

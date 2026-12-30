@@ -1,0 +1,7 @@
+error: forbidden character in fixed base text
+       label: this character is not allowed in fixed text
+       help: correct this part of the base to form the intended URL; host and port placeholders must contain values valid in those positions
+ --> tests/ui/fail/path_character/base_backslash.rs:2:28
+  |
+2 |     client Workshop { base "https://base.test/a\\b"; GET fetch(); }
+  |                            ^^^^^^^^^^^^^^^^^^^^^^^^

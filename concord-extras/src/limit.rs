@@ -780,7 +780,7 @@ impl LimitError {
     /// }
     /// ```
     #[must_use = "inspect the matching admission failure"]
-    // PANIC-SAFETY: Explicit lifetimes show that the returned error borrows the input; no panic lint is relaxed.
+    // Explicit lifetimes show that the returned error borrows the input.
     #[allow(clippy::needless_lifetimes)]
     pub fn find<'a>(error: &'a (dyn std::error::Error + 'static)) -> Option<&'a Self> {
         let mut current = Some(error);
@@ -1016,7 +1016,6 @@ impl Middleware for Limit {
 ///     .learn(concord::limit::counts("x-limit", "x-count"));
 /// ```
 #[must_use = "attach the configured value to its bucket or client"]
-// PANIC-SAFETY: This lint exception keeps the public callback type explicit; it permits no panic.
 #[allow(clippy::type_complexity)]
 pub fn counts(
     limits: impl Into<String>,
@@ -1049,7 +1048,6 @@ pub fn counts(
 /// }
 /// ```
 #[must_use = "attach the configured value to its bucket or client"]
-// PANIC-SAFETY: This lint exception keeps the public callback type explicit; it permits no panic.
 #[allow(clippy::type_complexity)]
 pub fn remaining(
     limit: impl Into<String>,
@@ -1096,7 +1094,6 @@ pub fn remaining(
 /// }
 /// ```
 #[must_use = "attach the configured value to its bucket or client"]
-// PANIC-SAFETY: This lint exception keeps the public callback type explicit; it permits no panic.
 #[allow(clippy::type_complexity)]
 pub fn remaining_rfc3339(
     limit: impl Into<String>,

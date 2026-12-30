@@ -68,12 +68,12 @@ impl FromStr for Base {
             return Err(error("invalid path prefix"));
         }
         let host_end = if authority.starts_with('[') {
-            // PANIC-SAFETY: find returns an ASCII delimiter boundary within authority; adding one stays at or below its length.
+            // find returns an ASCII delimiter boundary within authority; adding one stays at or below its length.
             authority.find(']').ok_or_else(|| error("invalid URL"))? + 1
         } else {
             authority.find(':').unwrap_or(authority.len())
         };
-        // PANIC-SAFETY: find returns an ASCII delimiter boundary within authority; adding one stays at or below its length.
+        // find returns an ASCII delimiter boundary within authority; adding one stays at or below its length.
         let (written_host, port_suffix) = authority.split_at(host_end);
         let host_url = reqwest::Url::parse(&format!("{scheme}://{written_host}/"))
             .map_err(|_| error("invalid URL"))?;
@@ -117,7 +117,7 @@ impl Base {
 
 fn percent_decode(text: &str) -> Option<Vec<u8>> {
     fn hex(byte: u8) -> Option<u8> {
-        // PANIC-SAFETY: to_digit(16) returns only 0..15, so narrowing to u8 is lossless.
+        // to_digit(16) returns only 0..15, so narrowing to u8 is lossless.
         (byte as char).to_digit(16).map(|n| n as u8)
     }
     let mut decoded = Vec::with_capacity(text.len());
@@ -126,7 +126,7 @@ fn percent_decode(text: &str) -> Option<Vec<u8>> {
         if byte == b'%' {
             let high = bytes.next().and_then(hex)?;
             let low = bytes.next().and_then(hex)?;
-            // PANIC-SAFETY: Each hex digit is 0..15; high * 16 + low is at most 255.
+            // Each hex digit is 0..15; high * 16 + low is at most 255.
             decoded.push(high * 16 + low);
         } else {
             decoded.push(byte);

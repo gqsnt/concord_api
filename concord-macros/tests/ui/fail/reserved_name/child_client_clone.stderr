@@ -1,0 +1,7 @@
+error: `clone` is reserved by Concord
+       label: reserved for generated methods
+       help: rename this child to `clone_item`
+ --> tests/ui/fail/reserved_name/child_client_clone.rs:2:70
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET clone(); }
+  |                                                                      ^^^^^

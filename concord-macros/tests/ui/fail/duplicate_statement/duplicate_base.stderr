@@ -1,0 +1,13 @@
+error: duplicate `base` statement
+       label: this node already declares `base`
+       help: keep one `base` declaration with its intended value
+ --> tests/ui/fail/duplicate_statement/duplicate_base.rs:2:68
+  |
+2 |     client Workshop { GET fetch() { base "https://duplicate.test"; base "https://duplicate.test"; } }
+  |                                                                    ^^^^
+
+error: the first `base` statement is here
+ --> tests/ui/fail/duplicate_statement/duplicate_base.rs:2:37
+  |
+2 |     client Workshop { GET fetch() { base "https://duplicate.test"; base "https://duplicate.test"; } }
+  |                                     ^^^^

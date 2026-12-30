@@ -6,20 +6,12 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Concord's writers, bounded readers, pagers, credential renewal, shared limits and returned-URL checks. Depend on `concord-api` instead."
+documentation = "https://docs.rs/concord-extras"
+description = "The formats, pagers and middleware that ship with Concord. Applications depend on `concord-api`."
 readme = "README.md"
 keywords = ["http", "json", "pagination", "multipart", "client"]
 categories = ["web-programming::http-client"]
-include = [
-    "/src/**",
-    "/tests/paging_requests.rs",
-    "/tests/support/paging_requests.rs",
-    "/tests/fixtures/paging_requests.http",
-    "/README.md",
-    "/CHANGELOG.md",
-    "/LICENSE*",
-]
-autobenches = false # The opt-in tools/measure package owns the allocator harness.
+include = ["/src/**", "/tests/support/paging_requests.rs", "/README.md", "/LICENSE*"]
 
 # docs.rs builds the pages with every feature on, and `--cfg docsrs` marks each item with the feature it needs.
 [package.metadata.docs.rs]
@@ -30,7 +22,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 workspace = true
 
 [dependencies]
-concord-core = { path = "../concord-core", version = "=5.0.0", default-features = false }
+concord-core = { path = "../concord-core", version = "=1.0.0", default-features = false }
 serde.workspace = true
 serde_json = { workspace = true, optional = true }
 serde_path_to_error = { version = "0.1", optional = true }

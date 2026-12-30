@@ -7,3 +7,6 @@ description = "A type macro that expands differently each time, for the compiler
 
 [lib]
 proc-macro = true
+
+[lints.rust]
+unsafe_code = "forbid"

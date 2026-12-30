@@ -1,0 +1,7 @@
+error: `with_extra` is reserved by Concord
+       label: reserved for generated methods
+       help: rename this child to `extra_item`
+ --> tests/ui/fail/reserved_name/child_client_with_extra.rs:2:70
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET with_extra(); }
+  |                                                                      ^^^^^^^^^^

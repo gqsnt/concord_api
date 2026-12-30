@@ -323,7 +323,6 @@ impl Decision {
 /// Decide whether to start another chain attempt, without I/O or clock reads.
 /// `random` is a supplied uniform fraction in 0..=1; `time_left` is None without a deadline.
 #[doc(hidden)]
-// PANIC-SAFETY: The retry decision receives each independent contract input; no panic lint is relaxed.
 #[allow(clippy::too_many_arguments)]
 pub fn again<P>(
     policy: &Retry<P>,
@@ -388,7 +387,7 @@ pub fn again<P>(
         headers: outcome.headers,
     };
     // 5. Ask every unless, in order, even when one vetoes.
-    // PANIC-SAFETY: Every user rule must run; any() would short-circuit; no panic lint is relaxed.
+    // Every user rule must run; any() would short-circuit.
     #[allow(clippy::unnecessary_fold)] // Every rule must run; `any` would short-circuit.
     let veto = policy
         .unless
@@ -440,7 +439,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn c4_1_not_applied_on_keeps_invalid_numbers_without_panicking() {
+    fn not_applied_on_keeps_invalid_numbers_without_panicking() {
         let policy = Retry::<()>::standard()
             .not_applied_on(0)
             .not_applied_on(99)
@@ -478,7 +477,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_7_rules_accumulate_in_order_and_clones_keep_them() {
+    fn rules_accumulate_in_order_and_clones_keep_them() {
         use std::sync::Mutex;
         let events = Arc::new(Mutex::new(Vec::new()));
         let mut retry = Retry::<()>::standard();
@@ -503,7 +502,7 @@ mod tests {
     }
 
     #[test]
-    fn c10_7_tried_debug_shows_only_number_status_and_class() {
+    fn tried_debug_shows_only_number_status_and_class() {
         struct PrivateProblem;
         let problem = PrivateProblem;
         let tried = Tried {
@@ -554,7 +553,7 @@ mod tests {
         .wait
     }
     #[test]
-    fn c4_1_step_one_never_retries_build_mismatch_or_blocked() {
+    fn step_one_never_retries_build_mismatch_or_blocked() {
         let policy = Retry::standard().when(|_| panic!("rules must not run"));
         for kind in [Kind::Build, Kind::Mismatch] {
             let mut o = status(503);
@@ -566,7 +565,7 @@ mod tests {
         assert_eq!(decide(&policy, o), None);
     }
     #[test]
-    fn c4_1_step_two_tries_one_stops_before_rules() {
+    fn step_two_tries_one_stops_before_rules() {
         assert_eq!(
             decide(&Retry::standard().tries(1).when(|_| panic!()), status(503)),
             None
@@ -574,7 +573,7 @@ mod tests {
         assert_eq!(decide(&Retry::standard().tries(0), status(503)), None);
     }
     #[test]
-    fn c4_1_step_three_a_one_shot_body_stops_before_rules() {
+    fn step_three_a_one_shot_body_stops_before_rules() {
         assert_eq!(
             again(
                 &Retry::standard().when(|_| panic!()),
@@ -592,7 +591,7 @@ mod tests {
         );
     }
     #[test]
-    fn c4_1_step_four_post_after_503_and_429() {
+    fn step_four_post_after_503_and_429() {
         let check = |policy: &Retry<()>, code, mark| {
             again(
                 policy,
@@ -645,7 +644,7 @@ mod tests {
         );
     }
     #[test]
-    fn c4_7_step_six_two_when_rules_run_until_the_first_wait() {
+    fn step_six_two_when_rules_run_until_the_first_wait() {
         use std::sync::Mutex;
         let events = Arc::new(Mutex::new(Vec::new()));
         let first = events.clone();
@@ -680,7 +679,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_1_step_four_method_and_mark_checks_happen_before_any_rules() {
+    fn step_four_method_and_mark_checks_happen_before_any_rules() {
         let policy = Retry::standard().when(|_| panic!("a forbidden repeat must not ask a rule"));
         for method in [http::Method::POST, http::Method::PATCH] {
             assert_eq!(
@@ -740,7 +739,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_7_rules_receive_the_status_headers_problem_class_and_attempt() {
+    fn rules_receive_the_status_headers_problem_class_and_attempt() {
         let mut h = http::HeaderMap::new();
         h.insert("x-limit", "quota".parse().unwrap());
         let headers = Headers::from(h);
@@ -777,7 +776,7 @@ mod tests {
         );
     }
     #[test]
-    fn c4_2_step_six_standard_table_and_no_other_failure() {
+    fn step_six_standard_table_and_no_other_failure() {
         for code in [408, 429, 502, 503, 504] {
             assert!(decide(&Retry::standard(), status(code)).is_some());
         }
@@ -798,7 +797,7 @@ mod tests {
         assert_eq!(decide(&Retry::none().tries(3), status(503)), None);
     }
     #[test]
-    fn c4_3_step_seven_retry_after_90_and_rule_over_60_stop() {
+    fn step_seven_retry_after_90_and_rule_over_60_stop() {
         let mut h = http::HeaderMap::new();
         h.insert("retry-after", "90".parse().unwrap());
         let headers = Headers::from(h);
@@ -814,7 +813,7 @@ mod tests {
         );
     }
     #[test]
-    fn c4_3_step_seven_retry_after_date_seconds_and_invalid_text() {
+    fn step_seven_retry_after_date_seconds_and_invalid_text() {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         for value in [
             "12".to_owned(),
@@ -877,7 +876,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_by_default_a_server_that_asks_120_seconds_ends_the_retries() {
+    fn by_default_a_server_that_asks_120_seconds_ends_the_retries() {
         let decision = ceiling(Retry::standard(), Some("120"), 1, None, 0.5);
         assert_eq!(decision.wait, None);
         assert_eq!(decision.retry_after(), Some(Duration::from_secs(120)));
@@ -887,7 +886,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_a_raised_ceiling_waits_for_the_asked_wait_and_retries() {
+    fn a_raised_ceiling_waits_for_the_asked_wait_and_retries() {
         let policy = || Retry::standard().max_retry_after(Duration::from_secs(600));
         let decision = ceiling(policy(), Some("120"), 1, None, 0.5);
         assert_eq!(decision.wait, Some(Duration::from_secs(120)));
@@ -904,7 +903,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_a_wait_above_the_ceiling_ends_the_retries_and_keeps_what_was_asked() {
+    fn a_wait_above_the_ceiling_ends_the_retries_and_keeps_what_was_asked() {
         let policy = || Retry::standard().max_retry_after(Duration::from_secs(100));
         let decision = ceiling(policy(), Some("101"), 1, None, 0.5);
         assert_eq!(decision.wait, None);
@@ -920,7 +919,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_a_zero_ceiling_allows_no_asked_wait() {
+    fn a_zero_ceiling_allows_no_asked_wait() {
         let policy = || Retry::standard().max_retry_after(Duration::ZERO);
         assert_eq!(ceiling(policy(), Some("1"), 1, None, 0.5).wait, None);
         let ruled = policy().when(|_| Some(Duration::from_millis(1)));
@@ -937,7 +936,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_the_random_part_keeps_its_schedule_whatever_the_ceiling() {
+    fn the_random_part_keeps_its_schedule_whatever_the_ceiling() {
         for longest in [
             Duration::ZERO,
             Duration::from_secs(1),
@@ -955,7 +954,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_a_raised_ceiling_still_yields_to_the_call_timeout() {
+    fn a_raised_ceiling_still_yields_to_the_call_timeout() {
         let policy = || Retry::standard().max_retry_after(Duration::from_secs(600));
         let left = Some(Duration::from_secs(120));
         let decision = ceiling(policy(), Some("120"), 1, left, 0.5);
@@ -968,7 +967,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_a_clone_keeps_the_ceiling() {
+    fn a_clone_keeps_the_ceiling() {
         let policy = Retry::<()>::standard().max_retry_after(Duration::from_secs(600));
         assert_eq!(
             ceiling(policy.clone(), Some("120"), 1, None, 0.5).wait,
@@ -997,7 +996,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_retry_accepts_rfc_leap_seconds_in_each_form() {
+    fn retry_accepts_rfc_leap_seconds_in_each_form() {
         // 2016-12-31 23:59:00 UTC, just before the leap second.
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_483_228_740);
         for text in [
@@ -1031,7 +1030,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_retry_after_reads_all_three_http_date_forms() {
+    fn retry_after_reads_all_three_http_date_forms() {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(784111777);
         for date in [
             "Sun, 06 Nov 1994 08:49:49 GMT",
@@ -1048,7 +1047,7 @@ mod tests {
 
     // Two dates that check the rolling-century interpretation of a two-digit year.
     #[test]
-    fn c4_3_retry_after_rfc850_uses_the_supplied_clocks_century() {
+    fn retry_after_rfc850_uses_the_supplied_clocks_century() {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(3_155_760_000);
         assert_eq!(
             with_retry_after("Wednesday, 01-Jan-70 00:00:12 GMT", now),
@@ -1057,7 +1056,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_retry_after_rfc850_future_date_over_sixty_seconds_stops_today() {
+    fn retry_after_rfc850_future_date_over_sixty_seconds_stops_today() {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_794_441_600);
         assert_eq!(
             with_retry_after("Tuesday, 01-Jan-75 00:00:00 GMT", now),
@@ -1068,7 +1067,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_retry_after_past_dates_and_invalid_text_keep_the_fixed_wait() {
+    fn retry_after_past_dates_and_invalid_text_keep_the_fixed_wait() {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_794_441_600);
         for date in [
             "Sun, 06 Nov 1994 08:49:37 GMT",
@@ -1085,7 +1084,7 @@ mod tests {
         }
     }
     #[test]
-    fn c4_3_steps_seven_and_eight_backoff_deadline_and_jitter() {
+    fn steps_seven_and_eight_backoff_deadline_and_jitter() {
         let policy = Retry::standard().tries(100);
         for (n, seconds) in [(1, 1), (2, 2), (3, 4), (7, 60), (99, 60)] {
             let wait = Duration::from_secs(seconds);
@@ -1123,7 +1122,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_oversized_rule_wait_is_retained_and_the_rule_is_called_once() {
+    fn oversized_rule_wait_is_retained_and_the_rule_is_called_once() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let count = Arc::new(AtomicUsize::new(0));
         let seen = count.clone();
@@ -1151,7 +1150,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_decision_keeps_header_and_first_rule_wait_and_reports_the_longer_one() {
+    fn decision_keeps_header_and_first_rule_wait_and_reports_the_longer_one() {
         let mut h = http::HeaderMap::new();
         h.insert("retry-after", "30".parse().unwrap());
         let headers = Headers::from(h);
@@ -1187,7 +1186,7 @@ mod tests {
     }
 
     #[test]
-    fn c4_3_a_stopped_decision_keeps_the_header_without_asking_a_rule() {
+    fn a_stopped_decision_keeps_the_header_without_asking_a_rule() {
         let mut h = http::HeaderMap::new();
         h.insert("retry-after", "30".parse().unwrap());
         let headers = Headers::from(h);
@@ -1211,7 +1210,7 @@ mod tests {
         assert_eq!(decision.retry_after(), Some(Duration::from_secs(30)));
     }
     #[test]
-    fn c4_1_only_a_refusal_with_a_listed_status_opens_the_post_gate() {
+    fn only_a_refusal_with_a_listed_status_opens_the_post_gate() {
         let policy = Retry::<()>::standard().not_applied_on(429);
         for (kind, class, status, retries) in [
             (Kind::Transport, Some(Class::Body), 429, false),

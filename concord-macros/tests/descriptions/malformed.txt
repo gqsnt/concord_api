@@ -1,0 +1,365 @@
+# One damaged description under each name. None may panic, and each must be reported or recovered.
+# ancestor_bare_template
+client C(x: u32) { GET g() { path "{x}"; } }
+# ancestor_expression
+client C(x: u32) { GET g() { body make(client.x); } }
+# ancestor_qualified_template
+client C(x: u32) { GET g() { path "{client.x}"; } }
+# arm_binding_shadows_input
+GET g(body: u32) { read Reader; status { 200 { body } => consume(body) } }
+# arm_comma_missing_after_block
+GET g() { status { 200 => { f() } 201 => g() } }
+# arm_comma_missing_after_call
+GET g() { status { 200 => f() 201 => g() } }
+# arm_duplicate_binding
+GET g() { read Reader; status { 200 { body: x, headers: x } => () } }
+# arm_duplicate_field
+GET g() { read Reader; status { 200 { body, body } => () } }
+# arm_empty_fields
+GET g() { status { 200 {} => () } }
+# arm_remove_trailing_comma
+client C { status { 404 => () } GET g() { status { remove 404, } } }
+# arm_semicolon
+GET g() { status { 200 => (); } }
+# arm_unknown_field
+GET g() { status { 200 { bodi } => () } }
+# auth_is_not_language
+client C { auth basic(key); GET g(); }
+# bad_custom_method
+METHOD "PROP FIND" g();
+# bad_header
+GET g() { headers { "bad header" = 1; } }
+# bad_owner_chain
+GET g() { path "{a.b.c}"; }
+# bad_snake
+GET get__item();
+# bare_bad_template
+GET g() { query { "k" = "{"; } }
+# bare_string_is_template
+GET g(x: String) { query { "k" = "{x}"; } }
+# block_expression_boundary
+GET g() { body { make() }; read Reader; }
+# borrowed_input
+GET g(x: &str) { body make(x); }
+# child_receiver_specific
+client C { GET send(); GET timeout(); }
+# client_body
+client C { body make(); GET g(); }
+# client_deprecated
+#[deprecated] client C {}
+# client_keyword_module
+client Type {}
+# closure_generics_arm_commas
+GET g() { status { 200 => |a, b| f::<A, B>(a, b), 201 => (a, b), 202 => { h() }, } read Reader; }
+# closure_parameter_false_use
+GET g(x: u32) { body make(|x| x); }
+# closure_return_type
+GET g() { paginate move |call, page| -> Option<C> { next(call, page) }; read Reader; }
+# contextual_names
+client C(base: String, path: String, body: String, query: String,
+status: String, part: String, remove: String, middleware: String, read: String,
+paginate: String, idempotent: String, scope: String, headers: String, problem: String) {
+query { base; path; body; query; status; part; remove; middleware; read; paginate; idempotent; scope; headers; problem; }
+GET g(); }
+# custom_method
+METHOD "PROPFIND" g();
+# decoded_unicode_holes
+GET g(x: String) { query { "k" = "\u{7b}x\u{7d}"; } }
+# doubled_input_comma
+GET g(,,);
+# duplicate_arm_key
+GET g() { status { 404 => (), 404 => () } }
+# duplicate_block
+GET g() { query {} query {} }
+# duplicate_header_case
+GET g() { headers { "Accept" = 1; "accept" = 2; } }
+# duplicate_own_input
+GET g(x: u32, x: u32) { body make(x); }
+# duplicate_query_key
+GET g() { query { "k" = 1; "k" = 2; } }
+# duplicate_statement
+GET g() { read A; read B; }
+# empty_custom_method
+METHOD "" g();
+# empty_input_before_spread
+client C { part p() {} GET g(, ..p); }
+# empty_input_trailing_comma
+GET g(,);
+# endpoint_cfg_checked
+#[cfg(any())] GET g(x: u32);
+# endpoint_missing_method
+client C { get(); }
+# endpoint_missing_parentheses
+GET g;
+# endpoint_problem
+GET g() { problem E; }
+# escaped_braces
+GET g() { query { "k" = "{{x}}"; } }
+# exact_and_class_distinct
+GET g() { status { 4xx => (), 404 => () } }
+# explicit_doc_attribute
+#[doc = " hello"] GET g();
+# field_false_use
+GET g(x: u32) { body make(other.x); }
+# generic_input_type
+GET g(x: HashMap<String, Vec<(A, B)>>) { body make(x); }
+# head_body
+HEAD g() -> bool { read R; status { 2xx { body } => true } }
+# head_exact_arm
+HEAD g() -> bool { status { 204 => true } }
+# head_inherited_body_dropped
+client C { status { 2xx { body } => f(body) } HEAD g() -> bool; }
+# head_no_arm
+HEAD g() -> bool;
+# head_override_dropped_arm
+client C { status { 2xx { body } => f(body) } HEAD g() -> bool { status { override 2xx => true } } }
+# head_remove_dropped_arm
+client C { status { 2xx { body } => f(body) } HEAD g() { status { remove 2xx } } }
+# if_expression_boundary
+GET g(flag: bool) { idempotent if *flag { true } else { false }; body make(); }
+# inherit_requires_override
+client C { headers { "Accept" = "a"; } GET g() { headers { "accept" = "b"; } } }
+# input_cfg
+GET g(#[cfg(feature="x")] x: u32) { query { x; } }
+# keyword_input
+GET g(type: u32) { query { type; } }
+# literal_does_not_use
+GET g(x: u32) { body make("x"); }
+# macro_token_use
+GET g(x: u32) { body json(json!({ "x": x })); }
+# middleware_after_child
+client C { GET g(); middleware A; }
+# middleware_after_part
+client C { part p() {} middleware A; GET g(..p); }
+# middleware_async
+client C { middleware async { make() }; GET g(); }
+# middleware_client_many
+client C { middleware A; middleware B; GET g(); }
+# middleware_endpoint
+GET g() { middleware A; }
+# middleware_input_name
+GET g(middleware: u32) { query { middleware; } }
+# middleware_optional_input
+client C(key?: K) { middleware make(key); GET g(); }
+# middleware_part
+client C { part p() { middleware A; } GET g(..p); }
+# middleware_part_fragment
+part p() { middleware A; }
+# middleware_question_mark
+client C { middleware make()?; GET g(); }
+# middleware_scope
+scope s { middleware A; GET g(); }
+# nested_arrow_type
+GET g() -> fn() -> T { read Reader; }
+# optional_child_collision
+client C(get?: u32) { query { get; } GET get(); }
+# optional_reserved
+GET g(send?: u32) { query { send; } }
+# ordinary_rhs_names
+client C { read format_of_my_own; middleware hook_of_my_own(); GET g() { body writer_of_my_own(); paginate pager_of_my_own(); } }
+# override_as_input
+GET g(override: u32) { query { override; } }
+# override_missing
+GET g() { query { override "k" = 1; } }
+# override_path
+GET g() { override path "x"; }
+# owner_name_input
+GET g(client: u32) { query { client; } }
+# owner_name_scope
+client C { scope s { scope s {} } }
+# parenthesized_string_is_expression
+GET g() { query { "k" = ("{"); } }
+# part_after_child
+client C { GET g(); part p() {} }
+# part_body_on_scope
+client C { part p() { body make(); } scope s(..p) { GET g(); } }
+# part_cfg
+client C { #[cfg(feature="x")] part p() {} GET g(..p); }
+# part_client_spread
+client C(..p) { part p(x: u32) { query { x; } } GET g(); }
+# part_duplicate_input
+client C { part p(x: u32) {} GET g(x: u32, ..p) { query { x; } } }
+# part_duplicate_key
+client C { part p() { query { "k" = 1; } } GET g(..p) { query { override "k" = 2; } } }
+# part_duplicate_read
+client C { part p() { read A; } GET g(..p) { read B; } }
+# part_forbidden_base
+client C { part p() { base "https://a"; } GET g(..p); }
+# part_forbidden_path
+client C { part p() { path "v1"; } GET g(..p); }
+# part_forbidden_problem
+client C { part p() { problem E; } GET g(..p); }
+# part_inline_use
+client C { part p(x: u32) {} GET g(..p) { query { x; } } }
+# part_missing
+client C { GET g(..p); }
+# part_nested_endpoint
+GET g() { part p() {} }
+# part_nested_part
+part p() { part q() {} }
+# part_nested_scope
+client C { scope s { part p() {} } }
+# part_normal
+client C { part p(x: u32) { query { x; } } GET g(..p); }
+# part_on_scope
+client C { part p(x: u32) { query { x; } } scope s(..p) { GET g(); } }
+# part_part_spread
+client C { part p(..q) {} part q() {} GET g(..p); }
+# part_same_name
+client C { part p() {} part p() {} GET g(..p); }
+# part_twice
+client C { part p() {} GET g(..p, ..p); }
+# part_two
+client C { part p(x: u32) { query { x; } } part q(y: u32) { query { y; } } GET g(..p, ..q); }
+# part_unused
+client C { part p() {} GET g(); }
+# parts_duplicate_key
+client C { part p() { query { "k" = 1; } } part q() { query { "k" = 2; } } GET g(..p, ..q); }
+# path_boundaries
+GET g() { path "/a//b/"; }
+# path_dot
+GET g() { path "a/../b"; }
+# path_fixed_forbidden
+GET g() { path "a b%#"; }
+# path_query
+GET g() { path "items?x=1"; }
+# path_star_suffix
+GET g(x: String) { path "files/{*x}.json"; }
+# path_star_whole
+GET g(x: String) { path "files/{*x}"; }
+# problem_function_type
+client C { problem for<'a> fn(&'a T) -> U read Json; GET g(); }
+# problem_reader_boundary
+client C { problem Error read factory::<A, B>(); GET g(); }
+# problem_reader_missing
+client C { problem E; GET g(); }
+# problem_type_named_read
+client C { problem read read Json; GET g(); }
+# query_case_distinct
+GET g() { query { "K" = 1; "k" = 2; } }
+# raw_input
+GET g(r#type: u32) { query { r#type; } }
+# raw_template
+GET g(x: String) { path r#"a/{x}"#; }
+# reader_missing
+GET g() -> T;
+# reader_still_needed_partial_coverage
+GET g() -> bool { status { 200 => true } }
+# reader_unneeded_fully_covered
+GET g() -> bool { status { 2xx => true } }
+# remove_directive
+client C { query { "old" = 1; } GET g() { query { remove "old"; } } }
+# remove_missing
+GET g() { status { remove 404 } }
+# remove_shorthand
+GET g(remove: u32) { query { remove; } }
+# remove_then_override
+client C { query { "k" = 1; } scope s { query { remove "k"; } GET g() { query { override "k" = 2; } } } }
+# remove_then_plain_set
+client C { query { "k" = 1; } scope s { query { remove "k"; } GET g() { query { "k" = 2; } } } }
+# required_reserved_legal
+GET g(send: u32) { query { send; } }
+# result_inherited_arm
+client C { status { 200 => Ok(()) } GET g() -> Result<(), E>; }
+# result_no_arm
+GET g() -> Result<T, E> { read R; }
+# result_qualified_no_arm
+GET g() -> (::core::result::Result<T, E>) { read R; }
+# result_success_removed
+client C { status { 200 => Ok(()) } GET g() -> Result<(), E> { status { remove 200 } } }
+# scope_paginate
+scope s { paginate pager(); GET g(); }
+# semicolon_missing_after_block
+GET g() { body { make() } read Reader; }
+# semicolon_missing_after_call
+GET g() { body make() read Reader; }
+# spread_before_own_input
+GET g(..p, x: u32);
+# spread_in_body_is_rust_range
+GET g() { body ..p; }
+# spread_in_entry
+GET g() { query { ..p; } }
+# spread_without_parentheses
+scope s ..p {}
+# star_in_host
+GET g(x: String) { base "https://{*x}.example"; }
+# star_in_query
+GET g(x: String) { query { "k" = "{*x}"; } }
+# statement_after_child
+client C { GET g(); read A; }
+# statement_after_part
+client C { part p() {} read Reader; GET g(..p); }
+# status_000
+GET g() { status { 000 => () } }
+# status_099
+GET g() { status { 099 => () } }
+# status_0xx
+GET g() { status { 0xx => () } }
+# status_100
+GET g() { status { 100 => () } }
+# status_1xx
+GET g() { status { 1xx => () } }
+# status_200
+GET g() { status { 200 => () } }
+# status_2xx
+GET g() { status { 2xx => () } }
+# status_4xx
+GET g() { status { 4xx => () } }
+# status_599
+GET g() { status { 599 => () } }
+# status_5xx
+GET g() { status { 5xx => () } }
+# status_600
+GET g() { status { 600 => () } }
+# status_6xx
+GET g() { status { 6xx => () } }
+# status_999
+GET g() { status { 999 => () } }
+# status_9xx
+GET g() { status { 9xx => () } }
+# status_bad_lexeme_0
+GET g() { status { 4 xx => () } }
+# status_bad_lexeme_1
+GET g() { status { 4XX => () } }
+# status_bad_lexeme_2
+GET g() { status { 40_4 => () } }
+# status_bad_lexeme_3
+GET g() { status { 0x194 => () } }
+# status_bad_lexeme_4
+GET g() { status { 200u16 => () } }
+# status_bad_lexeme_5
+GET g() { status { 60 => () } }
+# status_bad_lexeme_6
+GET g() { status { 1000 => () } }
+# status_bad_lexeme_7
+GET g() { status { "404" => () } }
+# status_bad_lexeme_8
+GET g() { status { -404 => () } }
+# string_binary_expr
+GET g() { query { "k" = "a" == "b"; } }
+# string_cast
+GET g() { query { "k" = "a" as &str; } }
+# string_method
+GET g() { query { "k" = "a".to_owned(); } }
+# template_comment
+GET g(x: String) { path "{ /* note */ x }"; }
+# template_whitespace
+GET g(x: String) { path "{ x }"; }
+# triple_braces
+GET g(x: String) { query { "k" = "{{{x}}}"; } }
+# two_clients
+concord::api! { client A {} client B {} }
+# type_name_collision
+client C { GET one2(); GET one_2(); }
+# unicode_custom_method
+METHOD "É" g();
+# unknown_template
+GET g() { path "{x}"; }
+# unused_input
+GET g(x: u32);
+# url_alias_opaque
+GET g(x: MaybeString) { path "{x}"; }
+# url_optional
+GET g(x?: String) { path "{x}"; }
+# url_vec
+GET g(x: (alloc::vec::Vec<String>)) { path "{x}"; }

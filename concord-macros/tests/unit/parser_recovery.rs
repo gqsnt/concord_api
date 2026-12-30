@@ -18,7 +18,7 @@ fn only_error(source: &str) -> String {
 }
 
 #[test]
-fn c1_18_depth_is_bounded_before_syn_recursion() {
+fn depth_is_bounded_before_syn_recursion() {
     for depth in [65, 2_048] {
         let mut source = "client C {".to_owned();
         for _ in 0..depth {
@@ -74,7 +74,7 @@ fn c1_18_depth_is_bounded_before_syn_recursion() {
 }
 
 #[test]
-fn c1_18_recovery_never_reinterprets_consumed_prefixes() {
+fn recovery_never_reinterprets_consumed_prefixes() {
     for source in [
         "client C { METHOD read(x); GET ok(); }",
         r#"client C { METHOD "PURGE"suffix read(); GET ok(); }"#,
@@ -104,7 +104,7 @@ fn c1_18_recovery_never_reinterprets_consumed_prefixes() {
 }
 
 #[test]
-fn c1_18_failed_endpoint_carries_a_mark() {
+fn failed_endpoint_carries_a_mark() {
     let result = parsed("client C { POST broken() { body ; } GET good(); }");
     let node = result.client.unwrap().node;
     assert!(!node.parse_failed);
@@ -113,7 +113,7 @@ fn c1_18_failed_endpoint_carries_a_mark() {
 }
 
 #[test]
-fn c1_20_suffixes_are_refused_in_every_language_string_position() {
+fn suffixes_are_refused_in_every_language_string_position() {
     for source in [
         r#"client C { path "items"suffix; }"#,
         r##"client C { path r#"items"#suffix; }"##,
@@ -132,7 +132,7 @@ fn c1_20_suffixes_are_refused_in_every_language_string_position() {
 }
 
 #[test]
-fn c1_18_part_problem_and_middleware_await_37() {
+fn part_problem_and_middleware_await_37() {
     let node =
         root("client C { part p() { problem ApiProblem read MyReader; middleware MyLayer; } }");
     assert_eq!(node.parts[0].statements.len(), 2);
@@ -140,7 +140,7 @@ fn c1_18_part_problem_and_middleware_await_37() {
 }
 
 #[test]
-fn c1_18_substitution_is_one_pass() {
+fn substitution_is_one_pass() {
     let message = diag::remove_query("{kind}", &line(r#"remove "{kind}";"#)).render();
     assert!(message.contains("query pair `{kind}`"));
     assert!(message.contains(r#"delete `remove "{kind}";`"#));
@@ -152,7 +152,7 @@ fn c1_18_substitution_is_one_pass() {
 }
 
 #[test]
-fn c1_18_edited_statements_use_their_actual_keyword_and_line() {
+fn edited_statements_use_their_actual_keyword_and_line() {
     for keyword in [
         "base",
         "read",
@@ -182,7 +182,7 @@ fn c1_18_edited_statements_use_their_actual_keyword_and_line() {
 }
 
 #[test]
-fn c1_18_contextual_endpoint_names_get_message_15() {
+fn contextual_endpoint_names_ask_for_a_method() {
     for word in [
         "base",
         "path",
@@ -224,7 +224,7 @@ fn c1_18_contextual_endpoint_names_get_message_15() {
 }
 
 #[test]
-fn c1_18_help_contains_the_authors_tokens() {
+fn help_contains_the_authors_tokens() {
     for (source, expected) in [
         (
             r#"client C { GET g(); path "tasks/{id}"; }"#,
@@ -263,7 +263,7 @@ fn c1_18_help_contains_the_authors_tokens() {
 }
 
 #[test]
-fn c1_18_all_forbidden_part_contents_are_retained() {
+fn all_forbidden_part_contents_are_retained() {
     let node =
         root(r#"client C { part p() { path "v1"; problem E; middleware M; GET child(); } }"#);
     assert_eq!(node.parts[0].statements.len(), 3);
@@ -272,7 +272,7 @@ fn c1_18_all_forbidden_part_contents_are_retained() {
 }
 
 #[test]
-fn c1_18_after_part_has_its_own_label_and_help() {
+fn after_part_has_its_own_label_and_help() {
     let error = only_error("client C { part p() {} idle_timeout custom_clock; }");
     assert!(error.contains("label: statement appears after a part"));
     assert!(error.contains("move `idle_timeout custom_clock;` before the first part"));
@@ -280,7 +280,7 @@ fn c1_18_after_part_has_its_own_label_and_help() {
 }
 
 #[test]
-fn c1_18_catalogue_variants_and_second_places_are_contextual() {
+fn variants_and_second_places_are_contextual() {
     let first = Span::call_site();
     let variants = [
         diag::duplicate_part("p", "q", first),
@@ -339,7 +339,7 @@ fn c1_18_catalogue_variants_and_second_places_are_contextual() {
 }
 
 #[test]
-fn c1_18_damaged_nodes_entries_and_arms_are_marked() {
+fn damaged_nodes_entries_and_arms_are_marked() {
     let result = parsed(
         r#"client C {
         GET entries() { query { "bad" = ; "good" = value; } }
@@ -362,7 +362,7 @@ fn c1_18_damaged_nodes_entries_and_arms_are_marked() {
 }
 
 #[test]
-fn c1_18_recovery_eats_a_failed_lines_semicolon() {
+fn recovery_eats_a_failed_lines_semicolon() {
     for source in [
         "client C { unknown { tokens }; GET good(); }",
         "client C { read { let = 0; }; GET good(); }",
@@ -373,7 +373,7 @@ fn c1_18_recovery_eats_a_failed_lines_semicolon() {
 }
 
 #[test]
-fn c1_18_keywords_are_names_never_verbs_or_indefinite_articles() {
+fn keywords_are_names_never_verbs_or_indefinite_articles() {
     for keyword in ["body", "paginate", "idempotent", "idle_timeout"] {
         let text = diag::duplicate_statement(
             &line(&format!("{keyword} own;")),
@@ -392,7 +392,7 @@ fn c1_18_keywords_are_names_never_verbs_or_indefinite_articles() {
 }
 
 #[test]
-fn c1_18_lock_and_workspace_lint_policy_are_adopted() {
+fn lock_and_workspace_lint_policy_are_adopted() {
     let manifest = fs::read_to_string(package().join("Cargo.toml")).unwrap();
     assert!(manifest.contains("[lints]\nworkspace = true"));
     let lock = fs::read_to_string(package().join("../Cargo.lock")).unwrap();
@@ -400,7 +400,7 @@ fn c1_18_lock_and_workspace_lint_policy_are_adopted() {
 }
 
 #[test]
-fn c1_20_depth_guard_handles_flat_rust_chains_and_opaque_macros() {
+fn depth_guard_handles_flat_rust_chains_and_opaque_macros() {
     let conditional = format!("{}{{ value }}", "if flag { value } else ".repeat(2_048));
     assert!(only_error(&format!(
         "client C {{ POST g() {{ body {conditional}; }} }}"
@@ -420,7 +420,7 @@ fn c1_20_depth_guard_handles_flat_rust_chains_and_opaque_macros() {
 }
 
 #[test]
-fn c1_20_postfix_chains_are_flat_and_closures_still_nest() {
+fn postfix_chains_are_flat_and_closures_still_nest() {
     for depth in [64, 65] {
         root(&format!(
             "client C {{ POST g() {{body value{};}} }}",
@@ -447,7 +447,7 @@ fn c1_20_postfix_chains_are_flat_and_closures_still_nest() {
 }
 
 #[test]
-fn c1_18_catalogue_additional_contexts_are_fully_bound() {
+fn additional_contexts_are_fully_bound() {
     let span = Span::call_site();
     for (message, expected) in [
         (
@@ -509,7 +509,7 @@ fn c1_18_catalogue_additional_contexts_are_fully_bound() {
 }
 
 #[test]
-fn c1_18_unknown_settings_explain_their_actual_home() {
+fn unknown_settings_explain_their_actual_home() {
     for (line, help) in [
         (
             "timeout 5s;",
@@ -556,7 +556,7 @@ fn c1_18_unknown_settings_explain_their_actual_home() {
 }
 
 #[test]
-fn c1_16_bare_constructor_spelling_alone_does_not_identify_a_rust_item() {
+fn bare_constructor_spelling_alone_does_not_identify_a_rust_item() {
     for name in ["Some", "Ok", "Err"] {
         let source=format!("client C {{ base \"https://types.test\"; HEAD get() -> u32 {{ status {{ 2xx => {name} }} }} }}");
         let output = crate::expand(source.parse().unwrap()).to_string();
@@ -565,7 +565,7 @@ fn c1_16_bare_constructor_spelling_alone_does_not_identify_a_rust_item() {
 }
 
 #[test]
-fn c1_18_parser_messages_name_placeholders_and_signature_order() {
+fn parser_messages_name_placeholders_and_signature_order() {
     for (source, expected) in [
         (
             "client C { path \"{id other}\"; }",

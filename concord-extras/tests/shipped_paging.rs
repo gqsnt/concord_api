@@ -1,4 +1,4 @@
-//! C8.6: the six shipped pagers, now values of `concord::page::Paging`, each on the pages the
+//! The six shipped pagers, now values of `concord::page::Paging`, each on the pages the
 //! contract names (an empty page, an unset input, the largest offset, an unreadable `Link`, a
 //! next URL at another origin, the request just sent); `by_offset_total`; `Paging::into_fn`,
 //! `Paging::from_fn` and `Paging::from_pager`, a pager of the author's that keeps state or
@@ -389,7 +389,7 @@ fn list(items: &[u64]) -> serde_json::Value {
 // by_offset ----------------------------------------------------------------------------------
 
 #[tokio::test]
-async fn c8_6_by_offset_starts_unset_moves_by_the_items_and_ends_on_an_empty_page() {
+async fn by_offset_starts_unset_moves_by_the_items_and_ends_on_an_empty_page() {
     let script = Script::new();
     give(&script, list(&[1, 2, 3]), None);
     give(&script, list(&[4]), None);
@@ -405,7 +405,7 @@ async fn c8_6_by_offset_starts_unset_moves_by_the_items_and_ends_on_an_empty_pag
 }
 
 #[tokio::test]
-async fn c8_6_by_offset_at_the_largest_offset_is_a_mismatch_and_an_empty_page_there_ends() {
+async fn by_offset_at_the_largest_offset_is_a_mismatch_and_an_empty_page_there_ends() {
     let script = Script::new();
     give(&script, list(&[1, 2, 3, 4, 5, 6]), None);
     let (pages, end) = every(shelf(&script).offsets().start(250).pages(), &script).await;
@@ -420,7 +420,7 @@ async fn c8_6_by_offset_at_the_largest_offset_is_a_mismatch_and_an_empty_page_th
 }
 
 #[tokio::test]
-async fn c8_6_by_offset_counts_an_unset_offset_as_zero_whatever_the_default_of_its_type() {
+async fn by_offset_counts_an_unset_offset_as_zero_whatever_the_default_of_its_type() {
     let script = Script::new();
     give(&script, list(&[1, 2]), None);
     give(&script, list(&[]), None);
@@ -432,7 +432,7 @@ async fn c8_6_by_offset_counts_an_unset_offset_as_zero_whatever_the_default_of_i
 // by_offset_limit ------------------------------------------------------------------------
 
 #[tokio::test]
-async fn c8_6_by_offset_limit_ends_on_a_page_shorter_than_the_count() {
+async fn by_offset_limit_ends_on_a_page_shorter_than_the_count() {
     let script = Script::new();
     give(&script, list(&[1, 2]), None);
     give(&script, list(&[3]), None);
@@ -447,7 +447,7 @@ async fn c8_6_by_offset_limit_ends_on_a_page_shorter_than_the_count() {
 }
 
 #[tokio::test]
-async fn c8_6_by_offset_limit_with_no_count_ends_only_on_an_empty_page() {
+async fn by_offset_limit_with_no_count_ends_only_on_an_empty_page() {
     let script = Script::new();
     give(&script, list(&[1, 2]), None);
     give(&script, list(&[3]), None);
@@ -462,7 +462,7 @@ async fn c8_6_by_offset_limit_with_no_count_ends_only_on_an_empty_page() {
 }
 
 #[tokio::test]
-async fn c8_6_by_offset_limit_ends_on_an_empty_page_and_fails_at_the_largest_offset() {
+async fn by_offset_limit_ends_on_an_empty_page_and_fails_at_the_largest_offset() {
     let script = Script::new();
     give(&script, list(&[]), None);
     let (_, end) = every(shelf(&script).limited().count(5).pages(), &script).await;
@@ -480,7 +480,7 @@ async fn c8_6_by_offset_limit_ends_on_an_empty_page_and_fails_at_the_largest_off
 }
 
 #[tokio::test]
-async fn c8_6_by_offset_limit_counts_an_unset_offset_as_zero_whatever_the_default_of_its_type() {
+async fn by_offset_limit_counts_an_unset_offset_as_zero_whatever_the_default_of_its_type() {
     let script = Script::new();
     give(&script, list(&[1, 2]), None);
     give(&script, list(&[3]), None);
@@ -496,7 +496,7 @@ async fn c8_6_by_offset_limit_counts_an_unset_offset_as_zero_whatever_the_defaul
 }
 
 #[tokio::test]
-async fn c8_6_a_statement_has_authority_over_the_count_of_by_offset_limit() {
+async fn a_statement_has_authority_over_the_count_of_by_offset_limit() {
     let script = Script::new();
     give(
         &script,
@@ -522,7 +522,7 @@ async fn c8_6_a_statement_has_authority_over_the_count_of_by_offset_limit() {
 }
 
 #[tokio::test]
-async fn c8_6_a_statement_that_says_more_on_an_empty_page_of_by_offset_limit_is_a_mismatch() {
+async fn a_statement_that_says_more_on_an_empty_page_of_by_offset_limit_is_a_mismatch() {
     let script = Script::new();
     give(
         &script,
@@ -540,7 +540,7 @@ async fn c8_6_a_statement_that_says_more_on_an_empty_page_of_by_offset_limit_is_
 // by_page --------------------------------------------------------------------------------
 
 #[tokio::test]
-async fn c8_6_by_page_takes_an_unset_page_as_the_first_and_ends_on_an_empty_page() {
+async fn by_page_takes_an_unset_page_as_the_first_and_ends_on_an_empty_page() {
     let script = Script::new();
     give(&script, list(&[1]), None);
     give(&script, list(&[2]), None);
@@ -555,7 +555,7 @@ async fn c8_6_by_page_takes_an_unset_page_as_the_first_and_ends_on_an_empty_page
 }
 
 #[tokio::test]
-async fn c8_6_by_page_at_the_largest_page_number_is_a_mismatch() {
+async fn by_page_at_the_largest_page_number_is_a_mismatch() {
     let script = Script::new();
     give(&script, list(&[1]), None);
     let (pages, end) = every(shelf(&script).numbered().page(255).pages(), &script).await;
@@ -567,7 +567,7 @@ async fn c8_6_by_page_at_the_largest_page_number_is_a_mismatch() {
 // by_cursor --------------------------------------------------------------------------------
 
 #[tokio::test]
-async fn c8_6_by_cursor_follows_a_cursor_past_an_empty_page_and_ends_without_one() {
+async fn by_cursor_follows_a_cursor_past_an_empty_page_and_ends_without_one() {
     let script = Script::new();
     give(
         &script,
@@ -594,7 +594,7 @@ async fn c8_6_by_cursor_follows_a_cursor_past_an_empty_page_and_ends_without_one
 }
 
 #[tokio::test]
-async fn c8_6_by_cursor_that_gives_the_cursor_just_sent_is_a_mismatch() {
+async fn by_cursor_that_gives_the_cursor_just_sent_is_a_mismatch() {
     let script = Script::new();
     give(
         &script,
@@ -616,8 +616,7 @@ async fn c8_6_by_cursor_that_gives_the_cursor_just_sent_is_a_mismatch() {
 // by_next_url --------------------------------------------------------------------------------
 
 #[tokio::test]
-async fn c8_6_by_next_url_resolves_a_relative_url_follows_it_past_an_empty_page_and_ends_without_one(
-) {
+async fn by_next_url_resolves_a_relative_url_follows_it_past_an_empty_page_and_ends_without_one() {
     let script = Script::new();
     give(
         &script,
@@ -637,7 +636,7 @@ async fn c8_6_by_next_url_resolves_a_relative_url_follows_it_past_an_empty_page_
 }
 
 #[tokio::test]
-async fn c8_6_by_next_url_at_another_origin_is_a_build_error() {
+async fn by_next_url_at_another_origin_is_a_build_error() {
     let script = Script::new();
     give(
         &script,
@@ -651,7 +650,7 @@ async fn c8_6_by_next_url_at_another_origin_is_a_build_error() {
 }
 
 #[tokio::test]
-async fn c8_6_by_next_url_that_gives_the_url_just_sent_is_a_mismatch() {
+async fn by_next_url_that_gives_the_url_just_sent_is_a_mismatch() {
     let script = Script::new();
     give(
         &script,
@@ -666,8 +665,7 @@ async fn c8_6_by_next_url_that_gives_the_url_just_sent_is_a_mismatch() {
 // by_link ----------------------------------------------------------------------------------
 
 #[tokio::test]
-async fn c8_6_by_link_follows_next_past_an_empty_page_skips_an_anchored_link_and_ends_without_one()
-{
+async fn by_link_follows_next_past_an_empty_page_skips_an_anchored_link_and_ends_without_one() {
     let script = Script::new();
     give(&script, list(&[]), Some(r#"</links?p=2>; rel="next""#));
     give(
@@ -686,7 +684,7 @@ async fn c8_6_by_link_follows_next_past_an_empty_page_skips_an_anchored_link_and
 }
 
 #[tokio::test]
-async fn c8_6_by_link_with_an_unreadable_field_is_a_mismatch_not_the_end() {
+async fn by_link_with_an_unreadable_field_is_a_mismatch_not_the_end() {
     for field in [
         r#"</links?p=2>; rel="next"#,
         r#"</links?p=2; rel="next""#,
@@ -706,7 +704,7 @@ async fn c8_6_by_link_with_an_unreadable_field_is_a_mismatch_not_the_end() {
 }
 
 #[tokio::test]
-async fn c8_6_by_link_at_another_origin_is_a_build_error_and_the_url_just_sent_a_mismatch() {
+async fn by_link_at_another_origin_is_a_build_error_and_the_url_just_sent_a_mismatch() {
     let script = Script::new();
     give(
         &script,
@@ -734,7 +732,7 @@ fn totalled(items: &[u64], total: i64) -> serde_json::Value {
 }
 
 #[tokio::test]
-async fn c8_6_by_offset_total_counts_an_unset_offset_as_zero_whatever_the_default_of_its_type() {
+async fn by_offset_total_counts_an_unset_offset_as_zero_whatever_the_default_of_its_type() {
     let script = Script::new();
     give(&script, totalled(&[1, 2, 3], 5), None);
     give(&script, totalled(&[4, 5], 5), None);
@@ -748,7 +746,7 @@ async fn c8_6_by_offset_total_counts_an_unset_offset_as_zero_whatever_the_defaul
 }
 
 #[tokio::test]
-async fn c8_6_by_offset_total_ends_when_the_total_is_reached_passed_or_below_the_offset() {
+async fn by_offset_total_ends_when_the_total_is_reached_passed_or_below_the_offset() {
     for (start, items, total) in [
         (None, &[1, 2][..], 2),
         (None, &[1, 2, 3][..], 2),
@@ -774,7 +772,7 @@ async fn c8_6_by_offset_total_ends_when_the_total_is_reached_passed_or_below_the
 }
 
 #[tokio::test]
-async fn c8_6_by_offset_total_reads_a_total_that_changes_between_pages() {
+async fn by_offset_total_reads_a_total_that_changes_between_pages() {
     let script = Script::new();
     give(&script, totalled(&[1, 2], 10), None);
     give(&script, totalled(&[3, 4], 4), None);
@@ -786,7 +784,7 @@ async fn c8_6_by_offset_total_reads_a_total_that_changes_between_pages() {
 }
 
 #[tokio::test]
-async fn c8_6_by_offset_total_that_cannot_be_read_is_a_mismatch() {
+async fn by_offset_total_that_cannot_be_read_is_a_mismatch() {
     for body in [totalled(&[1], -4), page(&[1])] {
         let script = Script::new();
         give(&script, body, None);
@@ -797,7 +795,7 @@ async fn c8_6_by_offset_total_that_cannot_be_read_is_a_mismatch() {
 }
 
 #[tokio::test]
-async fn c8_6_by_offset_total_with_an_offset_that_cannot_be_read_is_a_mismatch() {
+async fn by_offset_total_with_an_offset_that_cannot_be_read_is_a_mismatch() {
     let script = Script::new();
     give(&script, totalled(&[1], 50), None);
     let (pages, end) = every(shelf(&script).signed_totals().start(-3).pages(), &script).await;
@@ -807,7 +805,7 @@ async fn c8_6_by_offset_total_with_an_offset_that_cannot_be_read_is_a_mismatch()
 }
 
 #[tokio::test]
-async fn c8_6_by_offset_total_that_overflows_is_a_mismatch() {
+async fn by_offset_total_that_overflows_is_a_mismatch() {
     let script = Script::new();
     give(&script, totalled(&[1, 2, 3], i64::MAX), None);
     let (_, end) = every(shelf(&script).totals().start(u64::MAX - 1).pages(), &script).await;
@@ -821,7 +819,7 @@ async fn c8_6_by_offset_total_that_overflows_is_a_mismatch() {
 }
 
 #[tokio::test]
-async fn c8_6_by_offset_total_with_an_empty_page_below_the_total_is_a_mismatch() {
+async fn by_offset_total_with_an_empty_page_below_the_total_is_a_mismatch() {
     let script = Script::new();
     give(&script, totalled(&[1, 2], 5), None);
     give(&script, totalled(&[], 5), None);
@@ -833,7 +831,7 @@ async fn c8_6_by_offset_total_with_an_empty_page_below_the_total_is_a_mismatch()
 // only_when_set ------------------------------------------------------------------------
 
 #[tokio::test]
-async fn c8_6_a_gate_reads_the_call_that_fetched_each_page_after_its_edits() {
+async fn a_gate_reads_the_call_that_fetched_each_page_after_its_edits() {
     let script = Script::new();
     give(
         &script,
@@ -855,7 +853,7 @@ async fn c8_6_a_gate_reads_the_call_that_fetched_each_page_after_its_edits() {
 // stop_on_short_page ---------------------------------------------------------------------
 
 #[tokio::test]
-async fn c8_6_an_omitted_count_uses_the_default_to_stop_without_sending_it() {
+async fn an_omitted_count_uses_the_default_to_stop_without_sending_it() {
     let script = Script::new();
     let first: Vec<_> = (1..=20).collect();
     give(&script, list(&first), None);
@@ -870,7 +868,7 @@ async fn c8_6_an_omitted_count_uses_the_default_to_stop_without_sending_it() {
 }
 
 #[tokio::test]
-async fn c8_6_a_short_page_rule_whose_count_or_default_is_not_a_number_of_items_stops_nothing() {
+async fn a_short_page_rule_whose_count_or_default_is_not_a_number_of_items_stops_nothing() {
     for count in [None, Some(-5)] {
         let script = Script::new();
         give(
@@ -915,7 +913,7 @@ fn stated_pages(script: &Script) {
 }
 
 #[tokio::test]
-async fn c8_6_a_paging_turned_into_a_function_decides_as_before() {
+async fn a_paging_turned_into_a_function_decides_as_before() {
     let script = Script::new();
     stated_pages(&script);
     let (as_value, value_end) = every(shelf(&script).stated().pages(), &script).await;
@@ -937,7 +935,7 @@ async fn c8_6_a_paging_turned_into_a_function_decides_as_before() {
 }
 
 #[tokio::test]
-async fn c8_6_a_function_of_the_authors_made_a_paging_takes_its_rules() {
+async fn a_function_of_the_authors_made_a_paging_takes_its_rules() {
     let script = Script::new();
     stated_pages(&script);
     let (pages, end) = every(shelf(&script).own_fn().pages(), &script).await;
@@ -950,7 +948,7 @@ async fn c8_6_a_function_of_the_authors_made_a_paging_takes_its_rules() {
 }
 
 #[tokio::test]
-async fn c8_6_an_outer_no_more_around_a_converted_pager_skips_its_statements() {
+async fn an_outer_no_more_around_a_converted_pager_skips_its_statements() {
     let before = inner_read();
     let script = Script::new();
     give(
@@ -966,7 +964,7 @@ async fn c8_6_an_outer_no_more_around_a_converted_pager_skips_its_statements() {
 }
 
 #[tokio::test]
-async fn c8_6_an_outer_short_page_rule_ends_a_list_that_a_converted_pager_says_goes_on() {
+async fn an_outer_short_page_rule_ends_a_list_that_a_converted_pager_says_goes_on() {
     let script = Script::new();
     give(
         &script,
@@ -981,7 +979,7 @@ async fn c8_6_an_outer_short_page_rule_ends_a_list_that_a_converted_pager_says_g
 }
 
 #[tokio::test]
-async fn c8_6_a_pager_of_the_authors_keeps_its_state_for_one_walk() {
+async fn a_pager_of_the_authors_keeps_its_state_for_one_walk() {
     for twice in 0..2 {
         let script = Script::new();
         give(
@@ -1006,7 +1004,7 @@ async fn c8_6_a_pager_of_the_authors_keeps_its_state_for_one_walk() {
 }
 
 #[tokio::test]
-async fn c8_6_a_pager_of_the_authors_made_a_paging_takes_its_rules() {
+async fn a_pager_of_the_authors_made_a_paging_takes_its_rules() {
     let script = Script::new();
     give(
         &script,
@@ -1031,7 +1029,7 @@ async fn c8_6_a_pager_of_the_authors_made_a_paging_takes_its_rules() {
 }
 
 #[tokio::test]
-async fn c8_6_a_pager_of_the_authors_that_fails_gives_the_page_then_its_error_then_the_end() {
+async fn a_pager_of_the_authors_that_fails_gives_the_page_then_its_error_then_the_end() {
     let script = Script::new();
     give(
         &script,
@@ -1053,7 +1051,7 @@ async fn c8_6_a_pager_of_the_authors_that_fails_gives_the_page_then_its_error_th
 }
 
 #[tokio::test]
-async fn c8_6_a_box_of_a_pager_and_a_box_of_a_paging_are_pagers() {
+async fn a_box_of_a_pager_and_a_box_of_a_paging_are_pagers() {
     let script = Script::new();
     stated_pages(&script);
     let (pages, end) = every(shelf(&script).boxed().pages(), &script).await;
@@ -1071,7 +1069,7 @@ async fn c8_6_a_box_of_a_pager_and_a_box_of_a_paging_are_pagers() {
 }
 
 #[test]
-fn c8_6_a_paging_is_send_and_sync() {
+fn a_paging_is_send_and_sync() {
     fn send_sync<T: Send + Sync>() {}
     send_sync::<Paging<shelf::Call<shelf::Stated>>>();
     send_sync::<Paging<walk::walk::Call<walk::walk::List>>>();
@@ -1083,7 +1081,7 @@ fn c8_6_a_paging_is_send_and_sync() {
 const VALUE: &str = "zq7731";
 
 #[tokio::test]
-async fn c8_6_no_error_of_a_paging_shows_a_value_of_the_page() {
+async fn no_error_of_a_paging_shows_a_value_of_the_page() {
     use walk::{items, Base, Input, Inputs, Rule, Spec};
     let cursor = format!("{VALUE}c");
     let cases: Vec<(Spec, Inputs, walk::Reply)> = vec![

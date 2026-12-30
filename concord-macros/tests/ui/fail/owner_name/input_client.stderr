@@ -1,0 +1,13 @@
+error: name conflicts with an input owner
+       label: this name is already used by the client or a scope
+       help: rename this input, for example `client_value: String`; for each short entry `client;`, if any, write `"client" = client_value;`, which keeps the key `client` on the wire, and update its other references
+ --> tests/ui/fail/owner_name/input_client.rs:2:76
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch(client: String) { query { client; } } }
+  |                                                                            ^^^^^^
+
+error: this owner is declared here
+ --> tests/ui/fail/owner_name/input_client.rs:2:12
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch(client: String) { query { client; } } }
+  |            ^^^^^^^^

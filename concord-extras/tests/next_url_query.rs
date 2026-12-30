@@ -1,4 +1,4 @@
-//! C8.6: a next-page URL is sent as the server gave it, without its fragment. A URL with an empty
+//! A next-page URL is sent as the server gave it, without its fragment. A URL with an empty
 //! query (`/slice?`, `?&&`) is not the URL without one, in what is sent and in the comparison with
 //! the request just sent. A call given a URL with `at_url` goes out the same way.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
@@ -91,7 +91,7 @@ async fn walk(mut items: concord::page::Items<String>) -> Result<Vec<String>, co
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_a_next_url_with_an_empty_query_is_sent_with_it() {
+async fn a_next_url_with_an_empty_query_is_sent_with_it() {
     for linked in [false, true] {
         let (graph, sent) = server("/slice?");
         let pages = if linked {
@@ -110,7 +110,7 @@ async fn c8_6_a_next_url_with_an_empty_query_is_sent_with_it() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_an_empty_query_on_the_current_path_is_not_the_request_just_sent() {
+async fn an_empty_query_on_the_current_path_is_not_the_request_just_sent() {
     for next in ["?", "?&&"] {
         for linked in [false, true] {
             let (graph, sent) = server(next);
@@ -137,7 +137,7 @@ async fn c8_6_an_empty_query_on_the_current_path_is_not_the_request_just_sent() 
 /// comparison with the request just sent leaves the secret out but keeps the empty parts: `?&token=v`
 /// is not `?token=v`. A next URL that changes only the secret is still the request just sent.
 #[tokio::test(start_paused = true)]
-async fn c8_6_an_empty_query_with_a_secret_key_is_not_the_request_just_sent() {
+async fn an_empty_query_with_a_secret_key_is_not_the_request_just_sent() {
     for (next, second) in [("?", "?&token=v"), ("?&&", "?&&&token=v")] {
         for linked in [false, true] {
             let (graph, sent) = server(next);
@@ -177,7 +177,7 @@ async fn c8_6_an_empty_query_with_a_secret_key_is_not_the_request_just_sent() {
 
 /// A URL that has only a path gets the secret written again too, in pages and outside them.
 #[tokio::test(start_paused = true)]
-async fn c8_6_a_url_with_only_a_path_gets_the_secret_key_again() {
+async fn a_url_with_only_a_path_gets_the_secret_key_again() {
     use concord::page::Call;
     let (graph, sent) = server("/slice");
     walk(graph.keyed().token("v").pages().items())
@@ -195,7 +195,7 @@ async fn c8_6_a_url_with_only_a_path_gets_the_secret_key_again() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_a_next_url_without_a_query_or_with_a_fragment_is_sent_as_given() {
+async fn a_next_url_without_a_query_or_with_a_fragment_is_sent_as_given() {
     for (next, expected) in [
         ("/slice", "https://api.test/slice"),
         ("/slice?a=1#part", "https://api.test/slice?a=1"),
@@ -210,7 +210,7 @@ async fn c8_6_a_next_url_without_a_query_or_with_a_fragment_is_sent_as_given() {
 /// The same builder makes a call given a URL with `at_url`, outside pages: each form goes out as
 /// given, without its fragment. A call without `at_url` has no query.
 #[tokio::test(start_paused = true)]
-async fn c8_6_a_call_given_a_url_sends_its_query_as_given() {
+async fn a_call_given_a_url_sends_its_query_as_given() {
     use concord::page::Call;
     for (url, expected) in [
         ("/slice", "https://api.test/slice"),
@@ -228,12 +228,12 @@ async fn c8_6_a_call_given_a_url_sends_its_query_as_given() {
     assert_eq!(sent.lock().unwrap()[0], "https://api.test/v1.0/users");
 }
 
-/// An `edit_request` that moves the host, with a pager that uses `at_url` (C8.4, C8.6). What each
-/// case does, for the reason an author can read in C8.6: a next URL is checked against
+/// An `edit_request` that moves the host, with a pager that uses `at_url`. What each
+/// case does: a next URL is checked against
 /// the origin the call builds from its base, before the edits; a relative one is first resolved
 /// against the URL of the response, which the edit had moved.
 #[tokio::test(start_paused = true)]
-async fn c8_6_a_host_moving_edit_with_a_next_url_checks_the_origin_the_call_builds() {
+async fn a_host_moving_edit_with_a_next_url_checks_the_origin_the_call_builds() {
     for (next, second) in [
         ("https://api.test/slice", Some("https://moved.test/slice")),
         ("/slice", None),

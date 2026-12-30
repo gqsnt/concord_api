@@ -113,7 +113,7 @@ mod tests {
     use super::Secret;
 
     #[test]
-    fn c8_3_it_gives_its_text_only_when_asked() {
+    fn it_gives_its_text_only_when_asked() {
         let key = Secret::new("s3cr3t");
         assert_eq!(&*key.expose(), "s3cr3t");
         assert_eq!(format!("{key:?}"), "Secret(…)");
@@ -121,7 +121,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_3_a_replaced_text_reaches_every_clone_and_no_text_already_exposed() {
+    fn a_replaced_text_reaches_every_clone_and_no_text_already_exposed() {
         let key = Secret::new("old");
         let clone = key.clone();
         let also = Secret::from(&key);
@@ -133,7 +133,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_3_text_becomes_a_secret() {
+    fn text_becomes_a_secret() {
         for key in [
             Secret::from("k"),
             Secret::from(String::from("k")),

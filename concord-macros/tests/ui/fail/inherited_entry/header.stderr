@@ -1,0 +1,13 @@
+error: header `x-mode` is already set by an ancestor
+       label: replacement requires `override`
+       help: write `override "X-Mode" = "two";`
+ --> tests/ui/fail/inherited_entry/header.rs:2:120
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; headers { "x-mode" = "one"; } GET fetch() { headers { "X-Mode" = "tw...
+  |                                                                                                                        ^^^^^^^^
+
+error: the inherited header is set here
+ --> tests/ui/fail/inherited_entry/header.rs:2:76
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; headers { "x-mode" = "one"; } GET fetch() { headers { "X-Mode" = "tw...
+  |                                                                            ^^^^^^^^

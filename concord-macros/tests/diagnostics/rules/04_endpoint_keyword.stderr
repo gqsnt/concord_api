@@ -1,7 +1,0 @@
-error: keywords and raw identifiers cannot name endpoints
-       label: a Rust keyword or raw identifier
-       help: rename the endpoint `r#fn` to `fn_value`
- --> tests/diagnostics/rules/04_endpoint_keyword.rs:2:70
-  |
-2 |     client Workshop { base "https://workshop.test"; read Reader; GET r#fn(); }
-  |                                                                      ^^^^

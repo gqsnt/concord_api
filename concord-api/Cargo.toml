@@ -6,12 +6,12 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Typed HTTP API clients from one nested description. The crate to depend on: the macro, the engine and the shipped readers, writers and pagers."
-readme = "README.md"
-autobenches = false # The opt-in tools/measure package owns the counting allocator harness.
+documentation = "https://docs.rs/concord-api"
+description = "Describe an HTTP API once, as a tree, and call it as typed Rust."
+readme = "../README.md"
 keywords = ["http", "client", "api", "rest", "macro"]
 categories = ["web-programming::http-client", "api-bindings"]
-include = ["/src/**", "/README.md", "/CHANGELOG.md", "/LICENSE*"]
+include = ["/src/**", "/LICENSE*"]
 
 # docs.rs builds the pages with every feature on, and `--cfg docsrs` marks each item with the feature it needs.
 [package.metadata.docs.rs]
@@ -25,11 +25,10 @@ name = "concord"
 workspace = true
 
 [dependencies]
-# Exact versions (`=x.y.z`): concord-core and concord-macros must be the same release (C10.9).
-# concord-extras is pinned too: a release candidate promises no compatibility with another one.
-concord-core = { path = "../concord-core", version = "=5.0.0", default-features = false }
-concord-macros = { path = "../concord-macros", version = "=5.0.0" }
-concord-extras = { path = "../concord-extras", version = "=5.0.0", default-features = false }
+# Generated code uses hidden items of the core, so the crates are always the same release.
+concord-core = { path = "../concord-core", version = "=1.0.0", default-features = false }
+concord-macros = { path = "../concord-macros", version = "=1.0.0" }
+concord-extras = { path = "../concord-extras", version = "=1.0.0", default-features = false }
 
 [features]
 default = ["json", "form", "rustls", "http2", "system-proxy"]
@@ -59,13 +58,7 @@ deflate = ["concord-core/deflate"]
 socks = ["concord-core/socks"]
 
 [dev-dependencies]
-# The front-page example and `examples/` run against fake(), without a network socket.
-# `test-util`: `examples/bookshop` runs on virtual time (`start_paused`).
-tokio = { workspace = true, features = ["test-util", "fs"] }
-# `examples/errors.rs` reads the API's problem into a type of its own.
-serde.workspace = true
-# `examples/bookshop` plays the server with `Script`, a transport with virtual time.
 concord-testkit = { path = "../concord-testkit" }
-
-# The file-upload rustdoc opens a new asynchronous file stream on each attempt.
+serde.workspace = true
+tokio = { workspace = true, features = ["test-util", "fs"] }
 tokio-util = { version = "0.7", features = ["io"] }

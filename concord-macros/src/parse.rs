@@ -268,7 +268,7 @@ fn signature(input: ParseStream<'_>) -> syn::Result<Signature> {
     let mut spread_seen = false;
     while !content.is_empty() {
         if content.peek(Token![..]) {
-            // Client/part spreads are retained for resolve's message 37.
+            // Client/part spreads are kept: `resolve` reports them.
             entries.push(Parameter::Spread(Spread {
                 dots: content.parse()?,
                 name: content.call(Ident::parse_any)?,
@@ -528,7 +528,7 @@ fn placement(word: &str, kind: &NodeKind, line: &Written) -> Option<diag::Messag
         };
         return Some(diag::requires_endpoint(line, word, node));
     }
-    // Part contents belong to message 37 in resolve, including problem and
+    // `resolve` reports what a part cannot hold, including problem and
     // middleware; the parser keeps them without applying the tree placement rule.
     if matches!(kind, NodeKind::Scope | NodeKind::Endpoint(_)) {
         match word {

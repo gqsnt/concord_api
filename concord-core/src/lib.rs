@@ -1,17 +1,11 @@
-//! The core of Concord: the traits and the engine behind the clients that `concord::api!` generates.
+//! The traits and the engine of Concord.
 //!
-//! Applications depend on the crate `concord-api`, which re-exports this crate, the macro and the
-//! shipped implementations. This crate knows **no format, no scheme and no pager**: it provides the
-//! traits they are built with. What `concord` ships (`json`, `Json`, `by_offset`, …) lives in
-//! `concord-extras` and uses public extension traits and helpers. The Tower adapter also uses a
-//! hidden helper of the engine for the URL of a response; `gzip` reads the body's content
-//! type through the public [`Body::get_content_type`] accessor.
+//! Applications depend on the crate `concord-api`, which re-exports what they need from this one,
+//! next to the macro `api!` and the shipped formats, pagers and middleware.
 //!
-//! The engine builds requests, sends them through middleware and a transport, applies
-//! retry policies and the call's timeouts, reads responses, and walks pages. Readers, transports,
-//! middleware and pagers use the same public traits as the shipped implementations.
-//!
-//! The surface in one page:
+//! Depend on `concord-core` directly to publish a reader, a pager, a middleware or a transport for
+//! others to use. This crate has no format, no authentication scheme and no pager of its own, and
+//! no default features: it does not choose a TLS stack for the applications that use yours.
 //!
 //! | Module | What it holds |
 //! |---|---|
@@ -36,7 +30,6 @@
 #![warn(missing_debug_implementations)]
 
 /// What generated code is made of. **Not public API:** it can change in any release.
-/// The doors of Concord are the public traits and methods, not this module.
 #[doc(hidden)]
 pub mod __private;
 pub mod answer;
@@ -54,7 +47,7 @@ pub mod secret;
 pub mod transport;
 
 #[cfg(test)]
-mod engine_contracts;
+mod engine_tests;
 
 pub use answer::{Answer, Headers};
 pub use base::Base;
@@ -85,7 +78,7 @@ pub use bytes;
 /// 1024 bytes.
 pub const KIB: usize = 1024;
 /// 1024 × 1024 bytes.
-// PANIC-SAFETY: These constant byte limits fit usize on supported 32/64-bit targets.
+// These constant byte limits fit usize on supported 32/64-bit targets.
 pub const MIB: usize = 1024 * 1024;
 
 /// A call in flight: the future that `send()`, `send_full()` and `send_raw()` return, and that

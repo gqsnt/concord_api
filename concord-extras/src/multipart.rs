@@ -175,7 +175,7 @@ impl Multipart {
             let mut index = 0u128;
             self.finish_with(|| {
                 let boundary = format!("concord-{index:032x}");
-                // PANIC-SAFETY: Each colliding candidate needs a distinct stored substring; at most isize::MAX can exist, below u128::MAX.
+                // Each colliding candidate needs a distinct stored substring; at most isize::MAX can exist, below u128::MAX.
                 index += 1;
                 Ok(boundary)
             })
@@ -234,7 +234,7 @@ fn quoted(text: &str) -> String {
     text.replace('"', "%22")
 }
 fn contains(bytes: &[u8], boundary: &[u8]) -> bool {
-    // PANIC-SAFETY: Both generated boundary forms have a nonzero fixed length of 40 bytes.
+    // Both generated boundary forms have a nonzero fixed length of 40 bytes.
     bytes.windows(boundary.len()).any(|b| b == boundary)
 }
 fn checked(stream: BodyStream, boundary: Vec<u8>) -> BodyStream {
@@ -263,10 +263,10 @@ pub(crate) fn checked_as(stream: BodyStream, boundary: Vec<u8>, kind: io::ErrorK
                             )
                             .into());
                         }
-                        // PANIC-SAFETY: Both generated boundary forms have a nonzero fixed length of 40 bytes.
+                        // Both generated boundary forms have a nonzero fixed length of 40 bytes.
                         let count = kept.len().saturating_sub(boundary.len() - 1);
                         if count > 0 {
-                            // PANIC-SAFETY: count is computed by saturating subtraction from kept.len(), so it cannot exceed that length.
+                            // count is computed by saturating subtraction from kept.len(), so it cannot exceed that length.
                             let rest = kept.split_off(count);
                             return Ok(Some((Bytes::from(kept), (stream, rest, boundary, false))));
                         }
@@ -293,7 +293,7 @@ mod tests {
         Ok(bytes)
     }
     #[test]
-    fn c2_16_rfc_7578_bytes_and_quoted_names() {
+    fn rfc_7578_bytes_and_quoted_names() {
         let body = multipart()
             .text("chat\"id", "7")
             .file("photo", "a\".jpg", "image/jpeg", vec![0, 1, 255])
@@ -470,7 +470,7 @@ mod tests {
     }
 
     #[test]
-    fn c2_16_every_control_is_rejected_in_field_and_file_names() {
+    fn every_control_is_rejected_in_field_and_file_names() {
         for control in (0u8..=31).chain(std::iter::once(127)) {
             let name = format!("before{}after", char::from(control));
             assert!(

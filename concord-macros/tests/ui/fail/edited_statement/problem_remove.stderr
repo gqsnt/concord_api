@@ -1,0 +1,7 @@
+error: `override` and `remove` cannot be used on `problem`
+       label: edit keyword on a whole statement
+       help: declare `problem` with the intended value, without `override` or `remove`; change ancestor declarations if needed
+ --> tests/ui/fail/edited_statement/problem_remove.rs:2:23
+  |
+2 |     client Workshop { remove problem Issue read Reader; }
+  |                       ^^^^^^

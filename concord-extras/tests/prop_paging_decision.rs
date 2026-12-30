@@ -1,6 +1,5 @@
-//! C8.4 and C8.6: the decision for one page, including its next call and any deferred error.
+//! The decision for one page, including its next call and any deferred error.
 
-// PANIC-SAFETY: Generated indices and test helpers belong to a test executable; failures report a case.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use concord::error::Kind;
@@ -761,7 +760,7 @@ fn walks() -> impl Strategy<Value = Walk> {
 }
 
 #[test]
-fn c8_6_one_page_follows_the_decision_order() {
+fn one_page_follows_the_decision_order() {
     // Keep the decision sample size even when the workspace runs other properties with fewer cases.
     let mut runner = TestRunner::new(ProptestConfig {
         cases: 6_804,

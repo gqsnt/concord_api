@@ -1,0 +1,7 @@
+error: a HEAD endpoint with a return type requires a success status arm
+       label: no arm matches a 2xx status
+       help: add a `status` block with a success arm that returns the declared type without binding `body`
+ --> tests/ui/fail/head_success/head.rs:2:79
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; HEAD fetch() -> u8; }
+  |                                                                               ^^^^^

@@ -1,0 +1,7 @@
+error: no reader applies to this response body
+       label: no `read` is declared here or inherited
+       help: declare the intended reader with `read` on this endpoint or an ancestor
+ --> tests/ui/fail/missing_reader/arm.rs:2:92
+  |
+2 |     client Workshop { base "https://workshop.test"; GET fetch() -> Record { status { 2xx { body } => body } } }
+  |                                                                                            ^^^^

@@ -1,7 +1,0 @@
-error: unknown field `bodi` in a status arm
-       label: expected `body`, `headers`, or `status`
-       help: write `404 { body: bodi } => document_404::<GetReply>(bodi)?`
-  --> tests/diagnostics/api/m34_bodi.rs:31:32
-   |
-31 |                 status { 404 { bodi } => document_404::<GetReply>(bodi)? }
-   |                                ^^^^

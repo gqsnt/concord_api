@@ -1,4 +1,4 @@
-//! C8.6: a `Paging` decides in one fixed order, whatever the order in which its methods are
+//! A `Paging` decides in one fixed order, whatever the order in which its methods are
 //! written. For generated rules, pages and inputs, every order of the methods sends the same
 //! requests, gives the same pages and items, ends the same way, and calls the same functions of
 //! the author's the same number of times. The one exception is the edits of `map_next`, which
@@ -158,7 +158,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    fn c8_6_the_order_of_the_methods_changes_nothing_but_the_order_of_the_edits(
+    fn the_order_of_the_methods_changes_nothing_but_the_order_of_the_edits(
         base in base(),
         (written, shuffled) in orders(),
         inputs in inputs(),
@@ -174,7 +174,7 @@ proptest! {
     }
 
     #[test]
-    fn c8_6_two_edits_written_the_other_way_round_change_only_the_edited_input(
+    fn two_edits_written_the_other_way_round_change_only_the_edited_input(
         base in base(),
         (written, _) in orders(),
         inputs in inputs(),

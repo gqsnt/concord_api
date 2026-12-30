@@ -1,0 +1,51 @@
+[package]
+name = "integration"
+edition.workspace = true
+version.workspace = true
+publish = false
+description = "Behaviour of generated clients, over scripted transports and local servers."
+
+[lib]
+name = "clients"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+concord = { package = "concord-api", path = "../../concord-api", features = [
+    "auth",
+    "gzip-body",
+    "limit",
+    "multipart",
+    "rotating",
+    "sign",
+    "tower",
+] }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+concord-testkit = { path = "../../concord-testkit" }
+tokio = { workspace = true, features = ["net", "sync", "test-util"] }
+bytes.workspace = true
+futures-core.workspace = true
+http.workspace = true
+reqwest.workspace = true
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+# Captures what Concord and the HTTP library log, to check that no secret is in it.
+log = "0.4"
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+# Makes compressed responses without holding their expanded bodies.
+flate2 = "1"
+# An independent computation of AWS Signature Version 4, to check every signed request.
+hex = "0.4"
+hmac = "0.13"
+sha2 = "0.11"
+# The server of `tests/wire`: HTTP/1.1 and HTTP/2 on 127.0.0.1.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "tokio", "multipart", "query"] }
+tower-http = { version = "0.6.11", default-features = false, features = ["compression-gzip"] }
+
+[features]
+gzip = ["concord/gzip"]
+deflate = ["concord/deflate"]
+socks = ["concord/socks"]

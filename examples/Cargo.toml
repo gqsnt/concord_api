@@ -1,0 +1,45 @@
+[package]
+name = "examples"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dev-dependencies]
+concord = { package = "concord-api", path = "../concord-api", features = ["auth", "limit"] }
+concord-testkit = { path = "../concord-testkit" }
+serde.workspace = true
+tokio = { workspace = true, features = ["fs", "test-util"] }
+tokio-util = { version = "0.7", features = ["io"] }
+
+[[example]]
+name = "github"
+path = "github.rs"
+
+[[example]]
+name = "pull_request"
+path = "pull_request.rs"
+
+[[example]]
+name = "pagination"
+path = "pagination.rs"
+
+[[example]]
+name = "errors"
+path = "errors.rs"
+
+[[example]]
+name = "uploads"
+path = "uploads.rs"
+
+[[example]]
+name = "rate_limits"
+path = "rate_limits.rs"
+
+[[example]]
+name = "token_renewal"
+path = "token_renewal.rs"

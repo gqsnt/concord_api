@@ -134,7 +134,7 @@ fn verify(
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_9_each_attempt_signs_the_edited_request_again_after_time_moves() {
+async fn each_attempt_signs_the_edited_request_again_after_time_moves() {
     let script = Script::new();
     script.answer(503).header("retry-after", "2");
     script.answer(200).body("ok");
@@ -183,7 +183,7 @@ async fn c12_9_each_attempt_signs_the_edited_request_again_after_time_moves() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_9_whole_credential_replacement_reaches_every_clone_on_the_next_attempt() {
+async fn whole_credential_replacement_reaches_every_clone_on_the_next_attempt() {
     #[derive(Clone)]
     struct Rotate {
         script: Script,
@@ -250,7 +250,7 @@ async fn c12_9_whole_credential_replacement_reaches_every_clone_on_the_next_atte
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_9_concurrent_replacement_keeps_each_signature_on_one_credential_set() {
+async fn concurrent_replacement_keeps_each_signature_on_one_credential_set() {
     let first = Credentials::new("FIRST", "first-key").session_token("first-token");
     let second = Credentials::new("SECOND", "second-key").session_token("second-token");
     let credentials = Credentials::new("FIRST", "first-key").session_token("first-token");
@@ -320,7 +320,7 @@ async fn c12_9_concurrent_replacement_keeps_each_signature_on_one_credential_set
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_9_stale_signing_fields_and_transport_headers_are_handled() {
+async fn stale_signing_fields_and_transport_headers_are_handled() {
     let script = Script::new();
     script.answer(200).body("ok");
     let signer = SigV4::new(
@@ -416,7 +416,7 @@ fn stream(polls: Arc<AtomicUsize>) -> Body {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_10_streams_are_refused_without_polling_or_sending() {
+async fn streams_are_refused_without_polling_or_sending() {
     for known_length in [false, true] {
         let script = Script::new();
         let polls = Arc::new(AtomicUsize::new(0));
@@ -442,7 +442,7 @@ async fn c12_10_streams_are_refused_without_polling_or_sending() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_10_unsigned_streams_require_explicit_https_and_are_sent_once() {
+async fn unsigned_streams_require_explicit_https_and_are_sent_once() {
     let script = Script::new();
     script.answer(503).read_upload();
     let polls = Arc::new(AtomicUsize::new(0));
@@ -503,7 +503,7 @@ async fn c12_10_unsigned_streams_require_explicit_https_and_are_sent_once() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_10_wrong_origin_is_refused_before_invalid_credentials_are_used() {
+async fn wrong_origin_is_refused_before_invalid_credentials_are_used() {
     for target in [
         "http://s3.test/prefix",
         "https://other.test/prefix",
@@ -534,7 +534,7 @@ async fn c12_10_wrong_origin_is_refused_before_invalid_credentials_are_used() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_10_invalid_requests_are_typed_and_never_reach_the_transport() {
+async fn invalid_requests_are_typed_and_never_reach_the_transport() {
     for mode in 0..7 {
         let script = Script::new();
         let error = Api::new(base(), signer())
@@ -601,7 +601,7 @@ async fn c12_10_invalid_requests_are_typed_and_never_reach_the_transport() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_10_large_payload_hashing_yields_and_drop_sends_nothing() {
+async fn large_payload_hashing_yields_and_drop_sends_nothing() {
     let script = Script::new();
     let api = Api::new(base(), signer()).with_transport(script.clone());
     let call = api.put(Body::new(vec![0; 256 * 1024], "application/octet-stream"));
@@ -614,7 +614,7 @@ async fn c12_10_large_payload_hashing_yields_and_drop_sends_nothing() {
 }
 
 #[test]
-fn c12_10_credentials_and_diagnostics_hide_values_and_retain_causes() {
+fn credentials_and_diagnostics_hide_values_and_retain_causes() {
     let input = Secret::new("snapshot-secret");
     let credentials = Credentials::new("ACCESS", input.clone());
     input.replace("changed-secret");
@@ -646,7 +646,7 @@ fn c12_10_credentials_and_diagnostics_hide_values_and_retain_causes() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_9_every_page_is_signed_with_its_own_query() {
+async fn every_page_is_signed_with_its_own_query() {
     let script = Script::new();
     script.answer(200).body(r#"{"next":"second"}"#);
     script.answer(200).body(r#"{"next":null}"#);
@@ -691,7 +691,7 @@ async fn c12_9_every_page_is_signed_with_its_own_query() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_9_query_spaces_literal_plus_and_empty_fields_are_signed_canonically() {
+async fn query_spaces_literal_plus_and_empty_fields_are_signed_canonically() {
     let script = Script::new();
     script.answer(200).body("ok");
     Api::new(base(), signer())
@@ -747,20 +747,20 @@ async fn refuses_framing(headers: &[(&'static str, &'static str)]) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_10_content_length_and_transfer_encoding_are_refused_together() {
+async fn content_length_and_transfer_encoding_are_refused_together() {
     refuses_framing(&[("content-length", "5"), ("transfer-encoding", "chunked")]).await;
 }
 #[tokio::test(start_paused = true)]
-async fn c12_10_content_length_must_equal_the_buffered_payload_length() {
+async fn content_length_must_equal_the_buffered_payload_length() {
     refuses_framing(&[("content-length", "3")]).await;
 }
 #[tokio::test(start_paused = true)]
-async fn c12_10_connection_cannot_name_the_authorization_header() {
+async fn connection_cannot_name_the_authorization_header() {
     refuses_framing(&[("connection", "Authorization")]).await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_10_unsigned_payload_is_refused_for_other_services_without_polling_or_sending() {
+async fn unsigned_payload_is_refused_for_other_services_without_polling_or_sending() {
     let script = Script::new();
     let polls = Arc::new(AtomicUsize::new(0));
     let signer = SigV4::new(
@@ -785,7 +785,7 @@ async fn c12_10_unsigned_payload_is_refused_for_other_services_without_polling_o
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_9_a_host_matching_the_url_is_accepted_and_signed() {
+async fn a_host_matching_the_url_is_accepted_and_signed() {
     let script = Script::new();
     script.answer(200).body("ok");
     Api::new(base(), signer())
@@ -813,7 +813,7 @@ async fn c12_9_a_host_matching_the_url_is_accepted_and_signed() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_9_signer_clones_share_credentials_and_sample_each_signing_time() {
+async fn signer_clones_share_credentials_and_sample_each_signing_time() {
     let credentials = credentials();
     let signer = SigV4::new(
         &base(),
@@ -891,27 +891,27 @@ async fn refuses_target(
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_10_queries_refuse_non_utf8_escapes_before_sending() {
+async fn queries_refuse_non_utf8_escapes_before_sending() {
     refuses_target("/", Some("q=%FF"), CanonicalPath::Preserve).await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_10_queries_refuse_incomplete_percent_escapes_before_sending() {
+async fn queries_refuse_incomplete_percent_escapes_before_sending() {
     refuses_target("/", Some("q=%"), CanonicalPath::Preserve).await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_10_preserved_paths_refuse_incomplete_percent_escapes_before_sending() {
+async fn preserved_paths_refuse_incomplete_percent_escapes_before_sending() {
     refuses_target("/a%", None, CanonicalPath::Preserve).await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_10_normalized_paths_refuse_incomplete_percent_escapes_before_sending() {
+async fn normalized_paths_refuse_incomplete_percent_escapes_before_sending() {
     refuses_target("/a%", None, CanonicalPath::NormalizeAndEncode).await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_9_preserved_paths_sign_non_utf8_escapes_as_written() {
+async fn preserved_paths_sign_non_utf8_escapes_as_written() {
     let script = Script::new();
     script.answer(200).body("ok");
     Api::new(base(), signer())
@@ -938,7 +938,7 @@ async fn c12_9_preserved_paths_sign_non_utf8_escapes_as_written() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_9_normalized_paths_sign_non_utf8_escapes_encoded_again() {
+async fn normalized_paths_sign_non_utf8_escapes_encoded_again() {
     let script = Script::new();
     script.answer(200).body("ok");
     let signer = SigV4::new(

@@ -195,7 +195,7 @@ impl Incoming {
         mut reserve: impl FnMut(&mut Vec<u8>, usize) -> Result<(), std::collections::TryReserveError>,
     ) -> Result<Bytes, ReadError> {
         let mut stream = self.stream;
-        // PANIC-SAFETY: usize is at most 64 bits on reqwest-supported targets; the cast cannot truncate.
+        // usize is at most 64 bits on reqwest-supported targets; the cast cannot truncate.
         if stream.announced.is_some_and(|length| length > limit as u64) {
             return Err(ReadError::limited(Bytes::new()));
         }
@@ -220,7 +220,7 @@ impl Incoming {
                         continue;
                     }
                     if let Some(bytes) = &mut joined {
-                        // PANIC-SAFETY: The preceding limit check bounds this sum by limit.
+                        // The preceding limit check bounds this sum by limit.
                         let needed = bytes.len() + piece.len();
                         if needed > bytes.capacity() {
                             let ceiling = announced
@@ -229,7 +229,7 @@ impl Incoming {
                                 .min(limit);
                             let capacity =
                                 needed.max(bytes.capacity().saturating_mul(2).min(ceiling));
-                            // PANIC-SAFETY: capacity >= needed > bytes.len() in this branch.
+                            // capacity >= needed > bytes.len() in this branch.
                             reserve(bytes, capacity)
                                 .map_err(|error| allocation_error(&stream, error))?;
                         }
@@ -237,7 +237,7 @@ impl Incoming {
                     } else if first.is_empty() {
                         first = piece;
                     } else {
-                        // PANIC-SAFETY: The preceding limit check bounds this sum by limit.
+                        // The preceding limit check bounds this sum by limit.
                         let needed = first.len() + piece.len();
                         // use a bounded part of the hint only once a
                         // second frame actually needs a join buffer.
@@ -265,7 +265,7 @@ impl Incoming {
 // Keep the reservation policy separate from allocation so a hostile hint can
 // be checked without attempting its requested allocation in a test.
 fn join_capacity(needed: usize, announced: Option<usize>) -> usize {
-    // PANIC-SAFETY: The fixed 64 KiB floor fits usize on supported targets; growth saturates.
+    // The fixed 64 KiB floor fits usize on supported targets; growth saturates.
     let ceiling = needed.saturating_mul(2).max(64 * crate::KIB);
     announced.unwrap_or(needed).min(ceiling).max(needed)
 }
@@ -304,7 +304,7 @@ pub fn details(message: String) -> String {
     const MARK: &str = " … [cut]";
     let text = message.strip_suffix(MARK).unwrap_or(&message);
     let already_cut = text.len() != message.len();
-    // PANIC-SAFETY: The fixed UTF-8 cut marker is shorter than 1024 bytes.
+    // The fixed UTF-8 cut marker is shorter than 1024 bytes.
     let limit = 1024 - MARK.len();
     if message.len() <= 1024 {
         return if already_cut {
@@ -315,10 +315,10 @@ pub fn details(message: String) -> String {
     }
     let mut end = limit;
     while !text.is_char_boundary(end) {
-        // PANIC-SAFETY: The loop stops at byte zero, which is always a UTF-8 boundary.
+        // The loop stops at byte zero, which is always a UTF-8 boundary.
         end -= 1;
     }
-    // PANIC-SAFETY: end is at most 1024 minus the fixed marker length.
+    // end is at most 1024 minus the fixed marker length.
     let mut kept = String::with_capacity(end + MARK.len());
     kept.push_str(text.get(..end).unwrap_or_default());
     kept.push_str(MARK);
@@ -483,11 +483,11 @@ impl ReadError {
     pub fn not_the_type(body: bytes::Bytes) -> ReadError {
         ReadError {
             body: Bytes::copy_from_slice(
-                // PANIC-SAFETY: 64 KiB fits usize on supported 32/64-bit targets; the subtraction is saturating.
+                // 64 KiB fits usize on supported 32/64-bit targets; the subtraction is saturating.
                 body.get(..body.len().min(64 * crate::KIB))
                     .unwrap_or_default(),
             ),
-            // PANIC-SAFETY: 64 KiB fits usize on supported 32/64-bit targets; the subtraction is saturating.
+            // 64 KiB fits usize on supported 32/64-bit targets; the subtraction is saturating.
             kept: Some(if body.len() > 64 * crate::KIB {
                 Kept::Cut
             } else {
@@ -1083,13 +1083,13 @@ impl ByteStream {
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 match &piece {
                     Poll::Ready(Some(Ok(bytes))) => {
-                        // PANIC-SAFETY: 64 KiB fits usize on supported 32/64-bit targets; the subtraction is saturating.
+                        // 64 KiB fits usize on supported 32/64-bit targets; the subtraction is saturating.
                         let available = (64 * crate::KIB).saturating_sub(evidence.body.len());
                         let prefix = bytes.get(..bytes.len().min(available)).unwrap_or_default();
-                        // PANIC-SAFETY: The retained evidence and prefix are bounded to a combined 64 KiB.
+                        // The retained evidence and prefix are bounded to a combined 64 KiB.
                         let needed = evidence.body.len() + prefix.len();
                         if needed > evidence.body.capacity() {
-                            // PANIC-SAFETY: The retained evidence and prefix are bounded to a combined 64 KiB.
+                            // The retained evidence and prefix are bounded to a combined 64 KiB.
                             let extra = needed - evidence.body.len();
                             evidence.body.reserve_exact(extra);
                         }
@@ -1162,7 +1162,7 @@ impl ByteStream {
         self.waiting = None;
         match piece {
             Some(Ok(bytes)) => {
-                // PANIC-SAFETY: usize is at most 64 bits on reqwest-supported targets; the cast cannot truncate.
+                // usize is at most 64 bits on reqwest-supported targets; the cast cannot truncate.
                 self.received = self.received.saturating_add(bytes.len() as u64);
                 Poll::Ready(Some(Ok(bytes)))
             }
@@ -1650,7 +1650,7 @@ mod tests {
     }
 
     #[test]
-    fn c5_6_reader_evidence_does_not_retain_the_original_allocation() {
+    fn reader_evidence_does_not_retain_the_original_allocation() {
         let mut storage = Vec::with_capacity(7_000_000);
         storage.extend_from_slice(b"private body");
         let bytes = Bytes::from(storage);
@@ -1688,7 +1688,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_4_content_length_overrides_the_transport_hint_in_both_directions() {
+    async fn content_length_overrides_the_transport_hint_in_both_directions() {
         for (declared, body, limit, expected) in [
             (100, "abc", 200, Kind::Transport),
             (100, "abc", 10, Kind::Mismatch),
@@ -1731,7 +1731,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_4_whole_body_allocation_stays_within_the_limit() {
+    async fn whole_body_allocation_stays_within_the_limit() {
         let limit = 10 * 1024 * 1024;
         let chunks = futures_util::stream::iter(
             (0..10240).map(|_| Ok::<_, std::io::Error>(Bytes::from(vec![0; 1024]))),
@@ -1745,7 +1745,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_11_a_readers_forwarded_author_error_loses_its_source_and_context() {
+    async fn a_readers_forwarded_author_error_loses_its_source_and_context() {
         struct Forward;
         impl Reader<()> for Forward {
             async fn read(&self, incoming: Incoming) -> Result<(), ReadError> {
@@ -1864,7 +1864,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_4_an_announced_excess_does_not_wait_for_a_byte() {
+    async fn an_announced_excess_does_not_wait_for_a_byte() {
         let script = Script::new();
         script
             .answer(200)
@@ -1889,7 +1889,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_4_pieces_are_counted_and_the_piece_past_the_limit_is_not_kept() {
+    async fn pieces_are_counted_and_the_piece_past_the_limit_is_not_kept() {
         let script = Script::new();
         script.answer(200).body("ab").body("cde").stall();
         let error: Error = read_body(&Binary(3), response(&script).await, &info())
@@ -1901,7 +1901,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_4_a_cut_or_unmet_declared_length_is_transport_with_the_head() {
+    async fn a_cut_or_unmet_declared_length_is_transport_with_the_head() {
         for declared in [false, true] {
             let script = Script::new();
             let answer = script.answer(201).header("x-id", "one").body("ab");
@@ -1924,7 +1924,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_4_unexpected_eof_after_a_head_is_body_for_whole_and_stream_reads() {
+    async fn unexpected_eof_after_a_head_is_body_for_whole_and_stream_reads() {
         fn broken_response() -> reqwest::Response {
             crate::reply_with(
                 201,
@@ -1977,7 +1977,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_4_even_a_clean_stream_end_before_its_announced_size_is_transport() {
+    async fn even_a_clean_stream_end_before_its_announced_size_is_transport() {
         let script = Script::new();
         script.answer(200).body("ab");
         let mut incoming = Incoming::new(response(&script).await);
@@ -1993,7 +1993,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_6_refusal_decodes_only_a_complete_body_within_64_kib() {
+    async fn refusal_decodes_only_a_complete_body_within_64_kib() {
         for length in [0, 64 * crate::KIB, 64 * crate::KIB + 1] {
             let script = Script::new();
             script
@@ -2015,7 +2015,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_7_refused_survives_a_cut_a_short_body_and_silence() {
+    async fn refused_survives_a_cut_a_short_body_and_silence() {
         for end in 0..3 {
             let script = Script::new();
             let answer = script.answer(400).header("x-id", "one").body("prefix");
@@ -2048,7 +2048,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_2_no_arm_keeps_its_mismatch_when_the_body_breaks_or_stalls() {
+    async fn no_arm_keeps_its_mismatch_when_the_body_breaks_or_stalls() {
         for cut in [true, false] {
             let script = Script::new();
             let answer = script.answer(200).header("x-id", "one").body("prefix");
@@ -2071,7 +2071,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_7_a_total_clock_cancellation_can_recover_progressive_evidence() {
+    async fn a_total_clock_cancellation_can_recover_progressive_evidence() {
         let script = Script::new();
         script.answer(503).body("prefix").stall();
         let clock = TestClock::new(100, Some(5));
@@ -2092,7 +2092,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_10_stream_ends_the_try_at_the_head_and_later_errors_keep_context() {
+    async fn stream_ends_the_try_at_the_head_and_later_errors_keep_context() {
         let script = Script::new();
         script.answer(201).header("x-id", "one").body("a").cut();
         let mut body = read_body::<_, (), _>(&StreamReader, response(&script).await, &info())
@@ -2113,7 +2113,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_10_stream_silence_is_transport_timeout_and_success_did_not_read() {
+    async fn stream_silence_is_transport_timeout_and_success_did_not_read() {
         let script = Script::new();
         script
             .answer(200)
@@ -2139,7 +2139,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_10_cancelled_try_next_loses_no_byte_and_idle_does_not_run_between_calls() {
+    async fn cancelled_try_next_loses_no_byte_and_idle_does_not_run_between_calls() {
         let script = Script::new();
         script
             .answer(200)
@@ -2167,7 +2167,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_10_total_deadline_follows_the_stream_but_ready_work_wins() {
+    async fn total_deadline_follows_the_stream_but_ready_work_wins() {
         for waits in [true, false] {
             let script = Script::new();
             let answer = script.answer(200).body("a");
@@ -2198,7 +2198,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_6_a_readers_own_wait_is_not_silence_of_the_body() {
+    async fn a_readers_own_wait_is_not_silence_of_the_body() {
         struct Waiting;
         impl Reader<Bytes> for Waiting {
             async fn read(&self, incoming: Incoming) -> Result<Bytes, ReadError> {
@@ -2218,7 +2218,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_11_from_stream_error_stays_transport_in_a_reader() {
+    async fn from_stream_error_stays_transport_in_a_reader() {
         struct ThroughStream;
         impl Reader<()> for ThroughStream {
             async fn read(&self, incoming: Incoming) -> Result<(), ReadError> {
@@ -2239,7 +2239,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_5_an_arm_that_does_not_bind_body_drops_it_without_a_read() {
+    async fn an_arm_that_does_not_bind_body_drops_it_without_a_read() {
         let script = Script::new();
         script.answer(200).body("unwanted").cut();
         let response = response(&script).await;
@@ -2255,7 +2255,7 @@ mod c5_script_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c5_11_from_stream_error_preserves_the_body_clock_note_and_source() {
+    async fn from_stream_error_preserves_the_body_clock_note_and_source() {
         struct ThroughStream;
         impl Reader<()> for ThroughStream {
             async fn read(&self, incoming: Incoming) -> Result<(), ReadError> {
@@ -2297,7 +2297,7 @@ mod allocation_tests {
     use super::*;
 
     #[tokio::test]
-    async fn c5_4_actual_two_frame_reader_caps_the_reservation() {
+    async fn actual_two_frame_reader_caps_the_reservation() {
         let largest = std::cell::Cell::new(0);
         let frames = futures_util::stream::iter([
             Ok::<_, std::io::Error>(Bytes::from_static(b"a")),
@@ -2319,7 +2319,7 @@ mod allocation_tests {
     }
 
     #[tokio::test]
-    async fn c5_4_both_initial_and_growing_reservations_return_body_errors() {
+    async fn both_initial_and_growing_reservations_return_body_errors() {
         for fail_at in [1, 2] {
             let frames = futures_util::stream::iter([
                 Ok::<_, std::io::Error>(Bytes::from_static(b"a")),
@@ -2351,7 +2351,7 @@ mod allocation_tests {
     }
 
     #[tokio::test]
-    async fn c5_4_an_honest_large_body_has_exact_capacity_and_linear_growth() {
+    async fn an_honest_large_body_has_exact_capacity_and_linear_growth() {
         const TOTAL: usize = 64 * crate::MIB + 1;
         for frame_size in [16 * crate::KIB, crate::MIB] {
             let frame = Bytes::from(vec![b'x'; frame_size]);
@@ -2377,7 +2377,7 @@ mod allocation_tests {
                     allocations += 1;
                     reserved_sum += capacity;
                     largest = largest.max(capacity);
-                    // Fail a per-frame growth mutant early, before it can do quadratic work.
+                    // Stop early if storage grows with each frame, before the test does quadratic work.
                     assert!(allocations <= 32, "growth must be geometric: {allocations}");
                     assert!(
                         reserved_sum <= 4 * TOTAL,
@@ -2394,7 +2394,7 @@ mod allocation_tests {
     }
 
     #[tokio::test]
-    async fn c5_4_growth_stays_linear_after_an_understated_hint() {
+    async fn growth_stays_linear_after_an_understated_hint() {
         const TOTAL: usize = 2 * crate::MIB;
         let frame = Bytes::from(vec![b'x'; 16 * crate::KIB]);
         let source = futures_util::stream::iter(
@@ -2424,14 +2424,14 @@ mod allocation_tests {
     }
 
     #[test]
-    fn c5_4_two_bytes_cannot_reserve_a_gibibyte() {
+    fn two_bytes_cannot_reserve_a_gibibyte() {
         assert_eq!(join_capacity(2, Some(1024 * crate::MIB)), 64 * crate::KIB);
         assert_eq!(join_capacity(2000, Some(3000)), 3000);
         assert_eq!(join_capacity(70_000, Some(1 << 30)), 140_000);
     }
 
     #[test]
-    fn c5_4_a_failed_reservation_is_a_body_error() {
+    fn a_failed_reservation_is_a_body_error() {
         let stream = Incoming::new(crate::reply(200, "")).stream;
         let error = reserve_join(&mut Vec::new(), usize::MAX).unwrap_err();
         let error: Error = allocation_error(&stream, error).into_error(
@@ -2445,9 +2445,9 @@ mod allocation_tests {
 
     #[test]
     #[cfg(target_pointer_width = "64")]
-    fn c5_4_a_huge_content_length_returns_instead_of_aborting() {
+    fn a_huge_content_length_returns_instead_of_aborting() {
         const NAME: &str =
-            "read::allocation_tests::c5_4_a_huge_content_length_returns_instead_of_aborting";
+            "read::allocation_tests::a_huge_content_length_returns_instead_of_aborting";
         if std::env::var_os("CONCORD_ALLOCATION_CHILD").is_some() {
             let rt = tokio::runtime::Builder::new_current_thread()
                 .build()

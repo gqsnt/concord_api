@@ -1,0 +1,7 @@
+error: a short entry cannot name a qualified input
+       label: a short entry names an input of this node
+       help: write `"region" = client.region;`
+ --> tests/ui/fail/ancestor_input/qualified_short.rs:2:90
+  |
+2 |     client Workshop(region: String) { base "https://regions.test"; GET fetch() { query { client.region; } } }
+  |                                                                                          ^^^^^^

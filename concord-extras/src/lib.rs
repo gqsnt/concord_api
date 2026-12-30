@@ -1,18 +1,8 @@
-//! What Concord ships next to its core.
+//! The formats, pagers and middleware that ship with Concord.
 //!
-//! JSON, form and optional gzip and multipart writers, bounded readers (including records), eight pagers,
-//! HTTP Basic and Bearer authentication, credential renewal (`auth`), request signing (`sign`), shared limits (`limit`), returned-URL checks
-//! ([`transfer`]), and an adapter for `tower`. These extensions use the public traits of
-//! `concord-core`. Body writers use
-//! [`concord_core::body::Bounded`] and [`concord_core::body::WriteError`] to keep
-//! safe input names and the original format error; your own writers use the same extension point.
-//! Readers share [`concord_core::read::details`]; pagers share
-//! [`concord_core::page::fragmentless`]. Both helpers are public extension points.
-//! The Tower adapter also uses a hidden helper of the engine for the URL of an answer;
-//! that helper is outside the extension API. `gzip` reads the content type through
-//! the public `Body::get_content_type` accessor. Returned-URL checks use public `page::Call`.
-//!
-//! Applications depend on the crate `concord-api`, which re-exports this one.
+//! Applications depend on the crate `concord-api`, which re-exports this one. Everything here is
+//! written against the public traits of `concord-core`, so each module is also an example of how to
+//! write your own.
 //!
 //! | Module | What it holds | Built with |
 //! |---|---|---|
@@ -108,34 +98,34 @@ pub fn api_key(prefix: &str, key: impl Into<Secret>) -> Secret {
 /// Base64 with padding (RFC 4648, section 4).
 fn base64(bytes: &[u8]) -> String {
     fn digit(bits: u32) -> char {
-        // PANIC-SAFETY: Masking leaves only 0..63 before the u8 conversion.
+        // Masking leaves only 0..63 before the u8 conversion.
         match (bits & 63) as u8 {
-            // PANIC-SAFETY: The matched digit ranges keep every intermediate and resulting ASCII value within u8.
+            // The matched digit ranges keep every intermediate and resulting ASCII value within u8.
             n @ 0..=25 => char::from(b'A' + n),
-            // PANIC-SAFETY: The matched digit ranges keep every intermediate and resulting ASCII value within u8.
+            // The matched digit ranges keep every intermediate and resulting ASCII value within u8.
             n @ 26..=51 => char::from(b'a' + n - 26),
-            // PANIC-SAFETY: The matched digit ranges keep every intermediate and resulting ASCII value within u8.
+            // The matched digit ranges keep every intermediate and resulting ASCII value within u8.
             n @ 52..=61 => char::from(b'0' + n - 52),
             62 => '+',
             _ => '/',
         }
     }
-    // PANIC-SAFETY: A slice length is at most isize::MAX; ceil(len/3)*4 fits usize on supported targets.
+    // A slice length is at most isize::MAX; ceil(len/3)*4 fits usize on supported targets.
     let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    // PANIC-SAFETY: The chunk size is the nonzero constant three.
+    // The chunk size is the nonzero constant three.
     for chunk in bytes.chunks(3) {
         let b = [
             *chunk.first().unwrap_or(&0),
             *chunk.get(1).unwrap_or(&0),
             *chunk.get(2).unwrap_or(&0),
         ];
-        // PANIC-SAFETY: b is a three-byte array; constant indexes are in range and all u32 shifts are below 32.
+        // b is a three-byte array; constant indexes are in range and all u32 shifts are below 32.
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-        // PANIC-SAFETY: b is a three-byte array; constant indexes are in range and all u32 shifts are below 32.
+        // b is a three-byte array; constant indexes are in range and all u32 shifts are below 32.
         text.push(digit(n >> 18));
-        // PANIC-SAFETY: b is a three-byte array; constant indexes are in range and all u32 shifts are below 32.
+        // b is a three-byte array; constant indexes are in range and all u32 shifts are below 32.
         text.push(digit(n >> 12));
-        // PANIC-SAFETY: b is a three-byte array; constant indexes are in range and all u32 shifts are below 32.
+        // b is a three-byte array; constant indexes are in range and all u32 shifts are below 32.
         text.push(if chunk.len() > 1 { digit(n >> 6) } else { '=' });
         text.push(if chunk.len() > 2 { digit(n) } else { '=' });
     }
@@ -166,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_2_basic_is_the_header_value_of_the_rfc() {
+    fn basic_is_the_header_value_of_the_rfc() {
         // RFC 7617, section 2
         let value = super::basic("Aladdin", "open sesame");
         assert_eq!(&*value.expose(), "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==");

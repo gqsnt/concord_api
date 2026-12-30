@@ -180,7 +180,6 @@ impl<C: Call> std::fmt::Debug for Paging<C> {
 const _: () = {
     fn send_and_sync<T: Send + Sync>() {}
     // The assertion is a function that type-checks and is never called.
-    // PANIC-SAFETY: Only an unused-code lint is relaxed, for a compile-time assertion; no panic lint is relaxed.
     #[allow(dead_code)]
     fn paging<C: Call>() {
         send_and_sync::<Paging<C>>();
@@ -320,7 +319,6 @@ impl<C: Call> Paging<C> {
     /// }
     /// ```
     // Keep the public pager signature's explicit call, answer and problem types.
-    // PANIC-SAFETY: The closure keeps the call, answer and problem types without boxing; no panic lint is relaxed.
     #[allow(clippy::type_complexity)]
     pub fn into_fn(
         mut self,
@@ -878,7 +876,6 @@ pub fn by_page_bounds<C, S, F>(page: S, bounds: F) -> Paging<C>
 where
     C: Call,
     S: Slot<C>,
-    // PANIC-SAFETY: The plus signs join trait bounds. The page advance uses checked addition.
     S::Value: Copy + Ord + TryFrom<u64> + TryInto<u64>,
     F: Fn(&C::Value) -> Option<(S::Value, S::Value)> + Send + 'static,
 {
@@ -918,7 +915,7 @@ mod tests {
     /// Two statements that both fail: the first written is the result, in either order, and both
     /// are read once. No public construction has two that can fail, so this is a private test.
     #[test]
-    fn c8_6_of_two_failing_statements_the_first_written_is_the_result() {
+    fn of_two_failing_statements_the_first_written_is_the_result() {
         for reverse in [false, true] {
             let mut pager = Paging::from_fn(|call: Probe, _: &Answer<Vec<u32>>| Some(call));
             let seen = Arc::new(AtomicUsize::new(0));
@@ -946,7 +943,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_a_statement_that_fails_after_a_disagreement_is_the_result() {
+    fn a_statement_that_fails_after_a_disagreement_is_the_result() {
         let visits: Vec<Arc<AtomicUsize>> = (0..3).map(|_| Arc::new(AtomicUsize::new(0))).collect();
         let (yes, no, failing) = (visits[0].clone(), visits[1].clone(), visits[2].clone());
         let mut pager = Paging::from_fn(|call: Probe, _: &Answer<Vec<u32>>| Some(call))

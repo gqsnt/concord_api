@@ -1,4 +1,4 @@
-//! C8.6 arbitrary Link octets and continuation URLs.
+//! Arbitrary `Link` octets and continuation URLs.
 #![allow(clippy::unwrap_used)]
 use concord_core::page::Pager;
 use concord_core::{
@@ -29,7 +29,7 @@ fn build(call: NextCall) -> Result<concord_core::reqwest::Request, Error> {
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
-    fn c8_6_link_arbitrary_bytes_and_next_url_text_never_panic(
+    fn link_arbitrary_bytes_and_next_url_text_never_panic(
         fields in proptest::collection::vec(proptest::collection::vec(any::<u8>(),0..256),0..8),
         url in proptest::collection::vec(any::<char>(),0..128).prop_map(|v|v.into_iter().collect::<String>()),
     ){
@@ -61,7 +61,7 @@ proptest! {
     }
 
     #[test]
-    fn c8_6_link_next_preserves_quoted_delimiters_and_ignores_anchors(
+    fn link_next_preserves_quoted_delimiters_and_ignores_anchors(
         target in "[a-z0-9/_?=&%|]{1,50}",label in "[a-z0-9;, ]{0,24}",anchor in any::<bool>(),
     ){
         let link = format!(

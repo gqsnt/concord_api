@@ -1,0 +1,13 @@
+error: duplicate `read` statement
+       label: this node already declares `read`
+       help: keep one `read` declaration with its intended value
+ --> tests/ui/fail/duplicate_statement/duplicate_read.rs:2:50
+  |
+2 |     client Workshop { GET fetch() { read Reader; read Reader; } }
+  |                                                  ^^^^
+
+error: the first `read` statement is here
+ --> tests/ui/fail/duplicate_statement/duplicate_read.rs:2:37
+  |
+2 |     client Workshop { GET fetch() { read Reader; read Reader; } }
+  |                                     ^^^^

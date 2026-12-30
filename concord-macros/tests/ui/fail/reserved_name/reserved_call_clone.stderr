@@ -1,0 +1,7 @@
+error: `clone` is reserved by Concord
+       label: reserved for generated methods
+       help: rename this input to `clone_value` and update its references in the existing `query` placements and expressions; keep the wire keys and fixed text that spell `clone`
+ --> tests/ui/fail/reserved_name/reserved_call_clone.rs:2:76
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch(clone?: String) { query { clone; } } }
+  |                                                                            ^^^^^

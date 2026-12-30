@@ -1,6 +1,5 @@
-//! C8.4 and C8.6 cover the complete requests of a page walk.
+//! The complete requests of a page walk.
 
-// PANIC-SAFETY: Assertions and unwraps are confined to the test executable.
 #![allow(clippy::unwrap_used)]
 
 #[path = "support/paging_requests.rs"]
@@ -83,7 +82,7 @@ async fn two_pages(mut pages: Pages<Batch>, name: &str) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c8_6_shipped_pagers_send_the_complete_requests() {
+async fn shipped_pagers_send_the_complete_requests() {
     const FULL: &str = r#"{"rows":[1,2]}"#;
     for (name, first, last, link) in [
         ("offsets", FULL, "{}", None),

@@ -1,4 +1,4 @@
-//! C12.11–C12.14: body values, terminal errors, lengths and cooperative composition.
+//! Body values, terminal errors, lengths and cooperative composition.
 #![allow(clippy::unwrap_used)]
 use concord_core::{body::BodyStream, bytes::Bytes, Body};
 use futures_core::Stream;
@@ -55,7 +55,7 @@ fn exported(body: Body, length: &str) -> BodyStream {
     )
 }
 #[tokio::test(start_paused = true)]
-async fn c12_11_content_type_is_the_whole_unvalidated_borrowed_label() {
+async fn content_type_is_the_whole_unvalidated_borrowed_label() {
     let label = "multipart/mixed; boundary=a";
     let body = Body::new("x", label);
     assert_eq!(body.get_content_type(), Some(label));
@@ -81,7 +81,7 @@ async fn c12_11_content_type_is_the_whole_unvalidated_borrowed_label() {
     );
 }
 #[tokio::test(start_paused = true)]
-async fn c12_12_clones_and_maps_open_independent_streams_and_bytes_maps_stay_one_shot() {
+async fn clones_and_maps_open_independent_streams_and_bytes_maps_stay_one_shot() {
     let opens = Arc::new(AtomicUsize::new(0));
     let maps = Arc::new(AtomicUsize::new(0));
     let seen = maps.clone();
@@ -103,7 +103,7 @@ async fn c12_12_clones_and_maps_open_independent_streams_and_bytes_maps_stay_one
     assert!(bytes.into_stream().is_err());
 }
 #[tokio::test(start_paused = true)]
-async fn c12_13_errors_are_terminal_and_later_parts_never_open() {
+async fn errors_are_terminal_and_later_parts_never_open() {
     for opening in [true, false] {
         let later = Arc::new(AtomicUsize::new(0));
         let bad = Body::repeatable(move || async move {
@@ -136,7 +136,7 @@ async fn c12_13_errors_are_terminal_and_later_parts_never_open() {
     }
 }
 #[tokio::test(start_paused = true)]
-async fn c12_13_lengths_check_eof_on_a_chunk_boundary_and_fuse_after_failure() {
+async fn lengths_check_eof_on_a_chunk_boundary_and_fuse_after_failure() {
     for (length, chunks, valid) in [
         (3, vec!["abc"], true),
         (3, vec!["abc", "x"], false),
@@ -195,7 +195,7 @@ impl Wake for Wakes {
     }
 }
 #[test]
-fn c12_12_nested_empty_compositions_yield_with_bounded_work_and_keep_progress() {
+fn nested_empty_compositions_yield_with_bounded_work_and_keep_progress() {
     let opens = Arc::new(AtomicUsize::new(0));
     let parts = (0..10_000)
         .map(|_| Body::concat([source(opens.clone(), vec![])]))
@@ -218,7 +218,7 @@ fn c12_12_nested_empty_compositions_yield_with_bounded_work_and_keep_progress() 
     assert_eq!(opens.load(Ordering::SeqCst), 10_000);
 }
 #[tokio::test(start_paused = true)]
-async fn c12_12_mixed_claim_failure_neither_opens_factories_nor_spends_other_sources() {
+async fn mixed_claim_failure_neither_opens_factories_nor_spends_other_sources() {
     let opens = Arc::new(AtomicUsize::new(0));
     let once = Body::stream(stream::iter([Ok::<_, io::Error>(Bytes::from_static(
         b"one",
@@ -238,7 +238,7 @@ async fn c12_12_mixed_claim_failure_neither_opens_factories_nor_spends_other_sou
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_13_a_map_cannot_hide_an_observed_source_failure_or_open_a_later_part() {
+async fn a_map_cannot_hide_an_observed_source_failure_or_open_a_later_part() {
     for kind in 0..3 {
         let later = Arc::new(AtomicUsize::new(0));
         let bad = if kind == 2 {

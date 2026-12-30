@@ -1,0 +1,13 @@
+error: duplicate `path` statement
+       label: this node already declares `path`
+       help: keep one `path` declaration with its intended value
+ --> tests/ui/fail/duplicate_statement/duplicate_path.rs:2:53
+  |
+2 |     client Workshop { GET fetch() { path "records"; path "records"; } }
+  |                                                     ^^^^
+
+error: the first `path` statement is here
+ --> tests/ui/fail/duplicate_statement/duplicate_path.rs:2:37
+  |
+2 |     client Workshop { GET fetch() { path "records"; path "records"; } }
+  |                                     ^^^^

@@ -1,4 +1,4 @@
-//! C8.6: the `Link` reader of `by_link` against a model of RFC 8288 as the contract reads it,
+//! The `Link` reader of `by_link` against a model of RFC 8288 as the contract reads it,
 //! and the next URL of `by_next_url` as the request builder sends it, query and all.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
@@ -296,7 +296,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    fn c8_6_by_link_takes_the_link_that_the_model_takes(
+    fn by_link_takes_the_link_that_the_model_takes(
         fields in proptest::collection::vec(field(), 1..4),
     ) {
         let rendered: Vec<Vec<u8>> = fields.iter().map(|field| render(field)).collect();
@@ -305,7 +305,7 @@ proptest! {
     }
 
     #[test]
-    fn c8_6_by_link_refuses_a_field_that_cannot_be_read_even_after_a_next_link(
+    fn by_link_refuses_a_field_that_cannot_be_read_even_after_a_next_link(
         fields in proptest::collection::vec(field(), 1..4), broken in any::<prop::sample::Index>(),
         how in any::<u8>(),
     ) {
@@ -317,7 +317,7 @@ proptest! {
     }
 
     #[test]
-    fn c8_6_by_link_never_panics_on_bytes_near_the_grammar(
+    fn by_link_never_panics_on_bytes_near_the_grammar(
         pieces in proptest::collection::vec(prop_oneof![
             prop::sample::select(vec![
                 "<", ">", ";", ",", "=", "\"", "\\", " ", "\t", "rel", "next", "anchor", "/a",
@@ -381,7 +381,7 @@ fn percent_decoded(text: &str) -> Vec<u8> {
     out
 }
 
-/// C8.6 and C8.2: the next URL resolved against the URL that the call builds, its fragment
+/// The next URL resolved against the URL that the call builds, its fragment
 /// dropped, its query as given, less the pairs whose key is the secret's, which is written
 /// again at the end. Another origin is a Build error.
 fn expected(next: &str, secret: Option<&str>) -> Option<Url> {
@@ -480,8 +480,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    /// Also proves C8.2.
-    fn c8_6_a_next_url_is_sent_with_its_query_as_given(
+    fn a_next_url_is_sent_with_its_query_as_given(
         next in prop_oneof![
             3 => next_url(),
             1 => proptest::collection::vec(any::<char>(), 0..48)
@@ -505,7 +504,7 @@ proptest! {
 }
 
 #[test]
-fn c8_6_a_link_field_of_ten_thousand_entries_is_read_whole() {
+fn a_link_field_of_ten_thousand_entries_is_read_whole() {
     let items: Vec<String> = (0..9_999)
         .map(|n| format!("<https://example.test/v1/items/{n}>; rel=\"item\"; title=\"a, b; c\""))
         .collect();
@@ -526,7 +525,7 @@ fn c8_6_a_link_field_of_ten_thousand_entries_is_read_whole() {
 }
 
 #[test]
-fn c8_6_the_link_corpus_reads_as_written() {
+fn the_link_corpus_reads_as_written() {
     for (line, fields) in corpus::cases(include_str!("corpus/link.txt")) {
         let expected = match corpus::text(&fields[0]) {
             "none" => Ok(None),
@@ -538,8 +537,7 @@ fn c8_6_the_link_corpus_reads_as_written() {
 }
 
 #[test]
-/// Also proves C8.2.
-fn c8_6_the_next_url_corpus_is_sent_as_written() {
+fn the_next_url_corpus_is_sent_as_written() {
     for (line, fields) in corpus::cases(include_str!("corpus/next_url.txt")) {
         let next = corpus::text(&fields[1]).to_owned();
         let secret = fields.get(2).map(|field| corpus::text(field));

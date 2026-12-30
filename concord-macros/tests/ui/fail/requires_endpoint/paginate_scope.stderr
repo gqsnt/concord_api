@@ -1,0 +1,7 @@
+error: `paginate` requires an endpoint
+       label: `paginate` cannot be declared on a scope
+       help: move `paginate` to an endpoint, and combine it with any `paginate` declared there or supplied by a part
+ --> tests/ui/fail/requires_endpoint/paginate_scope.rs:2:40
+  |
+2 |     client Workshop { scope fragment { paginate pager; } }
+  |                                        ^^^^^^^^

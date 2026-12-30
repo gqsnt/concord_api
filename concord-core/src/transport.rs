@@ -577,7 +577,6 @@ pub fn reply(status: u16, body: impl Into<reqwest::Body>) -> reqwest::Response {
 ///
 /// Panics when `status` is not a status code, or a header is not valid. This is a helper for tests.
 // This test-fixture helper explicitly documents invalid fixtures as programmer errors.
-// PANIC-SAFETY: Known fixture-only exception: invalid fixtures deliberately panic; c9_2 should_panic tests require this behavior.
 #[allow(clippy::expect_used)]
 pub fn reply_with(
     status: u16,
@@ -592,7 +591,6 @@ pub fn reply_with(
     }
     response
         .body(body.into())
-        // PANIC-SAFETY: Known fixture-only exception: reply_with rejects invalid status/headers by panic; existing c9_2 tests require it.
         .expect("reply requires a valid status and valid headers")
         .into()
 }
@@ -659,7 +657,7 @@ impl Http {
     /// To make gzip available, add it to your dependency's features:
     ///
     /// ```toml
-    /// concord-api = { version = "5.0.0", features = ["gzip"] }
+    /// concord-api = { version = "1", features = ["gzip"] }
     /// ```
     ///
     /// Then enable decoding for this client and pass it to your generated
@@ -742,7 +740,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn c10_7_transport_error_debug_redacts_its_source() {
+    fn transport_error_debug_redacts_its_source() {
         struct PrivateSource(&'static str);
         impl std::fmt::Debug for PrivateSource {
             fn fmt(&self, _: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -771,7 +769,7 @@ mod tests {
     }
 
     #[test]
-    fn c9_5_try_info_debug_shows_only_the_endpoint_and_try_number() {
+    fn try_info_debug_shows_only_the_endpoint_and_try_number() {
         let info = TryInfo::new("tasks.list", 2);
         assert_eq!(
             format!("{info:?}"),
@@ -780,7 +778,7 @@ mod tests {
     }
 
     #[test]
-    fn c10_7_http_debug_hides_client_settings() {
+    fn http_debug_hides_client_settings() {
         let mut headers = http::HeaderMap::new();
         headers.insert("x-private", "private-header-value".parse().unwrap());
         let http =
@@ -792,7 +790,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod contract_tests {
+mod send_tests {
     use super::*;
     use crate::error::Error;
     use futures_util::FutureExt;
@@ -806,7 +804,7 @@ mod contract_tests {
     }
 
     #[test]
-    fn c9_5_transport_error_classes_constructors_and_source() {
+    fn transport_error_classes_constructors_and_source() {
         for class in [
             Class::Connect,
             Class::Timeout,
@@ -829,7 +827,7 @@ mod contract_tests {
     }
 
     #[test]
-    fn c6_1_reqwest_builder_and_status_errors_are_other_and_lose_their_urls() {
+    fn reqwest_builder_and_status_errors_are_other_and_lose_their_urls() {
         let client = reqwest::Client::new();
         let error = client.get("not a URL").build().unwrap_err();
         assert!(error.is_builder());
@@ -868,7 +866,7 @@ mod contract_tests {
     }
 
     #[test]
-    fn c6_1_reqwest_body_decode_errors_are_body_without_network() {
+    fn reqwest_body_decode_errors_are_body_without_network() {
         let error = ready(broken_body(io::ErrorKind::Other).bytes()).unwrap_err();
         assert!(error.is_decode());
         assert!(!error.is_timeout());
@@ -883,7 +881,7 @@ mod contract_tests {
     }
 
     #[test]
-    fn c6_1_reqwest_timeout_overrides_body_class_without_network() {
+    fn reqwest_timeout_overrides_body_class_without_network() {
         let error = ready(broken_body(io::ErrorKind::TimedOut).bytes()).unwrap_err();
         assert!(error.is_decode());
         assert!(error.is_timeout());
@@ -925,7 +923,7 @@ mod contract_tests {
     }
 
     #[test]
-    fn c6_1_reqwest_connect_and_dns_are_classified_without_network() {
+    fn reqwest_connect_and_dns_are_classified_without_network() {
         let error = resolver_error(Some(io::ErrorKind::NotFound));
         assert!(error.is_connect());
         assert!(error.is_dns());
@@ -960,7 +958,7 @@ mod contract_tests {
     }
 
     #[test]
-    fn c6_1_reqwest_timeout_overrides_connect_class_without_network() {
+    fn reqwest_timeout_overrides_connect_class_without_network() {
         let error = resolver_error(Some(io::ErrorKind::TimedOut));
         assert!(error.is_connect());
         assert!(error.is_dns());
@@ -976,7 +974,7 @@ mod contract_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c6_2_request_without_connect_or_io_is_connect_without_a_socket() {
+    async fn request_without_connect_or_io_is_connect_without_a_socket() {
         // Hyper refuses HTTP/0.9 before DNS or a socket. This produces a real
         // reqwest Request error whose source has neither connect nor an I/O kind.
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -1007,7 +1005,7 @@ mod contract_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c4_2_standard_retry_retries_a_request_failure_without_a_socket() {
+    async fn standard_retry_retries_a_request_failure_without_a_socket() {
         use crate::__private::{Core, Draft, Idempotent, Options, Piece, Run};
         use std::sync::atomic::{AtomicUsize, Ordering};
         struct FirstRequestFails(AtomicUsize);
@@ -1061,8 +1059,7 @@ mod contract_tests {
     }
 
     #[test]
-    /// Also proves C6.2.
-    fn c7_1_connect_timeout_names_the_http_clock_and_only_a_known_length() {
+    fn connect_timeout_names_the_http_clock_and_only_a_known_length() {
         for (http, length) in [
             (Some(Http::new().unwrap()), " after 30 s"),
             (
@@ -1099,7 +1096,7 @@ mod contract_tests {
 
     #[cfg(feature = "rustls")]
     #[tokio::test(start_paused = true)]
-    async fn c7_1_real_stalled_tls_handshake_reports_the_30_s_http_connect_timeout() {
+    async fn real_stalled_tls_handshake_reports_the_30_s_http_connect_timeout() {
         use std::io::Read;
         use std::sync::atomic::{AtomicBool, Ordering};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1136,7 +1133,7 @@ mod contract_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_1_http_connect_timeout_bounds_pending_dns_without_a_socket() {
+    async fn http_connect_timeout_bounds_pending_dns_without_a_socket() {
         struct PendingResolver;
         impl reqwest::dns::Resolve for PendingResolver {
             fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
@@ -1166,7 +1163,7 @@ mod contract_tests {
     }
 
     #[test]
-    fn c4_2_real_get_retries_close_before_head_then_200() {
+    fn real_get_retries_close_before_head_then_200() {
         use crate::__private::{Core, Draft, Idempotent, Options, Piece, Run};
         use std::io::Write;
         use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -1268,7 +1265,7 @@ mod contract_tests {
     }
 
     #[test]
-    fn c9_2_reply_preserves_status_headers_duplicates_and_body() {
+    fn reply_preserves_status_headers_duplicates_and_body() {
         for status in [100, 200, 404, 999] {
             let response = reply(status, "body");
             assert_eq!(response.status().as_u16(), status);
@@ -1300,7 +1297,7 @@ mod contract_tests {
     }
 
     #[test]
-    fn c9_2_fake_sees_the_request_and_returns_reply_or_class() {
+    fn fake_sees_the_request_and_returns_reply_or_class() {
         let fake = fake(|request| {
             assert_eq!(request.url().path(), "/api/tasks/7");
             assert_eq!(request.headers().get("x-signed").unwrap(), "yes");
@@ -1330,7 +1327,7 @@ mod contract_tests {
     }
 
     #[test]
-    fn c9_2_reply_keeps_stream_chunks_and_failure() {
+    fn reply_keeps_stream_chunks_and_failure() {
         let mut response = broken_body(io::ErrorKind::Other);
         assert_eq!(
             ready(response.chunk()).unwrap().unwrap(),
@@ -1341,7 +1338,7 @@ mod contract_tests {
     }
 
     #[test]
-    fn c9_2_reply_does_not_poll_a_pending_body() {
+    fn reply_does_not_poll_a_pending_body() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let polls = Arc::new(AtomicUsize::new(0));
         let observed = polls.clone();
@@ -1357,19 +1354,19 @@ mod contract_tests {
 
     #[test]
     #[should_panic(expected = "reply requires a valid status and valid headers")]
-    fn c9_2_invalid_reply_status_is_a_fixture_error() {
+    fn invalid_reply_status_is_a_fixture_error() {
         reply(99, "");
     }
 
     #[test]
     #[should_panic(expected = "reply requires a valid status and valid headers")]
-    fn c9_2_invalid_reply_header_is_a_fixture_error() {
+    fn invalid_reply_header_is_a_fixture_error() {
         reply_with(200, &[("bad name", "value")], "");
     }
 
     #[test]
     #[should_panic(expected = "reply requires a valid status and valid headers")]
-    fn c9_2_invalid_reply_header_value_is_a_fixture_error() {
+    fn invalid_reply_header_value_is_a_fixture_error() {
         reply_with(200, &[("x-name", "bad\r\nvalue")], "");
     }
     fn local_client() -> reqwest::Client {
@@ -1404,7 +1401,7 @@ mod contract_tests {
         }
     }
     #[test]
-    fn c6_1_real_status_reason_phrase_never_enters_a_source() {
+    fn real_status_reason_phrase_never_enters_a_source() {
         use std::io::Write;
         let (url, server) = local_server(|mut stream| {
             read_request_head(&mut stream);
@@ -1436,7 +1433,7 @@ mod contract_tests {
         server.join().unwrap();
     }
     #[test]
-    fn c6_2_real_refused_port_is_connect_with_closed_vocabulary() {
+    fn real_refused_port_is_connect_with_closed_vocabulary() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         drop(listener);
@@ -1467,7 +1464,7 @@ mod contract_tests {
         assert!(count >= 4);
     }
     #[test]
-    fn c6_2_real_reset_after_connecting_is_connect() {
+    fn real_reset_after_connecting_is_connect() {
         use std::io::Read;
         let (url, server) = local_server(|mut stream| {
             let mut byte = [0];
@@ -1495,7 +1492,7 @@ mod contract_tests {
         server.join().unwrap();
     }
     #[test]
-    fn c6_2_body_decode_with_an_io_connection_failure_is_connect_but_has_no_source() {
+    fn body_decode_with_an_io_connection_failure_is_connect_but_has_no_source() {
         for kind in [
             io::ErrorKind::ConnectionRefused,
             io::ErrorKind::ConnectionReset,

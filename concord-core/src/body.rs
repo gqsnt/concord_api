@@ -288,7 +288,7 @@ impl Body {
                     .map(|control| repeatable::opening(make, budget.clone(), control.clone()))
                     .ok_or_else(|| std::io::Error::other("a repeatable body needs its control")),
                 Data::Stream(source) => claimed
-                    // PANIC-SAFETY: This thin Arc pointer fits usize; it is an identity key, never dereferenced after casting.
+                    // This thin Arc pointer fits usize; it is an identity key, never dereferenced after casting.
                     .remove(&(Arc::as_ptr(&source) as usize))
                     .map(|stream| match control {
                         Some(control) => repeatable::monitored(stream, control.clone()),
@@ -342,7 +342,7 @@ impl Body {
         sources_to_claim.sort_by_key(Arc::as_ptr);
         let reused = || std::io::Error::other("the body stream was already used");
         if sources_to_claim
-            // PANIC-SAFETY: The window size is the nonzero constant two.
+            // The window size is the nonzero constant two.
             .windows(2)
             .any(|pair| matches!(pair, [left, right] if Arc::ptr_eq(left, right)))
         {
@@ -367,7 +367,7 @@ impl Body {
             .map(|(source, guard)| {
                 guard
                     .take()
-                    // PANIC-SAFETY: This thin Arc pointer fits usize; it is an identity key, never dereferenced after casting.
+                    // This thin Arc pointer fits usize; it is an identity key, never dereferenced after casting.
                     .map(|stream| (Arc::as_ptr(source) as usize, stream))
                     .ok_or_else(reused)
             })
@@ -903,7 +903,7 @@ mod none_probe {
                 return Err(NotNone);
             }
             value.serialize(Self {
-                // PANIC-SAFETY: This serializer rejects depth 128 before incrementing its private counter.
+                // This serializer rejects depth 128 before incrementing its private counter.
                 depth: self.depth + 1,
                 ..self
             })
@@ -1361,7 +1361,7 @@ mod map_shape_tests {
         }
     }
     #[test]
-    fn c2_14_every_writer_sees_a_plain_map_even_through_bounded() {
+    fn every_writer_sees_a_plain_map_even_through_bounded() {
         let mut entries = Entries::new();
         entries.__push("a", 1u32);
         entries.__push("b", "x");
@@ -1375,7 +1375,7 @@ mod chain_tests {
     use super::*;
     use std::error::Error as _;
     #[test]
-    fn c6_2_a_build_error_exposes_the_format_cause_once() {
+    fn a_build_error_exposes_the_format_cause_once() {
         let writer = Bounded::new(&1u8).error(std::io::Error::other("format rejected the value"));
         let error: crate::Error = crate::Error::build_source("body.post", Box::new(writer));
         let mut messages = Vec::new();

@@ -1,4 +1,4 @@
-//! Each rule in docs/internals/macro.md, "The generated documentation", is checked as a whole line.
+//! The documentation that the macro writes, checked as whole lines.
 use quote::ToTokens;
 use std::collections::BTreeMap;
 use syn::visit::{self, Visit};
@@ -102,7 +102,7 @@ fn tree(source: &str) -> syn::File {
 }
 
 #[test]
-fn c8_8_each_factory_and_setter_declares_its_unused_call_message() {
+fn each_factory_and_setter_declares_its_unused_call_message() {
     let file = tree(
         r#"pub client Api {
             base "https://api.test"; read Json;
@@ -167,7 +167,7 @@ fn c8_8_each_factory_and_setter_declares_its_unused_call_message() {
 }
 
 #[test]
-fn c1_12_a_deprecated_endpoint_marks_each_setter() {
+fn a_deprecated_endpoint_marks_each_setter() {
     let file = tree(
         r#"pub client Api {
             base "https://api.test";
@@ -236,7 +236,7 @@ fn found(source: &str) -> Found {
 }
 
 #[test]
-fn c10_4_doc_rule_1_endpoint_lines_have_the_required_order_and_no_values() {
+fn endpoint_lines_have_the_required_order_and_no_values() {
     let f = found(SOURCE);
     let lines = &f.methods["items"];
     let expected = [
@@ -279,7 +279,7 @@ fn c10_4_doc_rule_1_endpoint_lines_have_the_required_order_and_no_values() {
     ));
 }
 #[test]
-fn c10_4_doc_rule_2_links_keep_caller_paths_and_disambiguate_data() {
+fn links_keep_caller_paths_and_disambiguate_data() {
     let f=found("pub client Api { base \"https://types.test\"; read Json; scope account { GET get() -> Account; } }");
     assert!(
         f.methods["get"].contains(&"`.await` returns [`api::Result`]<[`self::Account`]>.".into())
@@ -290,7 +290,7 @@ fn c10_4_doc_rule_2_links_keep_caller_paths_and_disambiguate_data() {
         .contains(&"`.send().await` returns [`docs::Result`]<[`Vec`]<[`Item`]>>.".into()));
 }
 #[test]
-fn c10_4_doc_rule_3_no_problem_shows_no_unit_problem_parameter() {
+fn no_problem_shows_no_unit_problem_parameter() {
     let f = found(SOURCE);
     assert!(f
         .all
@@ -313,7 +313,7 @@ fn c10_4_doc_rule_3_no_problem_shows_no_unit_problem_parameter() {
     ));
 }
 #[test]
-fn c10_4_doc_rule_4_setters_preserve_spelling_and_state_accepted_values() {
+fn setters_preserve_spelling_and_state_accepted_values() {
     let docs_api = tree(SOURCE);
     let api = tree(
         "pub client Api { base \"https://types.test\"; GET get(text?: String) { query { text; } } }",
@@ -371,7 +371,7 @@ fn c10_4_doc_rule_4_setters_preserve_spelling_and_state_accepted_values() {
 }
 
 #[test]
-fn c10_4_doc_rule_5_only_the_authors_example_is_copied_to_the_client() {
+fn only_the_authors_example_is_copied_to_the_client() {
     let file = tree(SOURCE);
     let client = file
         .items
@@ -403,7 +403,7 @@ fn c10_4_doc_rule_5_only_the_authors_example_is_copied_to_the_client() {
     );
 }
 #[test]
-fn c10_4_doc_rule_6_internal_traits_slots_and_impls_cannot_leak() {
+fn internal_traits_slots_and_impls_cannot_leak() {
     use super::generation::{impls, slot_key};
     use super::surface::{rendered_signature, rustdoc_output, signature_text};
     use std::collections::BTreeSet;
@@ -683,7 +683,7 @@ fn c10_4_doc_rule_6_internal_traits_slots_and_impls_cannot_leak() {
     }
 }
 #[test]
-fn c1_16_send_names_its_public_result() {
+fn send_names_its_public_result() {
     let source = "pub client Api { base \"https://types.test\"; read Json; GET get() -> u32; }";
     let file = tree(source);
     let mut found = Found::default();
@@ -736,7 +736,7 @@ fn c1_16_send_names_its_public_result() {
 }
 
 #[test]
-fn c10_4_doc_rule_7_generated_prose_uses_caller_vocabulary() {
+fn generated_prose_uses_caller_vocabulary() {
     let f = found("client Api { base \"https://types.test\"; GET get(); }");
     assert_eq!(
         f.methods["read_response"],
@@ -750,7 +750,7 @@ fn c10_4_doc_rule_7_generated_prose_uses_caller_vocabulary() {
         .any(|l| l.contains("description") || l.contains("arrow")));
 }
 #[test]
-fn c10_4_doc_rule_8_part_inputs_are_ordinary_options_without_part_identity() {
+fn part_inputs_are_ordinary_options_without_part_identity() {
     let f = found(SOURCE);
     assert!(f.methods["items"].contains(
         &"`limit`: Accepts a [`u32`], a &[`u32`], or an [`Option`]<[`u32`]>. `None` clears it."
@@ -763,7 +763,7 @@ fn c10_4_doc_rule_8_part_inputs_are_ordinary_options_without_part_identity() {
     assert!(!f.all.join("\n").contains("pagination"));
 }
 #[test]
-fn c10_4_doc_rule_9_only_middleware_prose_reaches_the_client() {
+fn only_middleware_prose_reaches_the_client() {
     let f = found(SOURCE);
     assert!(f
         .all
@@ -776,7 +776,7 @@ fn c10_4_doc_rule_9_only_middleware_prose_reaches_the_client() {
     assert!(!f.all.join("\n").contains("Layer::new"));
 }
 #[test]
-fn c10_4_c8_7_doc_rule_10_paged_calls_explain_pages_and_items() {
+fn paged_calls_explain_pages_and_items() {
     let f = found(SOURCE);
     let line="`.send().await` returns one page; `.pages()` yields them all, and `.pages().items()` each item.";
     assert!(f.methods["items"].contains(&line.into()));
@@ -784,7 +784,7 @@ fn c10_4_c8_7_doc_rule_10_paged_calls_explain_pages_and_items() {
 }
 
 #[test]
-fn c10_4_required_client_and_scope_input_prose_arrives_whole() {
+fn required_client_and_scope_input_prose_arrives_whole() {
     let f = found(
         r#"client Docs(#[doc="Client key prose."] key:String) {
         base "https://docs.test"; query {key;}
@@ -795,7 +795,7 @@ fn c10_4_required_client_and_scope_input_prose_arrives_whole() {
     assert!(f.methods["things"].contains(&"Scope route prose.".into()));
 }
 #[test]
-fn c10_4_nested_options_explain_all_three_states() {
+fn nested_options_explain_all_three_states() {
     let f = found(
         r#"client Docs {base "https://docs.test"; POST go(milestone?:Option<u64>) {body json {milestone;}} }"#,
     );
@@ -814,7 +814,7 @@ fn c10_4_nested_options_explain_all_three_states() {
         .any(|s| s.contains("bare `None`") && s.contains("type")));
 }
 #[test]
-fn c10_4_request_names_queries_in_wire_order_without_values() {
+fn request_names_queries_in_wire_order_without_values() {
     let f = found(
         r#"client Docs {base "https://docs.test"; query {"z"="MUST_NOT_PRINT";}
         GET get(count?:u32) {path "items"; query {count; override "z"="ALSO_SECRET";}}
@@ -825,7 +825,7 @@ fn c10_4_request_names_queries_in_wire_order_without_values() {
 }
 
 #[test]
-fn c1_11_c10_4_endpoint_types_have_no_variants_and_only_value_and_name_are_documented() {
+fn endpoint_types_have_no_variants_and_only_value_and_name_are_documented() {
     let file: syn::File = syn::parse2(crate::expand(super::description(include_str!(
         "../support/call_client.rs"
     ))))
@@ -879,7 +879,7 @@ fn c1_11_c10_4_endpoint_types_have_no_variants_and_only_value_and_name_are_docum
 }
 
 #[test]
-fn c12_14_generated_edit_docs_explain_detection_limits_and_actual_body_ownership() {
+fn generated_edit_docs_explain_detection_limits_and_actual_body_ownership() {
     let file = tree("pub client Api { base \"https://edit.test\"; GET get(); }");
     let lines = method_docs(&file, "api::Call<E>", "edit_request");
     for line in [
@@ -894,11 +894,11 @@ fn c12_14_generated_edit_docs_explain_detection_limits_and_actual_body_ownership
         .any(|line| line.starts_with("replacing or removing it is a Build error.")));
 }
 
-/// C10.1: the pages of the generated tree do not link a name of the author's to the item
+/// The pages of the generated tree do not link a name of the author's to the item
 /// of the same name in the prelude or among the primitives. With `type str = u32` in the
 /// author's module, `-> str` is the author's `u32`: a link to the primitive `str` lies.
 #[test]
-fn c10_1_a_shadowed_prelude_name_is_not_linked_to_the_prelude() {
+fn a_shadowed_prelude_name_is_not_linked_to_the_prelude() {
     let output = super::surface::rustdoc_output(
         "shadowed_prelude",
         r#"#![allow(non_camel_case_types)]
@@ -927,7 +927,7 @@ fn c10_1_a_shadowed_prelude_name_is_not_linked_to_the_prelude() {
 /// A type written with a leading `::` is the crate's: its link is absolute, so a module of the
 /// author's with the crate's name (`mod std`, `mod concord`) does not take it.
 #[test]
-fn c10_1_an_absolute_type_is_linked_absolutely() {
+fn an_absolute_type_is_linked_absolutely() {
     let output = super::surface::rustdoc_output(
         "absolute_links",
         r#"pub mod concord { pub struct Secret; }

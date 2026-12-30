@@ -113,7 +113,7 @@ fn stderr(output: &Output) -> String {
 }
 
 #[test]
-fn c1_11_only_a_factory_returns_a_call() -> io::Result<()> {
+fn only_a_factory_returns_a_call() -> io::Result<()> {
     let compiler = Compiler::new("endpoint")?;
     compiler.reject_in_both_contexts(
         "construct_endpoint_type",
@@ -132,7 +132,7 @@ fn c1_11_only_a_factory_returns_a_call() -> io::Result<()> {
 }
 
 #[test]
-fn c1_11_c8_6_c8_8_c10_10_only_the_description_grants_call_capabilities() -> io::Result<()> {
+fn only_the_description_grants_call_capabilities() -> io::Result<()> {
     let compiler = Compiler::new("capabilities")?;
     let probes = [
         (
@@ -297,7 +297,7 @@ fn without_impl_location(text: &str) -> String {
 }
 
 #[test]
-fn c1_18_rule_diagnostics_name_the_call_and_the_bound_at_the_call_site() -> io::Result<()> {
+fn rule_diagnostics_name_the_call_and_the_bound_at_the_call_site() -> io::Result<()> {
     let compiler = Compiler::new("rule_diagnostics")?;
     let mut violations = Vec::new();
     for (name, code, required) in [
@@ -391,7 +391,7 @@ fn c1_18_rule_diagnostics_name_the_call_and_the_bound_at_the_call_site() -> io::
 }
 
 #[test]
-fn c8_8_discarded_calls_give_the_text_for_each_operation() -> io::Result<()> {
+fn discarded_calls_give_the_text_for_each_operation() -> io::Result<()> {
     const GENERAL: &str = "a call does nothing until sent or awaited";
     const PAGED: &str = "await `.send()` for one page, or use `.pages()` for all pages";
     let compiler = Compiler::new("must_use")?;
@@ -491,7 +491,7 @@ concord::api! {
 "#;
 
 #[test]
-fn c1_12_each_deprecated_entry_point_warns() -> io::Result<()> {
+fn each_deprecated_entry_point_warns() -> io::Result<()> {
     let compiler = Compiler::new("deprecated")?;
     let mut failures = Vec::new();
     for (name, code, kind, member) in [
@@ -528,7 +528,7 @@ fn public_pages(path: &Path) -> io::Result<Vec<(PathBuf, String)>> {
 }
 
 #[test]
-fn c1_12_hidden_endpoint_has_no_public_pages_or_signatures() -> io::Result<()> {
+fn hidden_endpoint_has_no_public_pages_or_signatures() -> io::Result<()> {
     let compiler = Compiler::new("hidden_endpoint")?;
     let page = compiler.document("hidden_endpoint", ATTRIBUTES, &[])?;
     assert!(page.join("attributed/enum.Visible.html").is_file());
@@ -546,7 +546,7 @@ fn c1_12_hidden_endpoint_has_no_public_pages_or_signatures() -> io::Result<()> {
 }
 
 #[test]
-fn c1_12_cfg_removes_the_endpoint_type_factory_and_setters() -> io::Result<()> {
+fn cfg_removes_the_endpoint_type_factory_and_setters() -> io::Result<()> {
     let compiler = Compiler::new("cfg_endpoint")?;
     let output = compiler.compile(
         "feature_off",
@@ -619,7 +619,7 @@ concord::api! {
 "#;
 
 #[test]
-fn c10_4_the_endpoint_page_labels_the_call_type() -> io::Result<()> {
+fn the_endpoint_page_labels_the_call_type() -> io::Result<()> {
     let compiler = Compiler::new("doc_call_type")?;
     let docs = compiler.document("doc_call_type", RIOT_DOCS, &[])?;
     let page = fs::read_to_string(docs.join("riot/champion_mastery/enum.Top.html")).unwrap();
@@ -636,7 +636,7 @@ fn c10_4_the_endpoint_page_labels_the_call_type() -> io::Result<()> {
 }
 
 #[test]
-fn c1_6_c10_4_rustdoc_setter_shows_the_call_parameter_and_authored_type() -> io::Result<()> {
+fn rustdoc_setter_shows_the_call_parameter_and_authored_type() -> io::Result<()> {
     let compiler = Compiler::new("doc_setter_type")?;
     let docs = compiler.document("doc_setter_type", RIOT_DOCS, &[])?;
     let call = fs::read_to_string(docs.join("riot/struct.Call.html"))?;
@@ -667,5 +667,109 @@ fn c1_6_c10_4_rustdoc_setter_shows_the_call_parameter_and_authored_type() -> io:
             && !signature.contains("__Types"),
         "unexpected rendered setter signature: {signature}"
     );
+    Ok(())
+}
+
+/// Check compiler-emitted resolved-arrow diagnostics and primary spans via JSON
+/// output so the guarantee is verified on every compiler, including the MSRV.
+#[test]
+fn resolved_arrow_messages_and_their_spans() -> io::Result<()> {
+    let compiler = Compiler::new("resolved_arrow")?;
+    let source = include_str!("ui/rustc/bindings/arrow.rs");
+    let output = compiler.compile_with("arrow", source, false, &["--error-format=json"])?;
+    let diagnostics = stderr(&output);
+    assert!(!output.status.success(), "{diagnostics}");
+
+    let errors = diagnostics
+        .lines()
+        .map(artifact_json::from_str::<artifact_json::Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut errors = errors
+        .iter()
+        .filter(|d| d["level"] == "error" && !d["spans"].as_array().unwrap().is_empty());
+    for (line, column, ty, message) in [
+        (
+            16,
+            27,
+            "MaybeNumber",
+            "write `Option` literally after the arrow",
+        ),
+        (
+            17,
+            25,
+            "DomainNumber",
+            "write `Result` literally after the arrow",
+        ),
+        (
+            27,
+            31,
+            "Option",
+            "this output is a custom type named `Option` or `Result`; qualify its path after the arrow",
+        ),
+    ] {
+        let error = errors.next().expect("missing arrow diagnostic");
+        assert_eq!(error["code"]["code"], "E0080", "{error}");
+        assert!(
+            error["message"].as_str().unwrap().ends_with(message),
+            "{error}"
+        );
+        let span = error["spans"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["is_primary"] == true)
+            .unwrap();
+        assert_eq!(span["line_start"], line);
+        assert_eq!(span["column_start"], column);
+        let start = span["byte_start"].as_u64().unwrap() as usize;
+        let end = span["byte_end"].as_u64().unwrap() as usize;
+        assert_eq!(&source[start..end], ty);
+    }
+    assert!(errors.next().is_none(), "{diagnostics}");
+    Ok(())
+}
+
+/// Check the `Secret`-across-`base` refusal and its primary span via JSON output
+/// so it is verified on every compiler, including the MSRV.
+#[test]
+fn secret_crossing_base_diagnostic_and_span() -> io::Result<()> {
+    let compiler = Compiler::new("secret_crossing_base")?;
+    let source = include_str!("ui/rustc/spans/header_gate.rs");
+    let output = compiler.compile_with("header_gate", source, false, &["--error-format=json"])?;
+    let diagnostics = stderr(&output);
+    assert!(!output.status.success(), "{diagnostics}");
+
+    let errors = diagnostics
+        .lines()
+        .map(artifact_json::from_str::<artifact_json::Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    let error = errors
+        .iter()
+        .find(|d| d["level"] == "error" && d["code"]["code"] == "E0277")
+        .expect("missing E0277 diagnostic");
+    assert_eq!(
+        error["message"].as_str(),
+        Some("a secret does not follow a change of base"),
+        "{error}"
+    );
+    let span = error["spans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["is_primary"] == true)
+        .expect("missing primary span");
+    let start = span["byte_start"].as_u64().unwrap() as usize;
+    let end = span["byte_end"].as_u64().unwrap() as usize;
+    assert_eq!(&source[start..end], "key");
+    let has_override_note = error["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|child| {
+            child["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("declare this entry again with `override`"))
+        });
+    assert!(has_override_note, "missing override guidance note: {error}");
     Ok(())
 }

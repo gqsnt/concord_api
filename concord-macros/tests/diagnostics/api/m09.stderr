@@ -1,7 +1,0 @@
-error: input `limit` is never used
-       label: nothing in the description uses this input
-       help: use this input in the intended `path`, `base`, `query`, `headers`, `body`, or expression, or remove its declaration
-   --> tests/diagnostics/api/m09.rs:314:64
-    |
-314 |             GET leaderboard(id: ChallengeId, level: ApexLevel, limit?: u32) -> Vec<ApexPlayer> {
-    |                                                                ^^^^^

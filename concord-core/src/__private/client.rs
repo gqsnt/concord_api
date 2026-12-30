@@ -76,9 +76,9 @@ impl<P> Core<P> {
     /// `with_middleware` of a client: adds before the description's, in caller order.
     pub fn with_middleware(mut self, middleware: impl Middleware) -> Core<P> {
         self.middlewares
-            // PANIC-SAFETY: The caller count never exceeds the allocated middleware vector length; insertion precedes increment.
+            // The caller count never exceeds the allocated middleware vector length; insertion precedes increment.
             .insert(self.caller_middlewares, Arc::new(middleware));
-        // PANIC-SAFETY: The caller count never exceeds the allocated middleware vector length; insertion precedes increment.
+        // The caller count never exceeds the allocated middleware vector length; insertion precedes increment.
         self.caller_middlewares += 1;
         self
     }
@@ -332,23 +332,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn c7_3_default_http_is_lazy_and_shared_by_all_clones() {
+    fn default_http_is_lazy_and_shared_by_all_clones() {
         let core = Core::<()>::default();
         let clone = core.clone();
         assert!(core.default_transport.get().is_none());
         let custom = core
             .clone()
             .with_transport(crate::fake(|_| Ok(crate::reply(200, ""))));
-        custom.sending_next("contract.http").unwrap();
+        custom.sending_next("test.http").unwrap();
         assert!(core.default_transport.get().is_none());
-        let first = core.sending_next("contract.http").unwrap();
-        let second = clone.sending_next("contract.http").unwrap();
+        let first = core.sending_next("test.http").unwrap();
+        let second = clone.sending_next("test.http").unwrap();
         assert!(std::ptr::eq(first.transport, second.transport));
         assert!(core.default_transport.get().is_some());
     }
 
     #[test]
-    fn c7_3_default_http_construction_failure_is_a_build_error_with_zero_tries() {
+    fn default_http_construction_failure_is_a_build_error_with_zero_tries() {
         let core = Core::<()>::default();
         let error = reqwest::Client::builder()
             .user_agent("\n")
@@ -357,15 +357,15 @@ mod tests {
         core.default_transport
             .set(Err(Arc::new(error.without_url())))
             .unwrap();
-        let error = core.sending_next("contract.http").unwrap_err();
+        let error = core.sending_next("test.http").unwrap_err();
         assert_eq!(error.kind(), crate::error::Kind::Build);
         assert_eq!(error.tries(), 0);
         assert_eq!(
             error.to_string(),
-            "build error: the HTTP client could not be built, in contract.http"
+            "build error: the HTTP client could not be built, in test.http"
         );
         assert!(std::error::Error::source(&error).is_some());
-        assert!(core.clone().sending_next("contract.http").is_err());
+        assert!(core.clone().sending_next("test.http").is_err());
     }
 
     #[test]
@@ -379,8 +379,7 @@ mod tests {
         );
     }
     #[test]
-    /// Also proves C4.6.
-    fn c7_6_client_settings_and_call_precedence_survive_clone() {
+    fn client_settings_and_call_precedence_survive_clone() {
         let core = Core::<()>::default()
             .with_timeout(Duration::from_secs(60))
             .with_idle_timeout(Duration::from_secs(40));

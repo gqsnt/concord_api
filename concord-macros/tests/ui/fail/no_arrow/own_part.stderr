@@ -1,0 +1,13 @@
+error: a status arm reads the body, but this endpoint has no return type
+       label: no return type (`->`) is declared
+       help: declare the intended return type with `->`, or stop the arms that apply here from binding `body`
+ --> tests/ui/fail/no_arrow/own_part.rs:2:124
+  |
+2 |     client Workshop { base "https://part.test"; read Reader; part answer() { status { 202 { body } => unpack(body) } } GET fetch(..an...
+  |                                                                                                                            ^^^^^
+
+error: this arm reads the body
+ --> tests/ui/fail/no_arrow/own_part.rs:2:93
+  |
+2 |     client Workshop { base "https://part.test"; read Reader; part answer() { status { 202 { body } => unpack(body) } } GET fetch(..an...
+  |                                                                                             ^^^^

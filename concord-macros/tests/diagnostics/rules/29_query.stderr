@@ -1,7 +1,0 @@
-error: a `{*…}` placeholder is allowed only in `path`
-       label: `{*code}` is outside a `path` statement
-       help: write `"{code}"`, with a `{code}` placeholder
- --> tests/diagnostics/rules/29_query.rs:2:111
-  |
-2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch(code: String) { query { "x-code" = "{*code}"; } } }
-  |                                                                                                               ^^^^^^^^^

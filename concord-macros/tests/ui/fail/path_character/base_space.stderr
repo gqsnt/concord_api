@@ -1,0 +1,7 @@
+error: forbidden character in fixed base text
+       label: this character is not allowed in fixed text
+       help: move the forbidden fixed text into an input placeholder at this position; keep the rest of this base
+ --> tests/ui/fail/path_character/base_space.rs:2:28
+  |
+2 |     client Workshop { base "https://base.test/a b"; GET fetch(); }
+  |                            ^^^^^^^^^^^^^^^^^^^^^^^

@@ -1,4 +1,4 @@
-//! C11.8 and C11.9: the readers of records against a model of their contracts, for every
+//! The readers of records against a model of their contracts, for every
 //! input and every way of cutting it into chunks, with the work and the memory they spend.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
@@ -237,7 +237,7 @@ fn sse_lines(input: &[u8]) -> Vec<(&[u8], bool)> {
     lines
 }
 
-/// The events and the end that C11.8 and C11.9 give for a whole body, and the size of the
+/// The events and the end expected for a whole body, and the size of the
 /// largest event block (lines that are not blank, each with one byte for its end).
 fn sse_model(input: &[u8], max: usize) -> (Vec<Event>, End, usize) {
     let input = input.strip_prefix(BOM).unwrap_or(input);
@@ -298,7 +298,7 @@ fn sse_model(input: &[u8], max: usize) -> (Vec<Event>, End, usize) {
     (events, End::Clean, largest)
 }
 
-/// The records and the end that C11.8 and C11.9 give for JSON lines.
+/// The records and the end expected for JSON lines.
 #[cfg(feature = "json")]
 fn json_lines_model(input: &[u8], max: usize) -> (Vec<serde_json::Value>, End, usize) {
     let (mut records, mut largest) = (Vec::new(), 0usize);
@@ -490,8 +490,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    /// Also proves C11.8.
-    fn c11_9_sse_frames_every_body_as_the_model_wherever_it_is_cut(
+    fn sse_frames_every_body_as_the_model_wherever_it_is_cut(
         input in sse_input(), sizes in sizes(), pick in any::<u8>(), other in 0usize..96,
     ) {
         let (_, _, needed) = sse_model(&input, usize::MAX);
@@ -499,8 +498,7 @@ proptest! {
     }
 
     #[test]
-    /// Also proves C11.8.
-    fn c11_9_sse_frames_arbitrary_bytes_as_the_model(
+    fn sse_frames_arbitrary_bytes_as_the_model(
         input in proptest::collection::vec(any::<u8>(), 0..512), sizes in sizes(),
         pick in any::<u8>(), other in 0usize..600,
     ) {
@@ -510,8 +508,7 @@ proptest! {
 
     #[test]
     #[cfg(feature = "json")]
-    /// Also proves C11.8.
-    fn c11_9_json_lines_frame_every_body_as_the_model_wherever_it_is_cut(
+    fn json_lines_frame_every_body_as_the_model_wherever_it_is_cut(
         input in json_input(), sizes in sizes(), pick in any::<u8>(), other in 0usize..64,
     ) {
         let (_, _, needed) = json_lines_model(&input, usize::MAX);
@@ -520,8 +517,7 @@ proptest! {
 
     #[test]
     #[cfg(feature = "json")]
-    /// Also proves C11.8.
-    fn c11_9_json_lines_frame_arbitrary_bytes_as_the_model(
+    fn json_lines_frame_arbitrary_bytes_as_the_model(
         input in proptest::collection::vec(any::<u8>(), 0..512), sizes in sizes(),
         pick in any::<u8>(), other in 0usize..600,
     ) {
@@ -531,7 +527,7 @@ proptest! {
 
     #[test]
     /// A line end split across two chunks is one line end, whatever the reader.
-    fn c11_9_a_line_end_split_across_chunks_is_one_line_end(
+    fn a_line_end_split_across_chunks_is_one_line_end(
         text in "[a-z]{0,8}", max in 0usize..24,
         ends in proptest::collection::vec(prop::sample::select(vec!["\n", "\r", "\r\n"]), 1..6),
     ) {
@@ -565,7 +561,7 @@ fn keep_alive(blocks: usize, size: usize) -> impl Iterator<Item = Vec<u8>> + Sen
 }
 
 #[test]
-fn c11_8_a_long_run_of_comment_blocks_reads_in_linear_work_holding_one_chunk() {
+fn a_long_run_of_comment_blocks_reads_in_linear_work_holding_one_chunk() {
     const BLOCKS: usize = 100_000;
     for size in [7, 100, 4096] {
         let total = BLOCKS * 14;
@@ -592,7 +588,7 @@ fn c11_8_a_long_run_of_comment_blocks_reads_in_linear_work_holding_one_chunk() {
 }
 
 #[test]
-fn c11_8_a_run_of_comment_lines_in_one_block_ends_at_the_bound_and_reads_no_further() {
+fn a_run_of_comment_lines_in_one_block_ends_at_the_bound_and_reads_no_further() {
     // One block that never ends: the bound counts comments, so reading stops at 1,024 bytes.
     let line = b": still here\n";
     let pulled = Arc::new(AtomicUsize::new(0));
@@ -611,7 +607,7 @@ fn c11_8_a_run_of_comment_lines_in_one_block_ends_at_the_bound_and_reads_no_furt
 
 #[cfg(feature = "json")]
 #[test]
-fn c11_8_json_lines_hold_one_chunk_whatever_the_length_of_the_body() {
+fn json_lines_hold_one_chunk_whatever_the_length_of_the_body() {
     // Fifty thousand records of 30 bytes, in chunks of 13: what is held stays near the bound.
     let line = b"{\"n\":12345,\"text\":\"abcdefg\"}\n";
     let total = 50_000 * line.len();
@@ -642,7 +638,7 @@ fn c11_8_json_lines_hold_one_chunk_whatever_the_length_of_the_body() {
 
 #[cfg(feature = "json")]
 #[test]
-fn c11_8_a_line_that_never_ends_stops_at_the_bound_and_reads_no_further() {
+fn a_line_that_never_ends_stops_at_the_bound_and_reads_no_further() {
     let piece = b"[1,2,3,4,5,6,7,8,9,10,";
     let pulled = Arc::new(AtomicUsize::new(0));
     let chunks = (0..1_000_000).map(move |_| piece.to_vec());
@@ -685,7 +681,7 @@ fn same_end(actual: &End, expected: &End, max: usize) -> bool {
 }
 
 #[test]
-fn c11_9_the_sse_corpus_reads_as_written_wherever_it_is_cut() {
+fn the_sse_corpus_reads_as_written_wherever_it_is_cut() {
     for (line, fields) in corpus::cases(include_str!("corpus/sse.txt")) {
         let max: usize = corpus::text(&fields[0]).parse().unwrap();
         let (count, end) = expectation(&fields[1]);
@@ -704,7 +700,7 @@ fn c11_9_the_sse_corpus_reads_as_written_wherever_it_is_cut() {
 
 #[cfg(feature = "json")]
 #[test]
-fn c11_9_the_json_lines_corpus_reads_as_written_wherever_it_is_cut() {
+fn the_json_lines_corpus_reads_as_written_wherever_it_is_cut() {
     for (line, fields) in corpus::cases(include_str!("corpus/json_lines.txt")) {
         let max: usize = corpus::text(&fields[0]).parse().unwrap();
         let (count, end) = expectation(&fields[1]);
@@ -746,7 +742,7 @@ fn repeated(record: &'static [u8], total: usize) -> impl Iterator<Item = Vec<u8>
 /// leave it less than 16 MiB higher. It cannot see a smaller retention, memory that is given
 /// back before the body ends, or anything on another system, where it checks only the count.
 #[test]
-fn c11_8_a_reader_keeps_no_record_after_it_is_returned() {
+fn a_reader_keeps_no_record_after_it_is_returned() {
     const TOTAL: usize = 32 * 1024 * 1024;
     #[cfg(feature = "json")]
     {

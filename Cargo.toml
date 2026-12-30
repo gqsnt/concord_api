@@ -1,11 +1,21 @@
 [workspace]
 resolver = "2"
-members = ["concord-core", "concord-macros", "concord-extras", "concord-api", "tests/tour", "concord-testkit", "tests/conformance", "tests/tour-gen", "tests/conformance-gen", "tests/real-apis", "tests/type-macro", "tests/wire"]
+members = [
+    "concord-api",
+    "concord-core",
+    "concord-extras",
+    "concord-macros",
+    "concord-testkit",
+    "examples",
+    "tests/apis",
+    "tests/integration",
+    "tests/type-macro",
+]
 
 [workspace.package]
 edition = "2021"
-version = "5.0.0"
-publish = false
+version = "1.0.0"
+publish = ["crates-io"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/gqsnt/concord_api"
 rust-version = "1.96"

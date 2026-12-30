@@ -1,0 +1,13 @@
+error: duplicate `body` statement
+       label: this node already declares `body`
+       help: keep one `body` declaration with its intended value
+ --> tests/ui/fail/duplicate_statement/duplicate_body.rs:2:50
+  |
+2 |     client Workshop { GET fetch() { body make(); body make(); } }
+  |                                                  ^^^^
+
+error: the first `body` statement is here
+ --> tests/ui/fail/duplicate_statement/duplicate_body.rs:2:37
+  |
+2 |     client Workshop { GET fetch() { body make(); body make(); } }
+  |                                     ^^^^

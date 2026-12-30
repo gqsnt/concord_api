@@ -1,0 +1,15 @@
+error: no `base` applies to this endpoint
+       label: no `base` is declared here or inherited
+       help: set the intended base URL on this endpoint or an ancestor
+ --> tests/ui/fail/attribute/client.rs:2:41
+  |
+2 |     #[deprecated] client Workshop { GET fetch(); }
+  |                                         ^^^^^
+
+error: unsupported attribute on the client
+       label: a client accepts only doc comments and `#[cfg]`
+       help: put `# [deprecated]` on a scope or endpoint
+ --> tests/ui/fail/attribute/client.rs:2:5
+  |
+2 |     #[deprecated] client Workshop { GET fetch(); }
+  |     ^^^^^^^^^^^^^

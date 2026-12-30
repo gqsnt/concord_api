@@ -6,11 +6,12 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "For the tests of a Concord client: a scripted local HTTP/1.1 server, and a scripted transport with virtual time."
+documentation = "https://docs.rs/concord-testkit"
+description = "Test tools for Concord clients: a scripted transport on a virtual clock and a scripted local server."
 readme = "README.md"
 keywords = ["http", "testing", "mock", "client"]
 categories = ["development-tools::testing", "web-programming::http-client"]
-include = ["/src/**", "/README.md", "/CHANGELOG.md", "/LICENSE*"]
+include = ["/src/**", "/README.md", "/LICENSE*"]
 
 # docs.rs builds the pages with every feature on: `cargo doc --all-features`.
 [package.metadata.docs.rs]
@@ -20,7 +21,7 @@ all-features = true
 workspace = true
 
 [dependencies]
-concord-core = { path = "../concord-core", version = "=5.0.0", default-features = false }
+concord-core = { path = "../concord-core", version = "=1.0.0", default-features = false }
 # `test-util`: the kit is for tests, and `Script` is meant for `start_paused = true`.
 tokio = { version = "1.33", default-features = false, features = ["rt", "macros", "net", "time", "io-util", "sync", "test-util"] }
 # The `Body` trait only, for the body of an answer of `Script`.

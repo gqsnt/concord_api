@@ -1,4 +1,4 @@
-//! Contracts for shared limits, using scripted HTTP and virtual time.
+//! Shared limits, using scripted HTTP and virtual time.
 #![cfg(feature = "limit")]
 // Test fixtures intentionally fail on invalid URLs, headers or error types.
 #![allow(clippy::unwrap_used)]
@@ -142,7 +142,7 @@ async fn body_ending_releases_permit_before_drop(cut: bool) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_4_never_resends_and_only_the_engine_numbers_retries() {
+async fn never_resends_and_only_the_engine_numbers_retries() {
     let script = Script::new();
     script.answer(429).header("retry-after", "5");
     script.answer(200).body("unused");
@@ -242,7 +242,7 @@ async fn c11_4_429_bucket_selection_and_global_fallback() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_4_panicking_selector_holds_its_bucket_for_later_calls() {
+async fn panicking_selector_holds_its_bucket_for_later_calls() {
     let script = Script::new();
     script
         .answer(429)
@@ -269,7 +269,7 @@ async fn c11_4_panicking_selector_holds_its_bucket_for_later_calls() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_4_absent_invalid_and_past_retry_after_teach_no_hold() {
+async fn absent_invalid_and_past_retry_after_teach_no_hold() {
     let script = Script::new();
     script.answer(429);
     script.answer(429).header("retry-after", "0");
@@ -288,7 +288,7 @@ async fn c11_4_absent_invalid_and_past_retry_after_teach_no_hold() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_4_learning_never_fails_received_response_or_poison_later_calls() {
+async fn learning_never_fails_received_response_or_poison_later_calls() {
     for case in 0..10 {
         let script = Script::new();
         let answer = script.answer(201).body("written").header("x-limit", "2:5");
@@ -360,7 +360,7 @@ async fn c11_4_learning_never_fails_received_response_or_poison_later_calls() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_4_key_and_cost_panics_leave_no_admission_state() {
+async fn key_and_cost_panics_leave_no_admission_state() {
     for cost_panics in [false, true] {
         let script = Script::new();
         script.answer(200);
@@ -394,7 +394,7 @@ async fn c11_4_key_and_cost_panics_leave_no_admission_state() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_4_diagnostics_never_print_values() {
+async fn diagnostics_never_print_values() {
     let secret = "private-key-header-and-url";
     let script = Script::new();
     let observed = Arc::new(AtomicUsize::new(0));
@@ -435,7 +435,7 @@ async fn c11_4_diagnostics_never_print_values() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_simultaneous_costs_reserve_all_four_windows() {
+async fn simultaneous_costs_reserve_all_four_windows() {
     let script = Script::new();
     for _ in 0..6 {
         script.answer(200);
@@ -465,7 +465,7 @@ async fn c11_5_simultaneous_costs_reserve_all_four_windows() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_waiter_never_partially_debits_another_bucket() {
+async fn a_waiter_never_partially_debits_another_bucket() {
     let script = Script::new();
     for _ in 0..3 {
         script.answer(200);
@@ -483,7 +483,7 @@ async fn c11_5_a_waiter_never_partially_debits_another_bucket() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_costs_are_per_bucket_and_none_or_zero_skips_everything() {
+async fn costs_are_per_bucket_and_none_or_zero_skips_everything() {
     let script = Script::new();
     for _ in 0..4 {
         script.answer(200);
@@ -506,7 +506,7 @@ async fn c11_5_costs_are_per_bucket_and_none_or_zero_skips_everything() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_key_can_use_host_endpoint_and_header() {
+async fn key_can_use_host_endpoint_and_header() {
     let script = Script::new();
     script.answer(429).header("retry-after", "5");
     for _ in 0..4 {
@@ -543,7 +543,7 @@ async fn c11_5_key_can_use_host_endpoint_and_header() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_dispatched_cost_is_never_refunded_on_failure_or_cancel() {
+async fn dispatched_cost_is_never_refunded_on_failure_or_cancel() {
     for cancel in [false, true] {
         let script = Script::new();
         if cancel {
@@ -567,7 +567,7 @@ async fn c11_5_dispatched_cost_is_never_refunded_on_failure_or_cancel() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_learns_four_headers_two_windows_each_in_sorted_order() {
+async fn learns_four_headers_two_windows_each_in_sorted_order() {
     let script = Script::new();
     script
         .answer(200)
@@ -592,7 +592,7 @@ async fn c11_5_learns_four_headers_two_windows_each_in_sorted_order() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_late_optimistic_headers_never_reopen_rolling_budget() {
+async fn late_optimistic_headers_never_reopen_rolling_budget() {
     let script = Script::new();
     script.answer(200).after(sec(1)).header("x-left", "2");
     script.answer(200).header("x-left", "0");
@@ -612,7 +612,7 @@ async fn c11_5_late_optimistic_headers_never_reopen_rolling_budget() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_learning_subtracts_other_in_flight_cost() {
+async fn learning_subtracts_other_in_flight_cost() {
     let script = Script::new();
     script.answer(200).after(sec(1)).header("x-left", "1");
     script.never();
@@ -634,7 +634,7 @@ async fn c11_5_learning_subtracts_other_in_flight_cost() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_fixed_reset_refills_whole_capacity_and_remains_known() {
+async fn fixed_reset_refills_whole_capacity_and_remains_known() {
     let script = Script::new();
     script.answer(200);
     script.answer(200);
@@ -664,7 +664,7 @@ async fn c11_5_fixed_reset_refills_whole_capacity_and_remains_known() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_remaining_unix_reset_and_stale_fixed_headers() {
+async fn remaining_unix_reset_and_stale_fixed_headers() {
     let script = Script::new();
     let reset = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -698,7 +698,7 @@ async fn c11_5_remaining_unix_reset_and_stale_fixed_headers() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_spent_keys_are_bounded_without_eviction() {
+async fn spent_keys_are_bounded_without_eviction() {
     let script = Script::new();
     script.answer(200);
     script.answer(200);
@@ -714,7 +714,7 @@ async fn c11_6_spent_keys_are_bounded_without_eviction() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_full_history_merges_conservatively_at_30000_per_ten_minutes() {
+async fn full_history_merges_conservatively_at_30000_per_ten_minutes() {
     let script = Script::new();
     let n = 34_200;
     for _ in 0..n {
@@ -749,7 +749,7 @@ async fn c11_6_full_history_merges_conservatively_at_30000_per_ten_minutes() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_full_history_recovers_all_capacity_after_the_period() {
+async fn full_history_recovers_all_capacity_after_the_period() {
     // One more debit than the documented 4,096-entry history must be merged.
     let capacity = 4_097;
     let script = Script::new();
@@ -785,7 +785,7 @@ async fn c11_6_full_history_recovers_all_capacity_after_the_period() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_known_excessive_wait_fails_immediately_with_given_wait() {
+async fn known_excessive_wait_fails_immediately_with_given_wait() {
     let script = Script::new();
     script.answer(429).header("retry-after", "10");
     let limit = Limit::new().max_hold(sec(3));
@@ -801,7 +801,7 @@ async fn c11_7_known_excessive_wait_fails_immediately_with_given_wait() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_unknown_wait_ends_at_max_hold_and_drop_unblocks_discovery() {
+async fn unknown_wait_ends_at_max_hold_and_drop_unblocks_discovery() {
     let script = Script::new();
     script.never();
     script.answer(200);
@@ -823,12 +823,12 @@ async fn c11_7_unknown_wait_ends_at_max_hold_and_drop_unblocks_discovery() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_body_eof_releases_permit_while_raw_body_is_kept() {
+async fn body_eof_releases_permit_while_raw_body_is_kept() {
     body_ending_releases_permit_before_drop(false).await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_body_error_releases_permit_while_raw_body_is_kept() {
+async fn body_error_releases_permit_while_raw_body_is_kept() {
     body_ending_releases_permit_before_drop(true).await;
 }
 
@@ -853,7 +853,7 @@ impl http_body::Body for Breaks {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_a_body_error_releases_permit_even_when_the_body_reports_no_end() {
+async fn a_body_error_releases_permit_even_when_the_body_reports_no_end() {
     let sent = Arc::new(AtomicUsize::new(0));
     let transport = concord::fake({
         let sent = sent.clone();
@@ -898,7 +898,7 @@ async fn c11_7_a_body_error_releases_permit_even_when_the_body_reports_no_end() 
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_header_over_4096_bytes_teaches_nothing() {
+async fn a_header_over_4096_bytes_teaches_nothing() {
     // Both units of a ten-second window used, after spaces that the reader trims: a header of
     // 4,096 bytes is read, one of 4,097 is not. The window has no date, so only Tokio's clock
     // counts.
@@ -922,7 +922,7 @@ async fn c11_5_a_header_over_4096_bytes_teaches_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_unread_body_and_canceled_pull_hold_permit_until_drop() {
+async fn unread_body_and_canceled_pull_hold_permit_until_drop() {
     let script = Script::new();
     script.answer(200).body("first").stall();
     script.answer(200).body("next");
@@ -943,7 +943,7 @@ async fn c11_7_unread_body_and_canceled_pull_hold_permit_until_drop() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_canceling_waiters_spends_nothing_and_leaks_no_permit_or_key() {
+async fn canceling_waiters_spends_nothing_and_leaks_no_permit_or_key() {
     let script = Script::new();
     script.answer(200).body("first").stall();
     script.answer(200);
@@ -968,7 +968,7 @@ async fn c11_7_canceling_waiters_spends_nothing_and_leaks_no_permit_or_key() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_call_timeout_cancels_admission_and_idle_excludes_limit_wait() {
+async fn call_timeout_cancels_admission_and_idle_excludes_limit_wait() {
     let script = Script::new();
     script.answer(200).body("first");
     script.answer(200).body("next");
@@ -985,7 +985,7 @@ async fn c11_7_call_timeout_cancels_admission_and_idle_excludes_limit_wait() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_zero_concurrency_and_invalid_policies_are_typed_before_sending() {
+async fn zero_concurrency_and_invalid_policies_are_typed_before_sending() {
     let script = Script::new();
     let start = Instant::now();
     for limit in [
@@ -1011,7 +1011,7 @@ async fn c11_7_zero_concurrency_and_invalid_policies_are_typed_before_sending() 
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_peer_extending_a_gate_wakes_and_rechecks_waiters() {
+async fn peer_extending_a_gate_wakes_and_rechecks_waiters() {
     let script = Script::new();
     script.answer(429).after(sec(1)).header("retry-after", "4");
     script.answer(429).after(sec(2)).header("retry-after", "10");
@@ -1038,7 +1038,7 @@ async fn c11_7_peer_extending_a_gate_wakes_and_rechecks_waiters() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_retry_after_dates_match_core_and_huge_waits_are_bounded() {
+async fn retry_after_dates_match_core_and_huge_waits_are_bounded() {
     let date = "Tue, 01 Jan 2030 00:00:00 GMT";
     let mut headers = http::HeaderMap::new();
     headers.insert("retry-after", date.parse().unwrap());
@@ -1137,7 +1137,7 @@ impl Middleware for Metadata {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_body_wrapper_preserves_status_url_version_extensions_and_trailers() {
+async fn body_wrapper_preserves_status_url_version_extensions_and_trailers() {
     use http_body::Body as _;
     let script = Script::new();
     script
@@ -1192,7 +1192,7 @@ async fn c11_7_body_wrapper_preserves_status_url_version_extensions_and_trailers
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_learning_capacity_changes_never_raise_active_availability() {
+async fn learning_capacity_changes_never_raise_active_availability() {
     for fixed in [false, true] {
         let script = Script::new();
         script.answer(200);
@@ -1233,7 +1233,7 @@ async fn c11_5_learning_capacity_changes_never_raise_active_availability() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_waiting_on_concurrency_does_not_retain_a_new_key() {
+async fn waiting_on_concurrency_does_not_retain_a_new_key() {
     let script = Script::new();
     script.answer(200).body("first").stall();
     script.answer(200);
@@ -1253,7 +1253,7 @@ async fn c11_7_waiting_on_concurrency_does_not_retain_a_new_key() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_zero_hold_admits_immediately_but_never_waits() {
+async fn zero_hold_admits_immediately_but_never_waits() {
     let script = Script::new();
     script.answer(200).body("held").stall();
     script.answer(200);
@@ -1271,7 +1271,7 @@ async fn c11_7_zero_hold_admits_immediately_but_never_waits() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_unknown_learner_without_remaining_counts_its_discovery_call() {
+async fn unknown_learner_without_remaining_counts_its_discovery_call() {
     let script = Script::new();
     script.answer(200);
     script.answer(200);
@@ -1284,7 +1284,7 @@ async fn c11_5_unknown_learner_without_remaining_counts_its_discovery_call() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_clones_share_a_gate_and_concurrency_runs_to_each_head() {
+async fn clones_share_a_gate_and_concurrency_runs_to_each_head() {
     let script = Script::new();
     script.answer(429).header("retry-after", "5");
     for _ in 0..5 {
@@ -1303,7 +1303,7 @@ async fn c11_7_clones_share_a_gate_and_concurrency_runs_to_each_head() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_a_late_wakeup_never_dispatches_after_max_hold() {
+async fn a_late_wakeup_never_dispatches_after_max_hold() {
     let script = Script::new();
     script.answer(200).body("first").stall();
     script.answer(200);
@@ -1324,7 +1324,7 @@ async fn c11_7_a_late_wakeup_never_dispatches_after_max_hold() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_sixty_four_client_clones_obey_four_upfront_windows() {
+async fn sixty_four_client_clones_obey_four_upfront_windows() {
     let script = Script::new();
     for _ in 0..64 {
         script.answer(200).body("ok");
@@ -1343,7 +1343,7 @@ async fn c11_5_sixty_four_client_clones_obey_four_upfront_windows() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_4_global_fallback_holds_calls_with_no_selected_buckets() {
+async fn global_fallback_holds_calls_with_no_selected_buckets() {
     for global in [false, true] {
         let script = Script::new();
         script.answer(429).header("retry-after", "5");
@@ -1361,7 +1361,7 @@ async fn c11_4_global_fallback_holds_calls_with_no_selected_buckets() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_body_only_budgets_are_not_learned() {
+async fn body_only_budgets_are_not_learned() {
     let script = Script::new();
     for _ in 0..3 {
         script.answer(200).body(r#"{"remaining":0}"#);
@@ -1380,7 +1380,7 @@ async fn c11_5_body_only_budgets_are_not_learned() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_discovery_releases_after_learning_head_with_unread_body() {
+async fn discovery_releases_after_learning_head_with_unread_body() {
     let script = Script::new();
     script.answer(200).after(sec(2)).body("unread").stall();
     script.answer(200);
@@ -1406,7 +1406,7 @@ async fn c11_5_discovery_releases_after_learning_head_with_unread_body() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_discovery_failure_or_cancel_releases_waiting_peer() {
+async fn discovery_failure_or_cancel_releases_waiting_peer() {
     for cancel in [false, true] {
         let script = Script::new();
         if cancel {
@@ -1433,7 +1433,7 @@ async fn c11_5_discovery_failure_or_cancel_releases_waiting_peer() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_max_hold_reports_current_wait_and_original_contributing_retry_after() {
+async fn max_hold_reports_current_wait_and_original_contributing_retry_after() {
     let script = Script::new();
     script.answer(429).after(sec(9)).header("retry-after", "4");
     script.answer(429).header("retry-after", "10");
@@ -1455,7 +1455,7 @@ async fn c11_7_max_hold_reports_current_wait_and_original_contributing_retry_aft
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_max_hold_recomputes_remaining_gate_after_late_wakeup() {
+async fn max_hold_recomputes_remaining_gate_after_late_wakeup() {
     let script = Script::new();
     script.answer(429).header("retry-after", "5");
     script.never();
@@ -1473,7 +1473,7 @@ async fn c11_7_max_hold_recomputes_remaining_gate_after_late_wakeup() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_4_response_callback_panic_discards_all_learning_but_keeps_gate() {
+async fn response_callback_panic_discards_all_learning_but_keeps_gate() {
     for selector_panics in [false, true] {
         let script = Script::new();
         script
@@ -1517,7 +1517,7 @@ async fn c11_4_response_callback_panic_discards_all_learning_but_keeps_gate() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_engine_retry_debits_the_same_known_window() {
+async fn engine_retry_debits_the_same_known_window() {
     let script = Script::new();
     script.answer(503);
     script.answer(200).body("ok");
@@ -1548,7 +1548,7 @@ async fn c11_5_engine_retry_debits_the_same_known_window() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_zero_fixed_reset_refills_immediately_without_discovery() {
+async fn zero_fixed_reset_refills_immediately_without_discovery() {
     let script = Script::new();
     script.never();
     script.answer(200);
@@ -1569,7 +1569,7 @@ async fn c11_5_zero_fixed_reset_refills_immediately_without_discovery() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_invalid_static_policy_precedes_too_many_keys() {
+async fn invalid_static_policy_precedes_too_many_keys() {
     let script = Script::new();
     let policies = [
         Limit::new().max_keys(1).max_in_flight(0),
@@ -1609,7 +1609,7 @@ async fn c11_6_invalid_static_policy_precedes_too_many_keys() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_required_shrinks_while_retry_after_keeps_server_value() {
+async fn required_shrinks_while_retry_after_keeps_server_value() {
     let script = Script::new();
     script.answer(429).header("retry-after", "10");
     let limit = Limit::new().max_hold(sec(3));
@@ -1625,7 +1625,7 @@ async fn c11_7_required_shrinks_while_retry_after_keeps_server_value() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_initial_rolling_debt_expires() {
+async fn initial_rolling_debt_expires() {
     let script = Script::new();
     script.answer(200);
     let limit = Limit::new()
@@ -1645,7 +1645,7 @@ async fn c11_5_initial_rolling_debt_expires() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_initial_debt_anchor_survives_other_bucket_wait_and_commit() {
+async fn initial_debt_anchor_survives_other_bucket_wait_and_commit() {
     let script = Script::new();
     for _ in 0..3 {
         script.answer(200);
@@ -1667,7 +1667,7 @@ async fn c11_5_initial_debt_anchor_survives_other_bucket_wait_and_commit() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_idle_keys_are_reclaimed_over_time() {
+async fn idle_keys_are_reclaimed_over_time() {
     let script = Script::new();
     let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
     for _ in names {
@@ -1685,7 +1685,7 @@ async fn c11_6_idle_keys_are_reclaimed_over_time() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_reclaimed_key_starts_with_its_static_windows() {
+async fn reclaimed_key_starts_with_its_static_windows() {
     let script = Script::new();
     for _ in 0..4 {
         script.answer(200);
@@ -1706,7 +1706,7 @@ async fn c11_6_reclaimed_key_starts_with_its_static_windows() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_the_4097th_debit_merges_at_the_second_oldest_expiry() {
+async fn the_4097th_debit_merges_at_the_second_oldest_expiry() {
     let script = Script::new();
     for _ in 0..4_098 {
         script.answer(200);
@@ -1730,7 +1730,7 @@ async fn c11_6_the_4097th_debit_merges_at_the_second_oldest_expiry() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_waits_follow_explicit_advances_of_tokios_timer() {
+async fn waits_follow_explicit_advances_of_tokios_timer() {
     let script = Script::new();
     script.answer(200);
     script.answer(200);
@@ -1748,7 +1748,7 @@ async fn c11_7_waits_follow_explicit_advances_of_tokios_timer() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_default_allows_1024_live_keys_across_buckets() {
+async fn default_allows_1024_live_keys_across_buckets() {
     let script = Script::new();
     for _ in 0..512 {
         script.answer(200);
@@ -1782,7 +1782,7 @@ async fn c11_6_default_allows_1024_live_keys_across_buckets() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_spent_rolling_or_fixed_budget_prevents_reclamation() {
+async fn spent_rolling_or_fixed_budget_prevents_reclamation() {
     for fixed in [false, true] {
         let script = Script::new();
         script.answer(200);
@@ -1815,7 +1815,7 @@ async fn c11_6_spent_rolling_or_fixed_budget_prevents_reclamation() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_reactive_hold_prevents_reclamation_without_known_windows() {
+async fn reactive_hold_prevents_reclamation_without_known_windows() {
     let script = Script::new();
     script.answer(429).header("retry-after", "5");
     script.answer(200);
@@ -1841,7 +1841,7 @@ async fn c11_6_reactive_hold_prevents_reclamation_without_known_windows() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_known_in_flight_and_first_discovery_keys_are_never_forgotten() {
+async fn known_in_flight_and_first_discovery_keys_are_never_forgotten() {
     for known in [false, true] {
         let script = Script::new();
         script.never();
@@ -1869,7 +1869,7 @@ async fn c11_6_known_in_flight_and_first_discovery_keys_are_never_forgotten() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_body_in_flight_protects_key_until_drop_eof_or_error() {
+async fn body_in_flight_protects_key_until_drop_eof_or_error() {
     for ending in 0..3 {
         let script = Script::new();
         let answer = script.answer(200).body("head");
@@ -1933,7 +1933,7 @@ async fn c11_6_body_in_flight_protects_key_until_drop_eof_or_error() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_reclaimed_learned_key_returns_to_discovery() {
+async fn reclaimed_learned_key_returns_to_discovery() {
     let script = Script::new();
     script.answer(200).header("x-seed", "yes");
     script.answer(200);
@@ -1963,7 +1963,7 @@ async fn c11_6_reclaimed_learned_key_returns_to_discovery() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_4_without_retry_after_applies_only_to_unreadable_429_delay() {
+async fn without_retry_after_applies_only_to_unreadable_429_delay() {
     for (header, expected) in [
         (None, 2),
         (Some("bad"), 2),
@@ -1999,7 +1999,7 @@ async fn c11_4_without_retry_after_applies_only_to_unreadable_429_delay() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_4_without_retry_after_keeps_bucket_selection_and_global_fallback() {
+async fn without_retry_after_keeps_bucket_selection_and_global_fallback() {
     for hit in [false, true] {
         let script = Script::new();
         script.answer(429);
@@ -2018,7 +2018,7 @@ async fn c11_4_without_retry_after_keeps_bucket_selection_and_global_fallback() 
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_fallback_max_hold_has_required_but_no_server_retry_after() {
+async fn fallback_max_hold_has_required_but_no_server_retry_after() {
     let script = Script::new();
     script.answer(429);
     let api = client(
@@ -2041,7 +2041,7 @@ async fn c11_7_fallback_max_hold_has_required_but_no_server_retry_after() {
 }
 
 #[test]
-fn c11_7_find_follows_sources_and_preserves_error_identity() {
+fn find_follows_sources_and_preserves_error_identity() {
     #[derive(Debug)]
     struct Outer(Box<dyn std::error::Error + Send + Sync>);
     impl std::fmt::Display for Outer {
@@ -2077,7 +2077,7 @@ fn c11_7_find_follows_sources_and_preserves_error_identity() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_canceling_transport_releases_permit_before_peer_dispatch() {
+async fn canceling_transport_releases_permit_before_peer_dispatch() {
     let script = Script::new();
     script.never();
     script.answer(200);
@@ -2094,7 +2094,7 @@ async fn c11_7_canceling_transport_releases_permit_before_peer_dispatch() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_concurrency_wait_has_max_hold_and_canceled_timeout_leaks_no_permit() {
+async fn concurrency_wait_has_max_hold_and_canceled_timeout_leaks_no_permit() {
     let script = Script::new();
     script.answer(200).body("held").stall();
     script.answer(200).body("next");
@@ -2121,7 +2121,7 @@ async fn c11_7_concurrency_wait_has_max_hold_and_canceled_timeout_leaks_no_permi
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_max_hold_counts_the_time_of_the_key_function() {
+async fn max_hold_counts_the_time_of_the_key_function() {
     // A key function that takes two seconds.
     let slow = |window: Option<Window>| {
         let bucket = Bucket::new(|_| {
