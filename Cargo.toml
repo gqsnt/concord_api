@@ -15,8 +15,6 @@ members = [
 [workspace.package]
 edition = "2021"
 version = "5.0.0"
-# Removed as part of the first release: see CONTRIBUTING.md.
-publish = false
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/gqsnt/concord_api"
 rust-version = "1.96"

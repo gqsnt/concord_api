@@ -216,7 +216,7 @@ fn every_rewriting_class_is_refused_without_sending() {
         ("#fragment", "NotAbsolute"),
         ("", "NotAbsolute"),
         ("//storage.test/path", "NotAbsolute"),
-        // Both fragment spellings; %23 is covered by the acceptance test.
+        // Both fragment spellings; %23 has a test of its own.
         ("https://storage.test/p#fragment", "ForbiddenUrlPart"),
         ("https://storage.test/p#", "ForbiddenUrlPart"),
         // User information can be retained by at_url, and empty user info erased.
@@ -432,7 +432,7 @@ async fn no_secret_query_preserves_bytes_even_with_a_secret_header() {
 
 #[tokio::test(start_paused = true)]
 async fn opaque_secret_queries_are_a_documented_boundary() {
-    // Deliberately violate the separate-description recipe. at cannot inspect
+    // The call belongs to the same description on purpose. `at` cannot inspect
     // these inherited secrets; the engine replaces decoded aliases and appends.
     for (url, expected) in [
         (

@@ -416,7 +416,7 @@ pub enum Kept {
     Interrupted,
 }
 
-// Used by the following engine packages; names must be program names, never values.
+// The names that these constructors take are names of the program, never values.
 impl<E> Error<E> {
     fn new(kind: Kind, endpoint: &'static str, tries: u32, note: Note) -> Self {
         Self {

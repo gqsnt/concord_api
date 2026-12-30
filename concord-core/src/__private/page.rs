@@ -622,7 +622,7 @@ mod tests {
         ));
     }
 
-    // Paging and URL replacement regressions.
+    // Paging and URL replacement.
     #[test]
     fn page_comparison_does_not_discard_public_values_of_repeated_sensitive_header() {
         let mut a = request("https://x.test/");

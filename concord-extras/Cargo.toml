@@ -5,19 +5,11 @@ version.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish.workspace = true
 description = "The formats, pagers and middleware that ship with Concord. Applications depend on `concord-api`."
 readme = "README.md"
 keywords = ["http", "json", "pagination", "multipart", "client"]
 categories = ["web-programming::http-client"]
-include = [
-    "/src/**",
-    "/tests/paging_requests.rs",
-    "/tests/support/paging_requests.rs",
-    "/tests/fixtures/paging_requests.http",
-    "/README.md",
-    "/LICENSE*",
-]
+include = ["/src/**", "/README.md", "/LICENSE*"]
 
 # docs.rs builds the pages with every feature on, and `--cfg docsrs` marks each item with the feature it needs.
 [package.metadata.docs.rs]

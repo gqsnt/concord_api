@@ -68,9 +68,6 @@ The five crates share one version and are released together.
 4. Tag the commit, then publish in this order: `concord-core`, `concord-macros`, `concord-extras`,
    `concord-testkit`, `concord-api`.
 
-`publish = false` in the root `Cargo.toml` prevents an accidental first release. Remove it as part
-of that release.
-
 Cargo's rules for [semantic versioning](https://doc.rust-lang.org/cargo/reference/semver.html)
 apply to the public API and to the signatures that `api!` generates. The hidden `__private` module,
 the wording of messages and the generated documentation may change in any release.

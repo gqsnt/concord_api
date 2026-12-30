@@ -54,7 +54,7 @@
 //! let repository = tokio.get().await?;
 //! println!("{} has {} stars", repository.full_name, repository.stargazers_count);
 //!
-//! let mut issues = tokio.issues().list().labels(["E-easy"]).pages().items();
+//! let mut issues = tokio.issues().list().labels(["E-help-wanted"]).pages().items();
 //! while let Some(issue) = issues.try_next().await? {
 //!     println!("#{} {}", issue.number, issue.title);
 //! }

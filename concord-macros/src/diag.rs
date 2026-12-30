@@ -679,7 +679,7 @@ impl Diagnostics {
             self.combine(syn::Error::new(span, text));
         }
     }
-    /// Catalogue numbers observed by semantic regression tests.
+    /// The numbers of the messages, for the tests.
     #[cfg(test)]
     pub(crate) fn numbers(&self) -> &[u8] {
         &self.numbers
