@@ -1,0 +1,17 @@
+name: Feature request
+description: Propose a language addition, reader/writer/pager, or ergonomic improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: API pattern or problem
+      description: Describe the real HTTP API behavior you are trying to model and why existing primitives fall short.
+    validations:
+      required: true
+  - type: textarea
+    id: sketch
+    attributes:
+      label: Sketch (optional)
+      description: How you would expect to write or call it.
+      render: rust

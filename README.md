@@ -1,5 +1,9 @@
 # Concord
 
+[![CI](https://github.com/gqsnt/concord_api/actions/workflows/ci.yml/badge.svg)](https://github.com/gqsnt/concord_api/actions/workflows/ci.yml)
+[![MSRV](https://img.shields.io/badge/MSRV-1.96-blue.svg)](https://github.com/gqsnt/concord_api/blob/main/Cargo.toml)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/gqsnt/concord_api/blob/main/LICENSE-MIT)
+
 Describe an HTTP API once, as a tree, and call it as typed Rust.
 
 ```rust
