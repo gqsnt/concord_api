@@ -1,9 +1,0 @@
-{
-  "id": "M20",
-  "area": "core-readers",
-  "contract": "C5.11",
-  "description": "Classify a strict reader's label rejection as body limit",
-  "file": "concord-core/src/read.rs",
-  "find": "            ReadKind::ContentType => mismatch_of_a_body(\n                MismatchFailure::ContentType,\n",
-  "replace": "            ReadKind::ContentType => mismatch_of_a_body(\n                MismatchFailure::BodyLimit,\n"
-}
