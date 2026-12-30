@@ -1,5 +1,0 @@
-@retry: +5
-retry: -5
-retry: 5 
-data: y
-
