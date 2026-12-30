@@ -44,7 +44,7 @@ fn hand() -> Request {
     Request::new(Method::GET, url)
 }
 fn main() {
-    c12_14_plain_stream_materialization_uses_only_legacy_claim_allocations();
+    plain_stream_materialization_uses_only_legacy_claim_allocations();
     let mut c = support::criterion();
     let record = Riot::new("bench-key");
     let get_record = || {
@@ -141,7 +141,7 @@ fn main() {
 // Count both phases and their total so allocations cannot move outside the
 // measurement window. Ordinary materialization allocates the source list,
 // lock guards and claimed-source table; construction has its own budget.
-fn c12_14_plain_stream_materialization_uses_only_legacy_claim_allocations() {
+fn plain_stream_materialization_uses_only_legacy_claim_allocations() {
     struct Empty;
     impl futures_core::Stream for Empty {
         type Item = Result<concord::bytes::Bytes, std::io::Error>;

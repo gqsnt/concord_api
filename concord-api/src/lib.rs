@@ -1,82 +1,136 @@
-#![doc = include_str!("../README.md")]
+//! Describe an HTTP API once, as a tree, and call it as typed Rust.
 //!
-//! ## What this crate holds
+//! ```
+//! use concord::{by_link, json, Json, Secret};
 //!
-//! This crate is a facade. It holds no code of its own: the macro [`api!`], and the items of
-//! `concord-core` and `concord-extras` that a description or a caller names.
+//! #[derive(Debug, serde::Deserialize)]
+//! pub struct Repository { pub full_name: String, pub stargazers_count: u64 }
 //!
-//! | From | Items |
-//! |---|---|
-//! | `concord-macros` | [`api!`]. It knows the tree, the statements and the inputs, but nothing about the expressions on their right-hand side. |
-//! | `concord-core` | The values and traits of a call: [`Secret`], [`Base`], [`Body`], [`Reader`], [`Retry`], [`Error`], [`Pages`], [`page::Pager`], [`Middleware`], [`Transport`], [`Http`]; [`fake`] and [`reply`] for tests. |
-//! | `concord-extras` | The shipped implementations: [`body::text`], [`body::html`], [`body::xml`], [`body::octets`], `json`, `form`, `bracket_form`, `bracket_pairs`, `json_lines`, optional `gzip`, `multipart`, `multipart_mixed` and `multipart_related`; `Json`, [`struct@Text`], [`struct@Binary`], [`read::Stream`], `read::JsonLines`, [`read::Sse`]; [`by_offset`], [`by_offset_limit`], [`page::by_offset_total`], [`by_page`], [`by_page_bounds`], [`by_cursor`], [`by_link`], [`by_next_url`] and what they return, [`page::Paging`]; [`basic`]; optional `auth` (with rotating credentials under `rotating`), `sign` and `limit`; [`transfer`]. These use public traits and helpers, including [`Body::get_content_type`] for `gzip`. The Tower adapter uses a hidden core helper for the URL of a response, and [`transfer::at_call`] uses one to build an error in the destination client's error type. |
+//! #[derive(Debug, serde::Deserialize)]
+//! pub struct Issue { pub number: u64, pub title: String }
 //!
-//! The reader `Stream` is named through its module, [`read::Stream`]: at the root, its name would
-//! clash with the `Stream` trait that most async code imports.
+//! concord::api! {
+//!     pub client Github(token?: Secret) {
+//!         base "https://api.github.com";
+//!         headers {
+//!             "user-agent" = "my-app";
+//!             "authorization" = "Bearer {token}";
+//!         }
+//!         read Json;
 //!
-//! With the `multipart` feature, chain `.text(...)` and `.file(...)` on `multipart()`,
-//! then call `.finish()` to get a `Result<Body, MultipartError>`, which `body` accepts as it is.
-//! The builder and error types are available at the root and in [`body`]. See
-//! [`api!`] for an example, with the bytes that are sent.
+//!         scope repo(owner: String, name: String) {
+//!             path "repos/{owner}/{name}";
 //!
-//! ## Optional HTTP features
+//!             GET get() -> Repository;
 //!
-//! These features are off by default and forward to the same feature of `reqwest`:
+//!             scope issues {
+//!                 path "issues";
 //!
-//! | Feature | Makes available |
-//! |---|---|
-//! | `gzip` | Gzip response decompression with [`Http::with`] and `builder.gzip(true)` |
-//! | `deflate` | Deflate response decompression with [`Http::with`] and `builder.deflate(true)` |
-//! | `socks` | SOCKS proxies configured with `reqwest::Proxy` in [`Http::with`] |
+//!                 GET list(labels?: Vec<String>, per_page?: u32) -> Vec<Issue> {
+//!                     query { labels; per_page; }
+//!                     paginate by_link();
+//!                 }
 //!
-//! A Cargo feature only makes a capability available: Concord keeps decompression off until
-//! your client turns it on, and once it is on, a reader's limit counts the decoded bytes. See
-//! [`Http::with`] for the Cargo line and a gzip example.
+//!                 POST create(title: String, body?: String) -> Issue {
+//!                     body json { title; body; }
+//!                 }
+//!             }
+//!         }
+//!     }
+//! }
 //!
-//! ## Where to read
+//! # #[tokio::main(flavor = "current_thread")]
+//! # async fn main() -> github::Result<()> {
+//! let github = Github::new();
+//! # let github = github.with_transport(concord::fake(|request| {
+//! #     Ok(concord::reply(200, match request.url().path() {
+//! #         "/repos/tokio-rs/tokio" => r#"{"full_name":"tokio-rs/tokio","stargazers_count":1}"#,
+//! #         "/repos/tokio-rs/tokio/issues" => r#"[{"number":1,"title":"First"}]"#,
+//! #         _ => return Ok(concord::reply(404, "")),
+//! #     }))
+//! # }));
+//! let tokio = github.repo("tokio-rs", "tokio");
 //!
-//! - The language, with an example for each statement: [`api!`].
+//! let repository = tokio.get().await?;
+//! println!("{} has {} stars", repository.full_name, repository.stargazers_count);
+//!
+//! let mut issues = tokio.issues().list().labels(["E-easy"]).pages().items();
+//! while let Some(issue) = issues.try_next().await? {
+//!     println!("#{} {}", issue.number, issue.title);
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! What the API has in common is written once, where it applies: the address, the credentials and
+//! the format on the client, the repository on its scope. Each endpoint adds only what is its own.
+//! The caller walks the same tree, and gets a type for every step.
+//!
+//! Descriptions are checked when they compile. An input that nothing uses, a path hole with no
+//! input, a header that silently replaces another, a credential that would follow a branch to a
+//! second host: each is an error at the line that caused it.
+//!
+//! # Where to start
+//!
+#![cfg_attr(
+    all(
+        feature = "auth",
+        feature = "form",
+        feature = "json",
+        feature = "limit",
+        feature = "multipart",
+        feature = "sign"
+    ),
+    doc = "- The [guide] covers [describing an API](guide::describing), [calling it](guide::calling)
+  and [testing](guide::testing), then each larger topic on a page of its own."
+)]
+//! - The page of [`api!`] is the reference for the language.
 #![cfg_attr(
     feature = "json",
-    doc = "- The code that the macro generates, shown on a real page: [`sample`] (in the documentation only).
-  [`sample::library::Call`] documents the shared methods.
-  [`sample::library::books::Titles`] documents the request, inputs, options and result of
-  `Books::titles`, which returns `Call<Titles>`."
+    doc = "- [`sample`] is generated by the macro from a small description, to show what your own
+  documentation will contain."
 )]
-//! - A whole client that shows nine behaviours without opening a socket: `examples/bookshop`
-//!   (`cargo run --example bookshop`). Each boundary below appears there.
 //!
-//! ## The boundaries
+//! # What a call does, and does not do
 //!
-//! How a client behaves at its edges, one sentence each.
+//! - **It is sent once.** Nothing is retried until you set a policy such as [`Retry::standard`],
+//!   and a request that may have been applied is repeated only if its method or its description
+//!   says that this is safe.
+//! - **It does not hang.** A server that is silent for 30 seconds ends the call. There is no limit
+//!   on the whole call until you set one with `with_timeout`; reading a [`ByteStream`] counts
+//!   towards it.
+//! - **It never prints a [`Secret`].** `Debug` and `Display` leave out credentials and anything the
+//!   server said. [`Error::details`] is the one place that shows it, and only when you ask.
+//! - **It is cheap to share.** A client and its handles are `Send + Sync + Clone`, and clones share
+//!   one connection pool.
 //!
-//! - **What is retried.** Nothing, until `with_retry` sets a policy such as
-//!   [`Retry::standard`]; then a request is retried only when it may be repeated
-//!   (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`, an endpoint marked `idempotent;`, or a
-//!   request rejected with a status listed in [`Retry::not_applied_on`]) and the failure is
-//!   worth retrying (a failed connection, a timeout, a response body that broke off, `408`,
-//!   `429`, `502`, `503`, `504`), so a `POST` whose endpoint is not marked `idempotent;` is
-//!   retried only after such a listed status, never after a lost connection.
-//! - **A wait longer than the time left.** A wait before another attempt (the backoff, or a
-//!   `Retry-After`) that would end after the call's `timeout` is not started: the call
-//!   returns the last outcome at once, such as the `429` itself with its
-//!   [`Error::retry_after`], rather than a timeout. The default ceiling for a `Retry-After`
-//!   is 60 seconds. [`Retry::max_retry_after`] changes it.
-//! - **A stream and the timeout.** The call timeout (`with_timeout`) bounds the whole
-//!   call, so it keeps running while you read a [`ByteStream`] from `read Stream;`, until the
-//!   stream ends.
-//! - **Two timeouts.** Besides the call timeout, which has no limit until you set one, the
-//!   idle timeout ends a call when the server sends nothing for 30 seconds (`with_idle_timeout`,
-//!   or `idle_timeout` in the description); [`Error::is_timeout`] is true for a timeout of
-//!   either kind.
-//! - **Sharing.** A client, its handles and its calls are `Send + Sync + Clone`. Clones share the
-//!   transport and the middleware, so one client serves many tasks.
-//! - **A query.** A value is serialized with `serde`: a list repeats its key (`tag=a&tag=b`),
-//!   an empty list and a `None` add nothing, and a space is encoded as `%20`, never `+` (see
-//!   "Entries" in [`api!`]).
-//! - **Secrets.** The `Debug` of a client and of a call, and the `Display` and `Debug` of an
-//!   error, never print a [`Secret`], and the header that carries one is marked sensitive;
-//!   [`Error::details`], which you call to see what the server sent, may echo one back.
+//! # Feature flags
+//!
+//! | Feature | Default | Enables |
+//! |---|---|---|
+//! | `json` | yes | JSON bodies and responses, and newline-delimited records. |
+//! | `form` | yes | URL-encoded forms, flat and bracketed. |
+//! | `rustls` | yes | HTTPS through `rustls`. |
+//! | `http2` | yes | HTTP/2. |
+//! | `system-proxy` | yes | The proxy settings of the operating system. |
+//! | `multipart` | | `multipart/form-data`, `mixed` and `related` bodies. |
+//! | `gzip-body` | | Request bodies compressed with gzip. |
+//! | `auth` | | [Tokens that are renewed](https://docs.rs/concord-api/latest/concord/auth/) before they expire. |
+//! | `rotating` | | Refresh tokens that can be used only once. |
+//! | `sign` | | AWS Signature Version 4, and helpers for other schemes. |
+//! | `limit` | | [Rate and concurrency limits](https://docs.rs/concord-api/latest/concord/limit/), learned from responses or fixed. |
+//! | `tower` | | A `tower` service as the transport. |
+//! | `gzip`, `deflate` | | Decompressing responses, once [turned on](Http::with) for a client. |
+//! | `socks` | | SOCKS proxies. |
+//!
+//! With `default-features = false`, enable `rustls` again unless you supply the
+//! [transport](Transport) or its TLS yourself.
+//!
+//! # Runtime
+//!
+//! Sending a call needs a Tokio runtime with time and IO enabled, and panics without one, as Tokio
+//! does. Building a client or a call needs no runtime. [`reqwest`], [`http`] and [`bytes`] are
+//! re-exported at the versions that appear in the public API.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
@@ -84,6 +138,18 @@
 // The page `sample` is written by the macro, whose code names `::concord`.
 #[cfg(all(doc, feature = "json"))]
 extern crate self as concord;
+
+#[cfg(all(
+    any(doc, doctest),
+    feature = "auth",
+    feature = "form",
+    feature = "json",
+    feature = "limit",
+    feature = "multipart",
+    feature = "sign"
+))]
+#[cfg_attr(docsrs, doc(cfg(doc)))]
+pub mod guide;
 
 #[cfg(doc)]
 #[cfg(feature = "json")]
@@ -309,7 +375,7 @@ mod package_tests {
     }
 
     #[test]
-    fn c10_9_core_and_macros_are_pinned_to_the_same_exact_release() {
+    fn core_and_macros_are_pinned_to_this_exact_version() {
         let manifest = include_str!("../Cargo.toml");
         for name in ["concord-core", "concord-macros"] {
             assert_eq!(

@@ -7,49 +7,45 @@ This page describes the whole language. Every example on it compiles, and those 
 
 ```rust
 use concord::{fake, json, reply, Json, Secret};
-use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Deserialize)]
-pub struct Book { pub isbn: String, pub title: String }
-
-#[derive(Clone, Serialize)]
-pub struct NewBook { pub title: String }
+#[derive(Debug, serde::Deserialize)]
+pub struct Issue { pub number: u64, pub title: String }
 
 concord::api! {
-    /// The bookshop.
-    pub client Shop(region: String, key: Secret) {
-        base "https://{region}.shop.example/v2";
-        headers { "x-api-key" = key; }
+    /// The issues of GitHub's repositories.
+    pub client Github(token: Secret) {
+        base "https://api.github.com";
+        headers { "authorization" = "Bearer {token}"; }
         read Json;
 
-        scope books {
-            path "books";
+        scope issues(owner: String, repo: String) {
+            path "repos/{owner}/{repo}/issues";
 
-            /// One book; `None` when there is none.
-            GET get(isbn: String) -> Option<Book> {
-                path "{isbn}";
+            /// One issue; `None` when there is none.
+            GET get(number: u64) -> Option<Issue> {
+                path "{number}";
                 status { 404 => None }
             }
-            POST create(book: NewBook) -> Book {
-                body json(book);
+            POST create(title: String, body?: String) -> Issue {
+                body json { title; body; }
             }
         }
     }
 }
 
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> shop::Result<()> {
-    let shop = Shop::new("eu", "the-key").with_transport(fake(|request| {
-        assert_eq!(request.url().as_str(), "https://eu.shop.example/v2/books/123");
-        assert_eq!(request.headers()["x-api-key"], "the-key");
-        Ok(reply(200, r#"{ "isbn": "123", "title": "Kindred" }"#))
+async fn main() -> github::Result<()> {
+    let github = Github::new("the-token").with_transport(fake(|request| {
+        assert_eq!(request.url().as_str(), "https://api.github.com/repos/me/app/issues/7");
+        assert_eq!(request.headers()["authorization"], "Bearer the-token");
+        Ok(reply(200, r#"{ "number": 7, "title": "Crash on start" }"#))
     }));
-    let book = shop.books().get("123").await?;
-    assert_eq!(book.unwrap().title, "Kindred");
+    let issue = github.issues("me", "app").get(7).await?;
+    assert_eq!(issue.unwrap().title, "Crash on start");
 #   fn shared<T: Send + Sync + Clone + std::fmt::Debug>(_: &T) {}
-#   shared(&shop);
-#   shared(&shop.books());
-#   shared(&shop.books().get("1"));
+#   shared(&github);
+#   shared(&github.issues("me", "app"));
+#   shared(&github.issues("me", "app").get(1));
     Ok(())
 }
 ```
@@ -69,10 +65,10 @@ statements only.
 
 | Node | Syntax | Generates |
 |---|---|---|
-| Client | `pub client Shop(region: String, key: Secret) { … }` | The type `Shop`, with `Shop::new(region, key)`, and the module `shop`. |
-| Scope | `scope books { … }`, `scope repo(owner: String) { … }` | A method `shop.books()` that returns a handle. Nothing is sent. |
-| Endpoint | `GET get(isbn: String) -> Book { … }`, or `…;` with no block | A method that returns a call. `.await` sends it. |
-| Part | `part page(limit?: u32) { … }`, in the client's block | Nothing on its own. A node that names it (`..page`) gets its inputs and statements. |
+| Client | `pub client Github(token: Secret) { … }` | The type `Github`, with `Github::new(token)`, and the module `github`. |
+| Scope | `scope gists { … }`, `scope org(name: String) { … }` | A method `github.gists()` that returns a handle. Nothing is sent. |
+| Endpoint | `GET get(id: String) -> Gist { … }`, or `…;` with no block | A method that returns a call. `.await` sends it. |
+| Part | `part paged(page?: u32) { … }`, in the client's block | Nothing on its own. A node that names it (`..paged`) gets its inputs and statements. |
 
 The methods are `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` and `OPTIONS`;
 `METHOD "PURGE"` names any other. Names are lower snake case, and a client name is upper
@@ -89,50 +85,50 @@ with `remove`.
 
 | Syntax | Meaning |
 |---|---|
-| `isbn: String` | Required: an argument of the method, in the order written. |
-| `year?: u16` | Optional: a setter `.year(1979)` on the call (or on the client or the handle, for one of their inputs). Not sent when it is not set. `.year(None)` unsets it. |
-| `year: Option<u16>` | Required, and may be `None`. |
-| `tags: Vec<String>` | A list. In a query, the key is sent once for each item. |
-| `fields?: Vec<String>` | An optional list: `.fields(["name", "country"])`. Not sent when not set, nor when empty. |
-| `key: Secret` | Text that is never printed. Its header is marked sensitive. |
-| `..page` | The inputs of the part `page`: on the method, they come after the node's own. On the wire, its entries come before the node's own ("The order on the wire", below). |
+| `title: String` | Required: an argument of the method, in the order written. |
+| `page?: u32` | Optional: a setter `.page(2)` on the call (or on the client or the handle, for one of their inputs). Not sent when it is not set. `.page(None)` unsets it. |
+| `milestone: Option<u64>` | Required, and may be `None`. |
+| `labels: Vec<String>` | A list. In a query, the key is sent once for each item. |
+| `labels?: Vec<String>` | An optional list: `.labels(["bug", "docs"])`. Not sent when not set, nor when empty. |
+| `token: Secret` | Text that is never printed. Its header is marked sensitive. |
+| `..paged` | The inputs of the part `paged`: on the method, they come after the node's own. On the wire, its entries come before the node's own ("The order on the wire", below). |
 
 An argument accepts the type itself, a reference to it (which is cloned), text for a
-`String` or a `Secret`, and an array or a slice for a `Vec` (`["sf", "classic"]`). An input
+`String` or a `Secret`, and an array or a slice for a `Vec` (`["bug", "docs"]`). An input
 owns its data: its type implements `Clone` and borrows nothing. A description declares no
 defaults: a default belongs to the provider. `milestone?: Option<u64>` has three states: not
 set, set to nothing (`.milestone(None::<u64>)`), and set to a number.
 
 **Where an input can be used.** In its own node and in every node below it. A bare name is an input of the
 node where the statement appears; an input of a node above is named with its owner:
-`client.key`, `books.shelf`. An optional input cannot fill a placeholder in `base` or
+`client.token`, `org.name`. An optional input cannot fill a placeholder in `base` or
 `path`. Every input must be used somewhere, or the description does not compile.
 
 A scope's input fills a placeholder in the scope's own `path`, and the endpoints below qualify
-it with its owner (`shelf.id`) when they use it again:
+it with its owner (`org.name`) when they use it again:
 
 ```rust
 # use concord::{fake, reply, Json};
-# concord::api! { client Shop { base "https://api.test"; read Json;
-scope shelf(id: String) {
-    path "shelves/{id}";
-    GET books() -> Vec<String> { path "books"; }
-    GET label() -> String { path "label"; query { "of" = shelf.id; } }
+# concord::api! { client Github { base "https://api.github.com"; read Json;
+scope org(name: String) {
+    path "orgs/{name}";
+    GET repos() -> Vec<String> { path "repos"; }
+    GET mentions() -> Vec<String> { path "issues"; query { "mentioned" = org.name; } }
 }
 # } }
 # #[tokio::main(flavor = "current_thread")]
-# async fn main() -> shop::Result<()> {
-# let shop = Shop::new().with_transport(fake(|request| {
-#     assert_eq!(request.url().as_str(), "https://api.test/shelves/7/books");
+# async fn main() -> github::Result<()> {
+# let github = Github::new().with_transport(fake(|request| {
+#     assert_eq!(request.url().as_str(), "https://api.github.com/orgs/rust-lang/repos");
 #     Ok(reply(200, "[]"))
 # }));
-shop.shelf("7").books().await?;   // GET https://api.test/shelves/7/books
+github.org("rust-lang").repos().await?;   // GET https://api.github.com/orgs/rust-lang/repos
 # Ok(())
 # }
 ```
 
 A **secret** is placed like any value: `headers { "authorization" = "Bearer {token}"; }`,
-`query { "api_key" = key; }`, `body form { client_secret; }`. It is bound to the `base`
+`query { "key" = key; }`, `body form { client_secret; }`. It is bound to the `base`
 that applies where it is written. Under another `base` further down, the entry must be
 written again (`override`) or removed, or the description does not compile. A caller's
 `with_base(…)` is not such a `base`: it replaces the whole `base` (scheme, host, port and
@@ -141,22 +137,22 @@ just as to the old one. It is the caller's own decision.
 
 ```rust
 # use concord::{fake, reply, Json, Secret};
-# concord::api! { client Shop(key: Secret) { base "https://api.test/v2";
-#     headers { "x-api-key" = key; } read Json; GET books() -> Vec<String> { path "books"; } } }
+# concord::api! { client Github(token: Secret) { base "https://api.github.com";
+#     headers { "authorization" = "Bearer {token}"; } read Json; GET gists() -> Vec<String> { path "gists"; } } }
 # #[tokio::main(flavor = "current_thread")]
-# async fn main() -> shop::Result<()> {
-let shop = Shop::new("k").with_base("http://books.intra:8080/shop");
-# let shop = shop.with_transport(fake(|request| {
-#     assert_eq!(request.url().as_str(), "http://books.intra:8080/shop/books");
-#     assert_eq!(request.headers()["x-api-key"], "k");
+# async fn main() -> github::Result<()> {
+let github = Github::new("t").with_base("https://github.example.com/api/v3");
+# let github = github.with_transport(fake(|request| {
+#     assert_eq!(request.url().as_str(), "https://github.example.com/api/v3/gists");
+#     assert_eq!(request.headers()["authorization"], "Bearer t");
 #     Ok(reply(200, "[]"))
 # }));
-shop.books().await?;   // GET http://books.intra:8080/shop/books, with x-api-key
+github.gists().await?;   // GET https://github.example.com/api/v3/gists, with the token
 # Ok(())
 # }
 ```
 
-# The twelve statements
+# Statements
 
 | Statement | Declares | Client | Part | Scope | Endpoint |
 |---|---|---|---|---|---|
@@ -175,7 +171,7 @@ shop.books().await?;   // GET http://books.intra:8080/shop/books, with x-api-key
 
 Each statement appears at most once in a node, except `middleware`. The examples below hide
 the lines around each endpoint; each one compiles inside a client with
-`base "https://api.test"; read Json;`.
+`base "https://api.github.com"; read Json;`.
 
 **`base`** is a template: the scheme, the host, an optional port and an optional path prefix.
 A placeholder in the host fills one label, or part of one (`"https://api-{region}.example"`).
@@ -184,8 +180,8 @@ provides).
 
 ```rust
 # use concord::Json;
-# concord::api! { client Shop(region: String) { read Json;
-base "https://{region}.shop.example/v2";
+# concord::api! { client Github(region: String) { read Json;
+base "https://{region}.api.example.com/v2";
 # GET ping() -> String; } }
 ```
 
@@ -195,8 +191,10 @@ last `path` does, or the `base` when no `path` follows.
 
 ```rust
 # use concord::Json;
-# concord::api! { client Shop { base "https://api.test"; read Json;
-GET file(owner: String, key: String) -> String { path "files/{owner}/{*key}"; }
+# concord::api! { client Github { base "https://api.github.com"; read Json;
+GET file(owner: String, repo: String, file: String) -> String {
+    path "repos/{owner}/{repo}/contents/{*file}";
+}
 # } }
 ```
 
@@ -204,11 +202,11 @@ GET file(owner: String, key: String) -> String { path "files/{owner}/{*key}"; }
 
 ```rust
 # use concord::Json;
-# concord::api! { client Shop { base "https://api.test"; read Json;
-GET search(author: String, year?: u16, tag: Vec<String>) -> Vec<String> {
-    path "books";
-    query { author; year; tag; "sort" = "title"; }
-    headers { "accept-language" = "en"; }
+# concord::api! { client Github { base "https://api.github.com"; read Json;
+GET search(q: String, page?: u32) -> Vec<String> {
+    path "search/repositories";
+    query { q; page; "sort" = "stars"; }
+    headers { "accept" = "application/vnd.github+json"; }
 }
 # } }
 ```
@@ -220,18 +218,18 @@ GET search(author: String, year?: u16, tag: Vec<String>) -> Vec<String> {
 `payload: Option<Body>`, the expression sees `payload` as an `&Option<Body>`.
 Write `body payload.as_ref();` to pass an `Option<&Body>`.
 
-The other form builds a body from entries, as in `body json { title; author; }`.
+The other form builds a body from entries, as in `body json { title; body; }`.
 In a body of entries, a `None` leaves out the entry.
 
 ```rust
 # use concord::{json, Body, Json};
-# concord::api! { client Shop { base "https://api.test"; read Json;
-POST create(title: String, author: String, year?: u16) -> String {
-    body json { title; author; year; }      // {"title":…,"author":…} and "year" when set
+# concord::api! { client Github { base "https://api.github.com"; read Json;
+POST create(title: String, labels: Vec<String>, milestone?: u64) -> String {
+    body json { title; labels; milestone; }     // "milestone" only when it is set
 }
-PUT cover(isbn: String, png: concord::bytes::Bytes) {
-    path "books/{isbn}/cover";
-    body Body::new(png.clone(), "image/png");   // `png` is a `&Bytes`: clone it
+POST asset(release: u64, zip: concord::bytes::Bytes) {
+    path "releases/{release}/assets";
+    body Body::new(zip.clone(), "application/zip");   // `zip` is a `&Bytes`: clone it
 }
 PUT upload(payload?: Body) {
     body payload.as_ref();
@@ -251,7 +249,7 @@ text; a body with a stream part uses a random boundary.
 
 ```rust
 # use concord::{fake, multipart, reply, Json};
-# concord::api! { client Shop { base "https://api.test"; read Json;
+# concord::api! { client Github { base "https://api.github.com"; read Json;
 POST photo(caption: String, file_name: String, jpeg: concord::bytes::Bytes) -> String {
     path "photos";
     body multipart()
@@ -261,8 +259,8 @@ POST photo(caption: String, file_name: String, jpeg: concord::bytes::Bytes) -> S
 }
 # } }
 # #[tokio::main(flavor = "current_thread")]
-# async fn main() -> shop::Result<()> {
-let shop = Shop::new().with_transport(fake(|request| {
+# async fn main() -> github::Result<()> {
+let github = Github::new().with_transport(fake(|request| {
     let boundary = "concord-00000000000000000000000000000000";
     let content_type = format!("multipart/form-data; boundary={boundary}");
     assert_eq!(request.headers()["content-type"], content_type);
@@ -283,7 +281,7 @@ let shop = Shop::new().with_transport(fake(|request| {
     Ok(reply(201, r#""ph-7""#))
 }));
 let jpeg = concord::bytes::Bytes::from_static(b"<the bytes of the file>");
-shop.photo("The mast", "mast.jpg", jpeg).await?;
+github.photo("The mast", "mast.jpg", jpeg).await?;
 # Ok(())
 # }
 ```
@@ -294,9 +292,9 @@ that differs declares its own.
 
 ```rust
 # use concord::{Json, Text, ByteStream};
-# concord::api! { client Shop { base "https://api.test"; read Json;
-GET readme() -> String { path "README"; read Text; }
-GET export() -> ByteStream { path "export"; read concord::read::Stream; }
+# concord::api! { client Github { base "https://api.github.com"; read Json;
+GET zen() -> String { path "zen"; read Text; }
+GET archive() -> ByteStream { path "zipball"; read concord::read::Stream; }
 # } }
 ```
 
@@ -304,8 +302,11 @@ GET export() -> ByteStream { path "export"; read concord::read::Stream; }
 
 ```rust
 # use concord::Json;
-# concord::api! { client Shop { base "https://api.test"; read Json;
-HEAD exists(isbn: String) -> bool { path "books/{isbn}"; status { 2xx => true, 404 => false } }
+# concord::api! { client Github { base "https://api.github.com"; read Json;
+GET is_starred(owner: String, repo: String) -> bool {
+    path "user/starred/{owner}/{repo}";
+    status { 204 => true, 404 => false }
+}
 # } }
 ```
 
@@ -316,8 +317,8 @@ reader: `problem S3Problem read Xml;`.
 
 ```rust
 # use concord::Json;
-# #[derive(Debug, serde::Deserialize)] struct Problem { code: String }
-# concord::api! { client Shop { base "https://api.test"; read Json;
+# #[derive(Debug, serde::Deserialize)] struct Problem { message: String }
+# concord::api! { client Github { base "https://api.github.com"; read Json;
 problem Problem;
 # GET ping() -> String; } }
 ```
@@ -329,7 +330,7 @@ the call, not to its value. `concord` ships the pagers `by_offset`, `by_offset_l
 ```rust
 # use concord::{by_cursor, Json};
 # #[derive(serde::Deserialize)] struct Page { items: Vec<String>, next: Option<String> }
-# concord::api! { client Shop { base "https://api.test"; read Json;
+# concord::api! { client Github { base "https://api.github.com"; read Json;
 GET list(cursor?: String) -> Page {
     query { cursor; }
     paginate by_cursor(cursor, |page: &Page| page.next.clone());
@@ -353,8 +354,8 @@ is any `bool` expression.
 
 ```rust
 # use concord::{json, Json};
-# concord::api! { client Shop { base "https://api.test"; read Json;
-POST order(key: String) -> String { headers { "idempotency-key" = key; } idempotent; }
+# concord::api! { client Github { base "https://api.github.com"; read Json;
+POST charge(key: String) -> String { headers { "idempotency-key" = key; } idempotent; }
 # } }
 ```
 
@@ -371,7 +372,7 @@ required inputs.
 #     async fn handle(&self, request: concord::reqwest::Request, info: TryInfo, next: Next<'_>)
 #         -> Result<concord::reqwest::Response, TransportError> { next.send(request, info).await }
 # }
-# concord::api! { client Vault(key: Secret) { base "https://api.test"; read Json;
+# concord::api! { client Signing(key: Secret) { base "https://api.github.com"; read Json;
 middleware Signed(key.clone());
 # GET ping() -> String; } }
 ```
@@ -382,7 +383,7 @@ Its value is a `std::time::Duration` expression.
 ```rust
 # use concord::Json;
 # use std::time::Duration;
-# concord::api! { client Shop { base "https://api.test"; read Json;
+# concord::api! { client Github { base "https://api.github.com"; read Json;
 GET updates(wait?: u64) -> Vec<String> {
     query { wait; }
     idle_timeout Duration::from_secs(wait.unwrap_or(0) + 10);
@@ -396,13 +397,13 @@ a child.
 
 ```rust
 # use concord::{by_page, Json};
-# concord::api! { client Shop { base "https://api.test"; read Json;
+# concord::api! { client Github { base "https://api.github.com"; read Json;
 part paged(page?: u32, per_page?: u32) {
     query { page; per_page; }
     paginate by_page(page, 1);
 }
-GET authors(..paged) -> Vec<String> { path "authors"; }
-GET titles(author: String, ..paged) -> Vec<String> { path "titles"; query { author; } }
+GET repos(..paged) -> Vec<String> { path "user/repos"; }
+GET issues(state: String, ..paged) -> Vec<String> { path "issues"; query { state; } }
 # } }
 ```
 
@@ -412,8 +413,8 @@ An entry of `query`, `headers` or a body of entries is one of these:
 
 | Syntax | Meaning |
 |---|---|
-| `year;` | The key `year`, with the value of this node's input `year`. |
-| `"startTime" = start_time;` | The key as written; the value is an input. |
+| `page;` | The key `page`, with the value of this node's input `page`. |
+| `"perPage" = per_page;` | The key as written; the value is an input. |
 | `"v" = "2";`, `"x-version" = "v{version}";` | Fixed text, or a template with placeholders. |
 | `"labels" = labels.join(",");` | Any Rust expression. |
 | `override "k" = …;` | Replace an entry set above (not in a body). |
@@ -427,24 +428,28 @@ write `"user-agent" = user_agent;`. `host` cannot be a key, because the host com
 ```rust
 # use concord::{fake, reply, Json, Secret};
 concord::api! {
-    client Shop(key: Secret) {
-        base "https://api.test";
-        headers { "x-api-key" = key; "x-trace" = "on"; }
+    client Github(token: Secret) {
+        base "https://api.github.com";
+        headers {
+            "authorization" = "Bearer {token}";
+            "accept" = "application/vnd.github+json";
+        }
         read Json;
 
-        GET public() -> Vec<String> {
-            headers { remove "x-api-key"; override "x-trace" = "off"; }
+        GET emojis() -> Vec<String> {
+            path "emojis";
+            headers { remove "authorization"; override "accept" = "application/json"; }
         }
     }
 }
 # #[tokio::main(flavor = "current_thread")]
-# async fn main() -> shop::Result<()> {
-let shop = Shop::new("k").with_transport(fake(|request| {
-    assert!(request.headers().get("x-api-key").is_none());
-    assert_eq!(request.headers()["x-trace"], "off");
+# async fn main() -> github::Result<()> {
+let github = Github::new("t").with_transport(fake(|request| {
+    assert!(request.headers().get("authorization").is_none());
+    assert_eq!(request.headers()["accept"], "application/json");
     Ok(reply(200, "[]"))
 }));
-shop.public().await?;
+github.emojis().await?;
 # Ok(())
 # }
 ```
@@ -458,8 +463,8 @@ position of the entry it replaces.
 ```rust
 # use concord::{fake, reply, Json};
 concord::api! {
-    client Shop {
-        base "https://api.test";
+    client Github {
+        base "https://api.github.com";
         query { "a" = "client"; }
         headers { "x-a" = "client"; }
         read Json;
@@ -469,27 +474,27 @@ concord::api! {
             headers { "x-c" = "part"; }
         }
 
-        scope books {
-            path "books";
+        scope issues {
+            path "issues";
             query { "b" = "scope"; }
             headers { "x-b" = "scope"; }
 
-            GET list(author: String, ..view) -> Vec<String> {
-                query { author; }
+            GET list(state: String, ..view) -> Vec<String> {
+                query { state; }
                 headers { "x-d" = "endpoint"; }
             }
         }
     }
 }
 # #[tokio::main(flavor = "current_thread")]
-# async fn main() -> shop::Result<()> {
-let shop = Shop::new().with_transport(fake(|request| {
-    assert_eq!(request.url().query(), Some("a=client&b=scope&lang=fr&author=Butler"));
+# async fn main() -> github::Result<()> {
+let github = Github::new().with_transport(fake(|request| {
+    assert_eq!(request.url().query(), Some("a=client&b=scope&lang=fr&state=open"));
     let names: Vec<&str> = request.headers().keys().map(|name| name.as_str()).collect();
     assert_eq!(names, ["x-a", "x-b", "x-c", "x-d"]);
     Ok(reply(200, "[]"))
 }));
-shop.books().list("Butler").lang("fr").await?;
+github.issues().list("open").lang("fr").await?;
 # Ok(())
 # }
 ```
@@ -506,7 +511,7 @@ arm matches is not read by this rule (a `HEAD` reads nothing: see below):
 | `4xx { status } => …` | A class, `1xx` to `5xx`. An exact status takes precedence over a class. |
 | `200 { body } => Some(body)` | `body` is read by the nearest reader. Rust infers its type. |
 | `201 { body, headers } => …` | `headers` is a `&concord::Headers`; `status` an `http::StatusCode`. |
-| `200 { body: book } => …` | The same field under another name. A field that is not named is not available. |
+| `200 { body: issue } => …` | The same field under another name. A field that is not named is not available. |
 | `override 404 => …`, `remove 404` | Replace or remove an arm set above. |
 
 **After the arrow, `Option<T>` and `Result<T, E>` are read as `T`.** A 2xx that no arm
@@ -522,19 +527,19 @@ reader's input type.
 
 ```rust
 # use concord::Json;
-# #[derive(serde::Deserialize)] struct Book { title: String }
-# #[derive(serde::Deserialize)] struct Taken { by: String }
-# concord::api! { client Shop { base "https://api.test"; read Json;
-GET find(isbn: String) -> Option<Book> { path "books/{isbn}"; status { 404 => None } }
-PUT hold(isbn: String) -> Result<Book, Taken> {
-    path "books/{isbn}/hold";
+# #[derive(serde::Deserialize)] struct Issue { title: String }
+# #[derive(serde::Deserialize)] struct Conflict { message: String }
+# concord::api! { client Github { base "https://api.github.com"; read Json;
+GET find(number: u64) -> Option<Issue> { path "issues/{number}"; status { 404 => None } }
+PUT merge(number: u64) -> Result<Issue, Conflict> {
+    path "pulls/{number}/merge";
     status { 409 { body } => Err(body) }
 }
 # } }
 ```
 
 **An endpoint with no arrow returns `()`.** The body of a 2xx is not read:
-`DELETE delete(isbn: String);` accepts a 204, or any 2xx. With an arrow, an arm produces a
+`DELETE delete(id: String);` accepts a 204, or any 2xx. With an arrow, an arm produces a
 value for an empty response without reading it: `204 => None`. There is no reader for "nothing".
 
 **A `HEAD` with an arrow reads nothing,** so it needs no reader, and its arms produce every
@@ -546,19 +551,19 @@ makes a `204` a Mismatch; `2xx => true` matches every 2xx.
 ```rust
 # use concord::{fake, reply, Json};
 # use concord::error::Kind;
-# concord::api! { client Shop { base "https://api.test"; read Json;
-HEAD exists(isbn: String) -> bool { path "books/{isbn}"; status { 200 => true, 404 => false } }
+# concord::api! { client Github { base "https://api.github.com"; read Json;
+HEAD exists(name: String) -> bool { path "users/{name}"; status { 200 => true, 404 => false } }
 # } }
 # #[tokio::main(flavor = "current_thread")]
-# async fn main() -> shop::Result<()> {
+# async fn main() -> github::Result<()> {
 let answers = std::sync::Mutex::new(vec![500, 204, 404, 200]);
-let shop = Shop::new().with_transport(fake(move |_| {
+let github = Github::new().with_transport(fake(move |_| {
     Ok(reply(answers.lock().unwrap().pop().unwrap(), ""))
 }));
-assert!(shop.exists("1").await?);                                // 200
-assert!(!shop.exists("2").await?);                               // 404
-assert_eq!(shop.exists("3").await.unwrap_err().kind(), Kind::Mismatch);   // 204
-assert_eq!(shop.exists("4").await.unwrap_err().kind(), Kind::Refused);    // 500
+assert!(github.exists("1").await?);                                // 200
+assert!(!github.exists("2").await?);                               // 404
+assert_eq!(github.exists("3").await.unwrap_err().kind(), Kind::Mismatch);   // 204
+assert_eq!(github.exists("4").await.unwrap_err().kind(), Kind::Refused);    // 500
 # Ok(())
 # }
 ```
@@ -572,22 +577,22 @@ would be read into `Created` itself.
 # use concord::{fake, json, reply_with, Json};
 # use serde::Deserialize;
 #[derive(Debug, Deserialize)]
-struct Book { title: String }
+struct Issue { title: String }
 
 #[derive(Debug)]
-struct Created { book: Book, location: String }
+struct Created { issue: Issue, location: String }
 
 concord::api! {
-    client Shop {
-        base "https://api.test";
+    client Github {
+        base "https://api.github.com";
         read Json;
 
         POST create(title: String) -> Created {
-            path "books";
+            path "issues";
             body json { title; }
             status {
                 2xx { body, headers } => Created {
-                    book: body,
+                    issue: body,
                     location: headers.require("location")?.to_owned(),
                 },
             }
@@ -595,12 +600,12 @@ concord::api! {
     }
 }
 # #[tokio::main(flavor = "current_thread")]
-# async fn main() -> shop::Result<()> {
-let shop = Shop::new().with_transport(fake(|_| {
-    Ok(reply_with(201, &[("location", "/books/7")], r#"{ "title": "Kindred" }"#))
+# async fn main() -> github::Result<()> {
+let github = Github::new().with_transport(fake(|_| {
+    Ok(reply_with(201, &[("location", "/issues/7")], r#"{ "title": "Crash" }"#))
 }));
-let created = shop.create("Kindred").await?;
-assert_eq!((created.book.title.as_str(), created.location.as_str()), ("Kindred", "/books/7"));
+let created = github.create("Crash").await?;
+assert_eq!((created.issue.title.as_str(), created.location.as_str()), ("Crash", "/issues/7"));
 # Ok(())
 # }
 ```
@@ -613,8 +618,8 @@ Your own function may build the value: it returns `Result<T, concord::Fail<P>>`,
 
 Wherever you write Rust (an entry, `body`, an arm, `idempotent`, `idle_timeout`), an input
 is a variable that **borrows** the input: `&T` for `title: T`, and `&Option<T>` for
-`year?: T`. This is why the examples write `body Body::new(png.clone(), …)`, and call
-`wait.unwrap_or(0)` on a `&Option<u64>`. `client.key` is a reference too. There are two
+`page?: T`. This is why the examples write `body Body::new(zip.clone(), …)`, and call
+`wait.unwrap_or(0)` on a `&Option<u64>`. `client.token` is a reference too. There are two
 exceptions: in `paginate` an input refers to its slot on the call, and in `middleware` only
 the client's required inputs are available. A bare name
 that is not an input resolves to whatever Rust finds in your module, and an input shadows an
@@ -632,7 +637,7 @@ there is no `timeout`, `retry` or `override read` statement.
 | What | Where |
 |---|---|
 | A timeout for the whole call | `with_timeout(Duration)` on the client or on a call. No limit unless set. |
-| Retries | `with_retry(Retry::standard())` on the client or on a call. Off until set. A call's policy replaces the client's. An author who knows the API's own retry rule ships it as a function next to the description (`pub fn retry() -> shop::Retry`), and the caller passes it: `with_retry(retry())`. See the documentation of `concord::Retry` for a worked example. |
+| Retries | `with_retry(Retry::standard())` on the client or on a call. Off until set. A call's policy replaces the client's. An author who knows the API's own retry rule ships it as a function next to the description (`pub fn retry() -> github::Retry`), and the caller passes it: `with_retry(retry())`. See the documentation of `concord::Retry` for a worked example. |
 | The idle timeout | `with_idle_timeout(…)`; 30 seconds by default. The description's `idle_timeout` takes precedence over the client's, and the call's over both. |
 | Another server | `with_base(…)` on the client. |
 | What actually sends the request | `with_transport(…)`: `concord::Http`, a `reqwest::Client`, `concord::fake(…)`. |
@@ -646,38 +651,38 @@ Defaults for every call are set once, on the client:
 ```rust
 # use concord::{fake, reply, Json, Retry};
 # use std::time::Duration;
-# concord::api! { client Shop { base "https://api.test"; read Json;
+# concord::api! { client Github { base "https://api.github.com"; read Json;
 #     GET list() -> Vec<String>;
 #     PUT upload(data: String) { body concord::Body::new(data.clone(), "text/plain"); } } }
 # #[tokio::main(flavor = "current_thread")]
-# async fn main() -> shop::Result<()> {
-let shop = Shop::new()
+# async fn main() -> github::Result<()> {
+let github = Github::new()
     .with_timeout(Duration::from_secs(5))
     .with_retry(Retry::standard());
-# let shop = shop.with_transport(fake(|_| Ok(reply(200, "[]"))));
-# shop.list().await?;
-shop.upload("big").with_timeout(Duration::from_secs(60)).await?;   // this call only
+# let github = github.with_transport(fake(|_| Ok(reply(200, "[]"))));
+# github.list().await?;
+github.upload("big").with_timeout(Duration::from_secs(60)).await?;   // this call only
 # Ok(())
 # }
 ```
 
 # What the macro generates
 
-For `pub client Shop`, with a scope `books` and an endpoint `get` in it:
+For `pub client Github`, with a scope `issues` and an endpoint `get` in it:
 
 | Item | What it is |
 |---|---|
-| `Shop` | The client: `Send + Sync + Clone + Debug`. Clones share the transport and the middleware. |
-| `Shop::new(…)` | Takes the required inputs of the client, in order. |
+| `Github` | The client: `Send + Sync + Clone + Debug`. Clones share the transport and the middleware. |
+| `Github::new(…)` | Takes the required inputs of the client, in order. |
 | `with_retry`, `with_timeout`, `with_idle_timeout`, `with_base`, `with_transport`, `with_middleware` | The client's settings. Each returns the changed client. |
-| `shop.books()` | A method for each child. A setter for each optional input of the client. |
-| `shop::Books` | The handle of the scope. |
-| `shop::books::Get` | The endpoint type. Its page shows the request, inputs, options and what a send returns. |
-| `shop::Call<shop::books::Get>` | The value returned by `Books::get`. `.await` (or `send()`) sends it; `send_full()`, `send_raw()`, `request()`, `into_request()`, `edit_request(…)`, `read_response(…)`, `with_retry`, `with_timeout`, `with_idle_timeout`; `send_if_none_match(etag)` on a `GET` or `HEAD`; with `paginate`, `pages()` and no `.await`. Calls are `Send + Sync + Clone`. |
-| `shop::Endpoint` | The client's sealed trait. Each endpoint type implements it, with the value of a successful send as `Value`. |
-| `shop::Error` | `concord::Error<P>`, where `P` is the `problem` type (`()` without one). Every endpoint returns this error type. |
-| `shop::Result<T>` | `Result<T, shop::Error>`. |
-| `shop::Retry` | `concord::Retry<P>`, the policy type that `with_retry` accepts. It is only the type: it holds none of the author's retry rules. |
+| `github.issues()` | A method for each child. A setter for each optional input of the client. |
+| `github::Issues` | The handle of the scope. |
+| `github::issues::Get` | The endpoint type. Its page shows the request, inputs, options and what a send returns. |
+| `github::Call<github::issues::Get>` | The value returned by `Issues::get`. `.await` (or `send()`) sends it; `send_full()`, `send_raw()`, `request()`, `into_request()`, `edit_request(…)`, `read_response(…)`, `with_retry`, `with_timeout`, `with_idle_timeout`; `send_if_none_match(etag)` on a `GET` or `HEAD`; with `paginate`, `pages()` and no `.await`. Calls are `Send + Sync + Clone`. |
+| `github::Endpoint` | The client's sealed trait. Each endpoint type implements it, with the value of a successful send as `Value`. |
+| `github::Error` | `concord::Error<P>`, where `P` is the `problem` type (`()` without one). Every endpoint returns this error type. |
+| `github::Result<T>` | `Result<T, github::Error>`. |
+| `github::Retry` | `concord::Retry<P>`, the policy type that `with_retry` accepts. It is only the type: it holds none of the author's retry rules. |
 
 See the module `concord::sample` for a generated client shown in full.
 
@@ -688,15 +693,15 @@ other response, and the headers in both cases, so you also get the next ETag.
 
 ```rust
 # use concord::{fake, reply_with, Json};
-# concord::api! { client Shop { base "https://api.test"; read Json;
-#     GET book(isbn: String) -> String { path "books/{isbn}"; } } }
+# concord::api! { client Github { base "https://api.github.com"; read Json;
+#     GET repo(owner: String, name: String) -> String { path "repos/{owner}/{name}"; } } }
 # #[tokio::main(flavor = "current_thread")]
-# async fn main() -> shop::Result<()> {
-let shop = Shop::new().with_transport(fake(|request| {
+# async fn main() -> github::Result<()> {
+let github = Github::new().with_transport(fake(|request| {
     assert_eq!(request.headers()["if-none-match"], "\"v1\"");
     Ok(reply_with(304, &[("etag", "\"v1\"")], ""))
 }));
-let answer = shop.book("123").send_if_none_match("\"v1\"").await?;
+let answer = github.repo("me", "app").send_if_none_match("\"v1\"").await?;
 assert_eq!(answer.status(), 304);
 assert_eq!(answer.value(), &None);                         // unchanged
 assert_eq!(answer.headers().get("etag"), Some("\"v1\""));
@@ -719,7 +724,7 @@ neither may take the name of a method that the receiver already has:
 | Receiver | Its children and its optional inputs may not be named |
 |---|---|
 | Any | `clone`, and any name that starts with `with_` |
-| The client | `new`, `call` (reserved for later; a scope with that name would also generate `shop::Call`); and a child of the client also not `endpoint`, `error`, `result` or `retry` (`shop::Endpoint`, `shop::Error`, `shop::Result`, `shop::Retry`) |
+| The client | `new`, `call` (reserved for later; a scope with that name would also generate `github::Call`); and a child of the client also not `endpoint`, `error`, `result` or `retry` (`github::Endpoint`, `github::Error`, `github::Result`, `github::Retry`) |
 | A scope | `call` |
 | An endpoint (optional inputs) | `send`, `send_full`, `send_raw`, `send_if_none_match`, `request`, `into_request`, `edit_request`, `read_response`, `pages`, `at_url`, `into_future` |
 
@@ -729,7 +734,7 @@ language itself:
 
 ```rust
 # use concord::Json;
-# concord::api! { client Shop { base "https://api.test"; read Json;
+# concord::api! { client Github { base "https://api.github.com"; read Json;
 GET search(from?: String, to?: String, query?: String, path?: String, body?: String,
            status?: u16, read?: bool, call: String) -> Vec<String> {
     query { from; to; query; path; body; status; read; call; }
