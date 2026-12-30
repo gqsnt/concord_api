@@ -21,6 +21,11 @@ concord::api! {
         }
         read Json;
 
+        part page(per_page?: u32) {
+            query { per_page; }
+            paginate by_link();
+        }
+
         scope repo(owner: String, name: String) {
             path "repos/{owner}/{name}";
 
@@ -29,9 +34,8 @@ concord::api! {
             scope issues {
                 path "issues";
 
-                GET list(labels?: Vec<String>, per_page?: u32) -> Vec<Issue> {
-                    query { labels; per_page; }
-                    paginate by_link();
+                GET list(labels?: Vec<String>, ..page) -> Vec<Issue> {
+                    query { "labels" = labels.as_ref().map(|v| v.join(",")); }
                 }
                 GET get(number: u64) -> Option<Issue> {
                     path "{number}";
@@ -67,10 +71,12 @@ Most of what a client knows about an API is not about one endpoint. The address,
 the version header, the format, the repository in the path: these belong to a *branch*, and a
 client written one function at a time repeats them on every leaf, or hides them in helpers.
 
-In Concord each fact is written where it applies and inherited below. An endpoint says only what
-is its own, so adding one is usually a line or two, and reading one means reading a short path
-from the root. The caller walks the same tree: `github.repo(..)` is a value you can keep, clone and
-pass around, and required inputs are arguments while optional ones are methods.
+In Concord each fact is written where it applies and inherited below, and a shared `part` like
+`page` attaches recurring inputs and pagination to any endpoint without adding extra nesting. An
+endpoint says only what is its own, so adding one is usually a line or two, and reading one means
+reading a short path from the root. The caller walks the same tree: `github.repo(..)` is a value
+you can keep, clone and pass around, and required inputs are arguments while optional ones are
+methods.
 
 Whatever is not about shape is plain Rust. `json`, `Json` and `by_link` above are library
 functions and types, not keywords, and yours go in the same places.
@@ -140,10 +146,11 @@ The package is `concord-api`; the library is `concord`.
 > Version 5.0.0 is not on crates.io yet. Until it is, depend on the repository:
 > `concord-api = { git = "https://github.com/gqsnt/concord_api" }`.
 
-To see it work against the real GitHub API, from a clone of this repository:
+To try an example from a clone of this repository (offline, or against the real GitHub API):
 
 ```sh
-cargo run -p examples --example github
+cargo run -p examples --example pull_request  # offline: scopes, parts, Accept override
+cargo run -p examples --example github        # live GitHub API
 ```
 
 Then read, in this order:

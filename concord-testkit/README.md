@@ -8,6 +8,10 @@ concord-testkit = "5"
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 ```
 
+> [!NOTE]
+> Version 5.0.0 is not on crates.io yet. Until it is, depend on the repository:
+> `concord-testkit = { git = "https://github.com/gqsnt/concord_api" }`.
+
 - `Script` is a transport that plays the answers you queue, on Tokio's virtual clock. With
   `start_paused = true`, a test about a 30-second timeout takes no time.
 - `Server` is a real HTTP/1.1 server on `127.0.0.1`, for when the bytes on the wire are the point.

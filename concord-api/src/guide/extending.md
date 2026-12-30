@@ -137,7 +137,7 @@ A generated type belongs to your crate, so it can have more methods:
 # concord::api! { pub client Github { base "https://api.github.com"; read Json;
 #     scope repo(owner: String, name: String) { path "repos/{owner}/{name}";
 #         GET issues(labels?: Vec<String>, per_page?: u32) -> Vec<Issue> {
-#             path "issues"; query { labels; per_page; } } } } }
+#             path "issues"; query { "labels" = labels.as_ref().map(|v| v.join(",")); per_page; } } } } }
 impl github::Repo {
     /// A few issues for someone new to the project.
     pub async fn good_first_issues(&self) -> github::Result<Vec<Issue>> {

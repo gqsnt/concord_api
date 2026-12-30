@@ -41,7 +41,7 @@ jobs:
       - run: cargo test --locked --workspace --all-features
       - name: Offline examples
         run: |
-          for example in pagination errors uploads rate_limits token_renewal; do
+          for example in pull_request pagination errors uploads rate_limits token_renewal; do
             cargo run --locked -p examples --example "$example"
           done
 

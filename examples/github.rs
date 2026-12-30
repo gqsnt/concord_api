@@ -61,7 +61,10 @@ concord::api! {
             /// Newest first. GitHub lists pull requests here too.
             GET issues(labels?: Vec<String>, per_page?: u32) -> Vec<Issue> {
                 path "issues";
-                query { labels; per_page; }
+                query {
+                    "labels" = labels.as_ref().map(|v| v.join(","));
+                    per_page;
+                }
                 paginate by_link();
             }
         }

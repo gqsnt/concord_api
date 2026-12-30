@@ -18,6 +18,11 @@
 //!         }
 //!         read Json;
 //!
+//!         part page(per_page?: u32) {
+//!             query { per_page; }
+//!             paginate by_link();
+//!         }
+//!
 //!         scope repo(owner: String, name: String) {
 //!             path "repos/{owner}/{name}";
 //!
@@ -26,9 +31,8 @@
 //!             scope issues {
 //!                 path "issues";
 //!
-//!                 GET list(labels?: Vec<String>, per_page?: u32) -> Vec<Issue> {
-//!                     query { labels; per_page; }
-//!                     paginate by_link();
+//!                 GET list(labels?: Vec<String>, ..page) -> Vec<Issue> {
+//!                     query { "labels" = labels.as_ref().map(|v| v.join(",")); }
 //!                 }
 //!
 //!                 POST create(title: String, body?: String) -> Issue {
@@ -375,9 +379,9 @@ mod package_tests {
     }
 
     #[test]
-    fn core_and_macros_are_pinned_to_this_exact_version() {
+    fn sibling_crates_are_pinned_to_this_exact_version() {
         let manifest = include_str!("../Cargo.toml");
-        for name in ["concord-core", "concord-macros"] {
+        for name in ["concord-core", "concord-macros", "concord-extras"] {
             assert_eq!(
                 dependency_version(manifest, name),
                 Some(concat!("=", env!("CARGO_PKG_VERSION"))),

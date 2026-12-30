@@ -9,6 +9,7 @@ cargo run -p examples --example github
 | Example | Shows |
 |---|---|
 | [`github`](github.rs) | A client for the real GitHub API: scopes, an optional token, a `404` that means `None`, pages. Needs a network. |
+| [`pull_request`](pull_request.rs) | Nested GitHub scopes, a shared pagination `part`, and an `Accept` override for JSON vs. diff at the same URL. |
 | [`pagination`](pagination.rs) | A paginated list, page by page and item by item. |
 | [`errors`](errors.rs) | The API's own error type, and telling a refusal from a timeout or a malformed answer. |
 | [`uploads`](uploads.rs) | A file streamed to a second host, and reopened when an attempt fails. |

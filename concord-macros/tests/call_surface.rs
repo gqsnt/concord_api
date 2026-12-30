@@ -669,3 +669,107 @@ fn rustdoc_setter_shows_the_call_parameter_and_authored_type() -> io::Result<()>
     );
     Ok(())
 }
+
+/// Check compiler-emitted resolved-arrow diagnostics and primary spans via JSON
+/// output so the guarantee is verified on every compiler, including the MSRV.
+#[test]
+fn resolved_arrow_messages_and_their_spans() -> io::Result<()> {
+    let compiler = Compiler::new("resolved_arrow")?;
+    let source = include_str!("ui/rustc/bindings/arrow.rs");
+    let output = compiler.compile_with("arrow", source, false, &["--error-format=json"])?;
+    let diagnostics = stderr(&output);
+    assert!(!output.status.success(), "{diagnostics}");
+
+    let errors = diagnostics
+        .lines()
+        .map(artifact_json::from_str::<artifact_json::Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut errors = errors
+        .iter()
+        .filter(|d| d["level"] == "error" && !d["spans"].as_array().unwrap().is_empty());
+    for (line, column, ty, message) in [
+        (
+            16,
+            27,
+            "MaybeNumber",
+            "write `Option` literally after the arrow",
+        ),
+        (
+            17,
+            25,
+            "DomainNumber",
+            "write `Result` literally after the arrow",
+        ),
+        (
+            27,
+            31,
+            "Option",
+            "this output is a custom type named `Option` or `Result`; qualify its path after the arrow",
+        ),
+    ] {
+        let error = errors.next().expect("missing arrow diagnostic");
+        assert_eq!(error["code"]["code"], "E0080", "{error}");
+        assert!(
+            error["message"].as_str().unwrap().ends_with(message),
+            "{error}"
+        );
+        let span = error["spans"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["is_primary"] == true)
+            .unwrap();
+        assert_eq!(span["line_start"], line);
+        assert_eq!(span["column_start"], column);
+        let start = span["byte_start"].as_u64().unwrap() as usize;
+        let end = span["byte_end"].as_u64().unwrap() as usize;
+        assert_eq!(&source[start..end], ty);
+    }
+    assert!(errors.next().is_none(), "{diagnostics}");
+    Ok(())
+}
+
+/// Check the `Secret`-across-`base` refusal and its primary span via JSON output
+/// so it is verified on every compiler, including the MSRV.
+#[test]
+fn secret_crossing_base_diagnostic_and_span() -> io::Result<()> {
+    let compiler = Compiler::new("secret_crossing_base")?;
+    let source = include_str!("ui/rustc/spans/header_gate.rs");
+    let output = compiler.compile_with("header_gate", source, false, &["--error-format=json"])?;
+    let diagnostics = stderr(&output);
+    assert!(!output.status.success(), "{diagnostics}");
+
+    let errors = diagnostics
+        .lines()
+        .map(artifact_json::from_str::<artifact_json::Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    let error = errors
+        .iter()
+        .find(|d| d["level"] == "error" && d["code"]["code"] == "E0277")
+        .expect("missing E0277 diagnostic");
+    assert_eq!(
+        error["message"].as_str(),
+        Some("a secret does not follow a change of base"),
+        "{error}"
+    );
+    let span = error["spans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["is_primary"] == true)
+        .expect("missing primary span");
+    let start = span["byte_start"].as_u64().unwrap() as usize;
+    let end = span["byte_end"].as_u64().unwrap() as usize;
+    assert_eq!(&source[start..end], "key");
+    let has_override_note = error["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|child| {
+            child["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("declare this entry again with `override`"))
+        });
+    assert!(has_override_note, "missing override guidance note: {error}");
+    Ok(())
+}

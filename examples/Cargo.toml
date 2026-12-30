@@ -21,6 +21,10 @@ name = "github"
 path = "github.rs"
 
 [[example]]
+name = "pull_request"
+path = "pull_request.rs"
+
+[[example]]
 name = "pagination"
 path = "pagination.rs"
 

@@ -5,11 +5,13 @@ version.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+publish.workspace = true
+documentation = "https://docs.rs/concord-core"
 description = "The traits and the engine of Concord. Applications depend on `concord-api`."
 readme = "README.md"
 keywords = ["http", "client", "api", "rest"]
 categories = ["web-programming::http-client"]
-include = ["/src/**", "/README.md", "/LICENSE*"]
+include = ["/src/**", "/tests/support/call_helpers.rs", "/README.md", "/LICENSE*"]
 
 # docs.rs builds the pages with every feature on: `cargo doc --all-features`.
 [package.metadata.docs.rs]
