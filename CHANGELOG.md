@@ -7,10 +7,9 @@ share one version and this changelog. The format follows
 
 ## Unreleased
 
-## 5.0.0 - not yet published
+## 1.0.0 - 2026-12-30
 
-The first release on crates.io, as `concord-api`. It is a new design: a description written for
-Concord 4, which was available only from the repository, has to be rewritten.
+The initial 1.0.0 release on crates.io, as `concord-api`.
 
 ### The language
 

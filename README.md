@@ -1,5 +1,7 @@
 # Concord
 
+[![crates.io](https://img.shields.io/crates/v/concord-api.svg)](https://crates.io/crates/concord-api)
+[![docs.rs](https://docs.rs/concord-api/badge.svg)](https://docs.rs/concord-api)
 [![CI](https://github.com/gqsnt/concord_api/actions/workflows/ci.yml/badge.svg)](https://github.com/gqsnt/concord_api/actions/workflows/ci.yml)
 [![MSRV](https://img.shields.io/badge/MSRV-1.96-blue.svg)](https://github.com/gqsnt/concord_api/blob/main/Cargo.toml)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/gqsnt/concord_api/blob/main/LICENSE-MIT)
@@ -139,16 +141,12 @@ you go below the description: `send_raw`, `edit_request` and middleware all work
 
 ```toml
 [dependencies]
-concord-api = "5"
+concord-api = "1"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
 The package is `concord-api`; the library is `concord`.
-
-> [!NOTE]
-> Version 5.0.0 is not on crates.io yet. Until it is, depend on the repository:
-> `concord-api = { git = "https://github.com/gqsnt/concord_api" }`.
 
 To try an example from a clone of this repository (offline, or against the real GitHub API):
 

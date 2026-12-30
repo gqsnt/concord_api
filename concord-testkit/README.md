@@ -4,13 +4,9 @@ Test tools for clients made with [Concord](https://github.com/gqsnt/concord_api)
 
 ```toml
 [dev-dependencies]
-concord-testkit = "5"
+concord-testkit = "1"
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 ```
-
-> [!NOTE]
-> Version 5.0.0 is not on crates.io yet. Until it is, depend on the repository:
-> `concord-testkit = { git = "https://github.com/gqsnt/concord_api" }`.
 
 - `Script` is a transport that plays the answers you queue, on Tokio's virtual clock. With
   `start_paused = true`, a test about a 30-second timeout takes no time.

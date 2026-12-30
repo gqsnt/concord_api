@@ -11,11 +11,7 @@ the applications that use it.
 
 ```toml
 [dependencies]
-concord-core = "5"
+concord-core = "1"
 ```
-
-> [!NOTE]
-> Version 5.0.0 is not on crates.io yet. Until it is, depend on the repository:
-> `concord-core = { git = "https://github.com/gqsnt/concord_api" }`.
 
 The module `__private` serves the code that the macro generates. It is not part of the public API.

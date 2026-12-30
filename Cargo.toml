@@ -14,7 +14,7 @@ members = [
 
 [workspace.package]
 edition = "2021"
-version = "5.0.0"
+version = "1.0.0"
 publish = ["crates-io"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/gqsnt/concord_api"

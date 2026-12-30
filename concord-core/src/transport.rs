@@ -657,7 +657,7 @@ impl Http {
     /// To make gzip available, add it to your dependency's features:
     ///
     /// ```toml
-    /// concord-api = { version = "5.0.0", features = ["gzip"] }
+    /// concord-api = { version = "1", features = ["gzip"] }
     /// ```
     ///
     /// Then enable decoding for this client and pass it to your generated
