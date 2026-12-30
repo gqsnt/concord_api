@@ -1,0 +1,13 @@
+error: `idempotent` is declared both in part `one` and in this endpoint
+       label: the statements of a part count as this node's own
+       help: keep one declaration with the intended value or body function and every input placement; use compatible parts, or remove inputs that become unused
+ --> tests/ui/fail/part_conflict/idempotent_node.rs:2:112
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; part one() { idempotent; } GET fetch(..one) { idempotent; } }
+  |                                                                                                                ^^^^^^^^^^
+
+error: part `one` declares it here
+ --> tests/ui/fail/part_conflict/idempotent_node.rs:2:79
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; part one() { idempotent; } GET fetch(..one) { idempotent; } }
+  |                                                                               ^^^^^^^^^^

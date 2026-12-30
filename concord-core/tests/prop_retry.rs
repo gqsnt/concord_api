@@ -1,4 +1,4 @@
-//! C4 pure retry decisions, including extreme clocks, policies and random bits.
+//! Pure retry decisions, including extreme clocks, policies and random bits.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 use concord_core::{
     __private::Idempotent,
@@ -39,8 +39,7 @@ fn random() -> impl Strategy<Value = f64> {
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
-    /// Also proves C4.3, C4.7.
-    fn c4_1_retry_verdict_obeys_all_bounds_and_gates(
+    fn retry_verdict_obeys_all_bounds_and_gates(
         kind in prop::sample::select(vec![Kind::Build, Kind::Transport, Kind::Refused, Kind::Mismatch]),
         class in prop::option::of(prop::sample::select(vec![Class::Connect,Class::Timeout,Class::Body,Class::Blocked,Class::Other])),
         status in prop::option::of(100u16..1000),
@@ -183,7 +182,7 @@ proptest! {
     }
 
     #[test]
-    fn c4_3_retry_after_arbitrary_bytes_and_dates_never_panic(
+    fn retry_after_arbitrary_bytes_and_dates_never_panic(
         raw in proptest::collection::vec(any::<u8>(),0..512), now in any::<u64>(),
         date in prop::sample::select(vec!["Sun, 06 Nov 1994 08:49:37 GMT", "Sunday, 06-Nov-94 08:49:37 GMT", "Sun Nov  6 08:49:37 1994", "0", "60", "61", "18446744073709551616", "-1", "NaN", ""]),
     ) {

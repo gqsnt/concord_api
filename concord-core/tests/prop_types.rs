@@ -1,4 +1,4 @@
-//! C1.8/C10.2 compiler assertions for Concord's public types and engine futures.
+//! Compile-time assertions for Concord's public types and engine futures.
 #![allow(clippy::unwrap_used)]
 use concord_core::{
     __private::{self, Core, Draft, Idempotent, Options, Piece, Prepared, Run},
@@ -74,8 +74,7 @@ impl __private::Call for TestCall {
     }
 }
 #[test]
-/// Also proves C10.2.
-fn c1_8_all_public_owned_types_hold_their_thread_and_move_contracts() {
+fn all_public_owned_types_hold_their_thread_and_move_contracts() {
     copyable::<Base>();
     copyable::<BaseError>();
     copyable::<Body>();
@@ -153,7 +152,7 @@ impl concord_core::Reader<String> for Dummy {
     }
 }
 #[test]
-fn c10_2_futures_of_transport_and_read_are_send() {
+fn futures_of_transport_and_read_are_send() {
     fn require_send<T: std::future::Future + Send>(_: T) {}
     let h = Http::new().unwrap();
     let r =

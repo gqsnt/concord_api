@@ -993,7 +993,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_9_iam_list_users_signs_the_action_query_and_content_type() {
+    fn iam_list_users_signs_the_action_query_and_content_type() {
         // AWS General Reference, "Examples of the complete Signature Version 4
         // signing process", IAM ListUsers GET, 2015-08-30T12:36:00Z.
         // https://docs.aws.amazon.com/general/latest/gr/sigv4-signed-request-examples.html
@@ -1102,7 +1102,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_9_s3_get_object_signs_the_range_header() {
+    fn s3_get_object_signs_the_range_header() {
         assert_s3_signature(
             &S3Example {
                 method: Method::GET,
@@ -1121,7 +1121,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_9_s3_put_object_signs_the_encoded_path_date_and_storage_class() {
+    fn s3_put_object_signs_the_encoded_path_date_and_storage_class() {
         let mut example = S3Example {
             method: Method::PUT,
             // Preserve requires an already AWS-encoded URL path. AWS prints
@@ -1147,7 +1147,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_9_s3_bucket_lifecycle_signs_an_empty_query_value() {
+    fn s3_bucket_lifecycle_signs_an_empty_query_value() {
         assert_s3_signature(
             &S3Example {
                 method: Method::GET,
@@ -1166,7 +1166,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_9_s3_list_objects_signs_sorted_query_parameters() {
+    fn s3_list_objects_signs_sorted_query_parameters() {
         assert_s3_signature(
             &S3Example {
                 method: Method::GET,
@@ -1185,7 +1185,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_9_queries_keep_duplicates_empty_values_and_escaped_plus() {
+    fn queries_keep_duplicates_empty_values_and_escaped_plus() {
         // Raw '+' means space; %2B remains plus.
         // Decoded query bytes must be valid UTF-8.
         assert_eq!(
@@ -1209,7 +1209,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_9_s3_preserves_escapes_and_other_services_encode_them_again() {
+    fn s3_preserves_escapes_and_other_services_encode_them_again() {
         for path in ["/a//b/%2F/%FF/", "/%20/%24"] {
             assert_eq!(
                 canonical_path(path, &CanonicalPath::Preserve).unwrap(),
@@ -1229,7 +1229,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_10_time_bounds_fail_without_panicking() {
+    fn time_bounds_fail_without_panicking() {
         let signer = fixed("s3", Credentials::new("access", "secret"), 253_402_300_800);
         let mut request = Request::new(Method::GET, "https://s3.amazonaws.com".parse().unwrap());
         assert!(matches!(
@@ -1240,7 +1240,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c12_10_wrong_origin_is_checked_before_clock_or_credentials() {
+    async fn wrong_origin_is_checked_before_clock_or_credentials() {
         let base: Base = "https://s3.amazonaws.com".parse().unwrap();
         let signer = SigV4::new(
             &base,
@@ -1263,7 +1263,7 @@ mod tests {
         assert!(script.requests().is_empty());
     }
     #[test]
-    fn c12_9_replacement_publishes_one_immutable_set_during_concurrent_reads() {
+    fn replacement_publishes_one_immutable_set_during_concurrent_reads() {
         let credentials = Credentials::new("old-access", "old-secret").session_token("old-token");
         let original = credentials.snapshot();
         std::thread::scope(|scope| {
@@ -1297,7 +1297,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_10_input_and_generated_head_bounds_are_enforced() {
+    fn input_and_generated_head_bounds_are_enforced() {
         let signer = fixed("s3", Credentials::new("access", "secret"), 1_369_353_600);
         let mut request = Request::new(Method::GET, "https://s3.amazonaws.com/".parse().unwrap());
         let overhead =
@@ -1371,7 +1371,7 @@ mod tests {
         ));
     }
     #[test]
-    fn c12_10_head_size_check_stops_at_the_first_excess_byte() {
+    fn head_size_check_stops_at_the_first_excess_byte() {
         let visited = std::cell::Cell::new(0);
         let entries =
             std::iter::repeat_n((1, 0), 200_000).inspect(|_| visited.set(visited.get() + 1));
@@ -1380,7 +1380,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_10_head_size_check_skips_headers_when_the_target_is_already_too_large() {
+    fn head_size_check_skips_headers_when_the_target_is_already_too_large() {
         let visited = std::cell::Cell::new(0);
         let entries = std::iter::repeat_n((1, 0), 100).inspect(|_| visited.set(visited.get() + 1));
         assert!(matches!(
@@ -1391,7 +1391,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_9_non_s3_paths_encode_existing_escapes_again() {
+    fn non_s3_paths_encode_existing_escapes_again() {
         // Derived by hand from AWS's published aws-sigv4 1.6.4 rule:
         // PercentEncodingMode::Double re-encodes '%' as '%25' after normalizing
         // the still-encoded path. This is a derived request, not an AWS worked example.
@@ -1440,7 +1440,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_9_normalized_paths_keep_trailing_slashes_and_encoded_dot_segments() {
+    fn normalized_paths_keep_trailing_slashes_and_encoded_dot_segments() {
         for (path, expected) in [
             ("/a//b/", "/a/b/"),
             ("/a/b/..", "/a/"),
@@ -1455,7 +1455,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_10_scope_limits_and_invalid_scope_syntax_have_distinct_errors() {
+    fn scope_limits_and_invalid_scope_syntax_have_distinct_errors() {
         for field in ["region", "service"] {
             for size in [256, 257] {
                 let region = if field == "region" {
@@ -1496,7 +1496,7 @@ mod tests {
     }
 
     #[test]
-    fn c12_10_payload_hashing_processes_at_most_64_kib_per_poll() {
+    fn payload_hashing_processes_at_most_64_kib_per_poll() {
         use futures_util::FutureExt;
         let bytes = vec![0; HEAD_LIMIT * 4];
         let processed = std::cell::Cell::new(0);
@@ -1556,7 +1556,7 @@ mod signed_pages {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c8_2_the_signer_sees_the_exact_next_url_and_current_secret() {
+    async fn the_signer_sees_the_exact_next_url_and_current_secret() {
         for (name, supplied, through_body) in [
             ("signed-empty", "/slice?#discard", false),
             (

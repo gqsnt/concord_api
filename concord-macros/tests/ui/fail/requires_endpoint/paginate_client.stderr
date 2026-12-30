@@ -1,0 +1,7 @@
+error: `paginate` requires an endpoint
+       label: `paginate` cannot be declared on a client
+       help: move `paginate` to an endpoint, and combine it with any `paginate` declared there or supplied by a part
+ --> tests/ui/fail/requires_endpoint/paginate_client.rs:2:23
+  |
+2 |     client Workshop { paginate pager; }
+  |                       ^^^^^^^^

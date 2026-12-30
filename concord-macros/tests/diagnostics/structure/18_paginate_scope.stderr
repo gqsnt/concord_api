@@ -1,7 +1,0 @@
-error: `body` requires an endpoint
-       label: `body` cannot be declared on a scope
-       help: move `body` to an endpoint, and combine it with any `body` declared there or supplied by a part
- --> tests/diagnostics/structure/18_paginate_scope.rs:4:13
-  |
-4 |             body pack_submission(job);
-  |             ^^^^

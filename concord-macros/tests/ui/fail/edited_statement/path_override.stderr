@@ -1,0 +1,7 @@
+error: `override` and `remove` cannot be used on `path`
+       label: each path adds segments
+       help: write `path "records";` and change the ancestor's path if needed
+ --> tests/ui/fail/edited_statement/path_override.rs:2:80
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch() { override path "records"; } }
+  |                                                                                ^^^^^^^^

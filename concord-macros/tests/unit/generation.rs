@@ -54,7 +54,7 @@ pub(super) fn slot_key(block: &syn::ItemImpl) -> String {
 }
 
 #[test]
-fn c1_18_sound_siblings_compile_after_one_endpoint_is_refused() {
+fn sound_siblings_compile_after_one_endpoint_is_refused() {
     let source = r#"concord::api! { pub client Three {
         base "https://three.test"; read concord::Json;
         GET first() -> u32;
@@ -103,7 +103,7 @@ fn c1_18_sound_siblings_compile_after_one_endpoint_is_refused() {
 }
 
 #[test]
-fn c1_18_a_refused_problem_type_does_not_reach_the_client_shell() {
+fn a_refused_problem_type_does_not_reach_the_client_shell() {
     let source =
         "client Broken { base \"https://broken.test\"; problem Vec<Self> read Json; GET get(); }";
     let output = crate::expand(source.parse().unwrap()).to_string();
@@ -112,7 +112,7 @@ fn c1_18_a_refused_problem_type_does_not_reach_the_client_shell() {
 }
 
 #[test]
-fn c1_12_slots_use_the_client_without_exporting_a_key() {
+fn slots_use_the_client_without_exporting_a_key() {
     let file: syn::File = syn::parse2(crate::expand(
         r#"pub client Paging {
         base "https://pages.test"; read Json;
@@ -190,7 +190,7 @@ fn simple_readers_and_bodies_skip_owner_views() {
 }
 
 #[test]
-fn c1_16_missing_problem_reader_is_an_internal_error_without_a_format_fallback() {
+fn missing_problem_reader_is_an_internal_error_without_a_format_fallback() {
     let mut parsed=crate::parse::parse("client Broken { base \"https://broken.test\"; read CustomReader; problem u32; GET get(); }".parse().unwrap());
     let client = parsed.client.as_ref().unwrap();
     let mut flat = crate::resolve::resolve(client, &mut parsed.diagnostics);
@@ -201,7 +201,7 @@ fn c1_16_missing_problem_reader_is_an_internal_error_without_a_format_fallback()
 }
 
 #[test]
-fn c1_16_internal_lookup_failures_are_reported() {
+fn internal_lookup_failures_are_reported() {
     let mut parsed = crate::parse::parse(
         "client Broken { base \"https://broken.test\"; GET get(n:u32) { query {n;} } }"
             .parse()
@@ -216,7 +216,7 @@ fn c1_16_internal_lookup_failures_are_reported() {
 }
 
 #[test]
-fn c1_16_no_empty_impl_is_written() {
+fn no_empty_impl_is_written() {
     let file: syn::File = syn::parse2(crate::expand(
         r#"pub client Minimal { base "https://minimal.test";
             scope empty {} GET get(); scope nested { POST post(); }
@@ -269,7 +269,7 @@ fn c1_16_no_empty_impl_is_written() {
         "::concord::__private::ClientKey".to_owned(),
     ]);
     // `Unpin` is a marker: its implementations are empty by nature, one for the call and
-    // one for the client and each handle (C10.2). Each is matched whole: its module, its
+    // one for the client and each handle. Each is matched whole: its module, its
     // attributes, its generics and bounds, and no `where` clause.
     let mut unpinned = BTreeSet::from(
         [
@@ -319,7 +319,7 @@ fn c1_16_no_empty_impl_is_written() {
 }
 
 #[test]
-fn c1_16_growth_binds_inputs_once_and_emits_linear_sized_clients() {
+fn growth_binds_inputs_once_and_emits_linear_sized_clients() {
     let wide = |count, authored| {
         let inputs = (0..count)
             .map(|i| format!("input_{i}:u32"))
@@ -465,7 +465,7 @@ fn c1_16_growth_binds_inputs_once_and_emits_linear_sized_clients() {
 }
 
 #[test]
-fn c1_16_every_call_delegates_once_without_copying_common_methods() {
+fn every_call_delegates_once_without_copying_common_methods() {
     const COMMON: &[&str] = &[
         "send",
         "send_full",

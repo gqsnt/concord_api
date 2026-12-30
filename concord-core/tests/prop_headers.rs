@@ -1,4 +1,4 @@
-//! C4.3, C5.4 and C2.12: the engine's readers of `Retry-After` and of `Content-Length`,
+//! The engine's readers of `Retry-After` and of `Content-Length`,
 //! against the grammar of their contracts, for every spelling of a number.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
@@ -19,7 +19,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 #[path = "corpus/read.rs"]
 mod corpus;
 
-/// A number of seconds or bytes as C4.3 and C5.4 read it: ASCII digits only.
+/// A number of seconds or bytes as the core reads it: ASCII digits only.
 fn digits_model(text: &str) -> Option<Result<u64, ()>> {
     (!text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()))
         .then(|| text.parse().map_err(|_| ()))
@@ -113,7 +113,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    fn c4_3_retry_after_in_seconds_reads_as_the_grammar_says_in_both_readers(
+    fn retry_after_in_seconds_reads_as_the_grammar_says_in_both_readers(
         text in prop_oneof![3 => length_text(), 2 => date_text()],
         now in prop_oneof![Just(0u64), 0u64..4_000_000_000],
     ) {
@@ -134,7 +134,7 @@ proptest! {
     }
 
     #[test]
-    fn c4_3_retry_after_never_reads_bytes_that_are_not_text(
+    fn retry_after_never_reads_bytes_that_are_not_text(
         bytes in proptest::collection::vec(any::<u8>(), 0..64),
     ) {
         if let Ok(value) = HeaderValue::from_bytes(&bytes) {
@@ -180,7 +180,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    fn c5_4_the_announced_size_is_the_content_length_as_the_grammar_reads_it(
+    fn the_announced_size_is_the_content_length_as_the_grammar_reads_it(
         text in length_text(), hint in prop::option::of(0usize..4),
     ) {
         let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
@@ -215,7 +215,7 @@ proptest! {
     }
 
     #[test]
-    fn c2_12_a_written_content_length_must_be_the_length_of_the_body(
+    fn a_written_content_length_must_be_the_length_of_the_body(
         (text, length) in prop_oneof![0usize..3, Just(5), Just(1000)].prop_flat_map(|length| (
             prop_oneof![
                 1 => length_text().prop_filter("a header value", |text| text.is_ascii()),
@@ -241,7 +241,7 @@ proptest! {
 }
 
 #[test]
-fn c4_3_a_retry_after_of_twenty_digits_is_the_longest_wait_and_no_retry() {
+fn a_retry_after_of_twenty_digits_is_the_longest_wait_and_no_retry() {
     for text in [
         "99999999999999999999",
         "18446744073709551616",
@@ -281,7 +281,7 @@ fn c4_3_a_retry_after_of_twenty_digits_is_the_longest_wait_and_no_retry() {
 }
 
 #[test]
-fn c5_4_the_corpus_of_numbers_reads_as_written() {
+fn the_corpus_of_numbers_reads_as_written() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()

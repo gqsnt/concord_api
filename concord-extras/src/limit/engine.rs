@@ -852,7 +852,7 @@ mod tests {
     use futures_util::FutureExt;
 
     #[tokio::test(start_paused = true)]
-    async fn c11_4_late_429_never_shortens_a_newer_hold() {
+    async fn late_429_never_shortens_a_newer_hold() {
         let script = Script::new();
         script.answer(429).header("retry-after", "11");
         script.answer(429).header("retry-after", "10");
@@ -910,7 +910,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_5_admission_samples_time_after_lock() {
+    async fn admission_samples_time_after_lock() {
         let script = Script::new();
         script.answer(200);
         script.answer(200);
@@ -952,7 +952,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_6_retained_key_memory_is_bounded() {
+    async fn retained_key_memory_is_bounded() {
         let windows = vec![
             Window {
                 capacity: u64::MAX,
@@ -982,7 +982,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_6_counters_are_checked_when_they_grow() {
+    async fn counters_are_checked_when_they_grow() {
         let now = Instant::now();
         let selected = Selected {
             id: (0, "k".into()),
@@ -1016,7 +1016,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_7_a_lock_delay_never_refuses_a_request_that_needs_no_wait() {
+    async fn a_lock_delay_never_refuses_a_request_that_needs_no_wait() {
         let limit = super::super::Limit::new().max_hold(Duration::from_secs(1));
         let script = Script::new();
         let start = Instant::now();
@@ -1379,7 +1379,7 @@ mod reset_property {
     /// The runner is built here, not by the `proptest!` macro, so that `PROPTEST_CASES` does
     /// not lower the number of cases: fewer do not find every fault this property guards.
     #[test]
-    fn c11_5_no_dated_reset_pays_out_more_than_its_capacity() {
+    fn no_dated_reset_pays_out_more_than_its_capacity() {
         let config = ProptestConfig {
             cases: 4096,
             failure_persistence: None,

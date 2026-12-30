@@ -1,4 +1,4 @@
-//! Contracts C12.6–C12.8 for rotating refresh tokens.
+//! Rotating refresh tokens.
 #![cfg(feature = "rotating")]
 // Assertions, expected panics, and indexing also appear in scripted test helpers.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
@@ -254,7 +254,7 @@ async fn ticks() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_rotating_starts_no_task() {
+async fn rotating_starts_no_task() {
     let rig = Rig::new(expired());
     rig.issue("a1", "r1", 3);
     rig.resource.answer(200).body("ok");
@@ -287,7 +287,7 @@ async fn c12_7_rotating_starts_no_task() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_initial_load_outlives_a_wait_deadline_while_demand_remains() {
+async fn initial_load_outlives_a_wait_deadline_while_demand_remains() {
     let rig = Rig::new(Stored::Ready(pair("a1", "r1", 100)));
     rig.store.0.lock().unwrap().load_delay = sec(5);
     rig.resource.answer(200).body("ok");
@@ -325,7 +325,7 @@ async fn c12_7_initial_load_outlives_a_wait_deadline_while_demand_remains() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_unsaved_debug_hides_the_pair_and_cause() {
+async fn unsaved_debug_hides_the_pair_and_cause() {
     let rig = Rig::new(expired());
     rig.store.0.lock().unwrap().panic_save = Some(2);
     rig.issue("PRIVATE_ACCESS", "PRIVATE_REFRESH", 0);
@@ -353,7 +353,7 @@ async fn c12_8_unsaved_debug_hides_the_pair_and_cause() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_simultaneous_calls_share_exchange_and_wait_for_durable_save() {
+async fn simultaneous_calls_share_exchange_and_wait_for_durable_save() {
     let rig = Rig::new(expired());
     rig.store.0.lock().unwrap().save_delay = sec(1);
     rig.issue("a1", "r1", 3);
@@ -383,7 +383,7 @@ async fn c12_6_simultaneous_calls_share_exchange_and_wait_for_durable_save() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_next_exchange_uses_the_saved_replacement() {
+async fn next_exchange_uses_the_saved_replacement() {
     let rig = Rig::new(expired());
     rig.issue("a1", "r1", 0);
     rig.issue("a2", "r2", 0);
@@ -415,7 +415,7 @@ async fn c12_6_next_exchange_uses_the_saved_replacement() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_failed_intent_reloads_and_never_exchanges_before_acknowledgement() {
+async fn failed_intent_reloads_and_never_exchanges_before_acknowledgement() {
     for ambiguous in [false, true] {
         let rig = Rig::new(expired());
         {
@@ -456,7 +456,7 @@ async fn c12_6_failed_intent_reloads_and_never_exchanges_before_acknowledgement(
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_failed_final_save_reloads_and_retries_only_that_pair() {
+async fn failed_final_save_reloads_and_retries_only_that_pair() {
     for ambiguous in [false, true] {
         let rig = Rig::new(expired());
         {
@@ -488,7 +488,7 @@ async fn c12_6_failed_final_save_reloads_and_retries_only_that_pair() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_restart_after_failed_save_obeys_the_durable_record() {
+async fn restart_after_failed_save_obeys_the_durable_record() {
     for ambiguous in [false, true] {
         let rig = Rig::new(expired());
         {
@@ -538,7 +538,7 @@ async fn c12_6_restart_after_failed_save_obeys_the_durable_record() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_failed_exchange_and_invalid_replacement_never_reuse_old_refresh() {
+async fn failed_exchange_and_invalid_replacement_never_reuse_old_refresh() {
     for reply in ["error", "empty", "unchanged"] {
         let rig = Rig::new(expired());
         if reply == "error" {
@@ -569,7 +569,7 @@ async fn c12_6_failed_exchange_and_invalid_replacement_never_reuse_old_refresh()
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_unusable_access_still_saves_valid_refresh() {
+async fn unusable_access_still_saves_valid_refresh() {
     for (access, no_expiry, life) in [
         ("bad\nheader", false, 100),
         ("a1", true, 100),
@@ -604,7 +604,7 @@ async fn c12_6_unusable_access_still_saves_valid_refresh() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_unpolled_driver_and_dropped_driver_have_distinct_errors() {
+async fn unpolled_driver_and_dropped_driver_have_distinct_errors() {
     let rig = Rig::new(expired());
     let (auth, driver) = rig.auth();
     let api = rig.client(auth.renewal_timeout(sec(2)));
@@ -627,7 +627,7 @@ async fn c12_7_unpolled_driver_and_dropped_driver_have_distinct_errors() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_wait_timeout_never_cancels_exchange_or_save() {
+async fn wait_timeout_never_cancels_exchange_or_save() {
     for save_delay in [0, 2] {
         let rig = Rig::new(expired());
         rig.store.0.lock().unwrap().save_delay = sec(save_delay);
@@ -651,7 +651,7 @@ async fn c12_7_wait_timeout_never_cancels_exchange_or_save() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_all_resource_waiters_drop_but_driver_saves_and_drains() {
+async fn all_resource_waiters_drop_but_driver_saves_and_drains() {
     let rig = Rig::new(expired());
     rig.issue("a1", "r1", 5);
     let (auth, driver) = rig.auth();
@@ -671,7 +671,7 @@ async fn c12_7_all_resource_waiters_drop_but_driver_saves_and_drains() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_resource_call_timeout_does_not_cancel_driver() {
+async fn resource_call_timeout_does_not_cancel_driver() {
     let rig = Rig::new(expired());
     rig.issue("a1", "r1", 5);
     rig.resource.answer(200).body("ok");
@@ -694,7 +694,7 @@ async fn c12_7_resource_call_timeout_does_not_cancel_driver() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_dropping_driver_during_exchange_stops_every_clone_without_resending() {
+async fn dropping_driver_during_exchange_stops_every_clone_without_resending() {
     let rig = Rig::new(expired());
     rig.tokens.never();
     let (auth, driver) = rig.auth();
@@ -722,7 +722,7 @@ async fn c12_7_dropping_driver_during_exchange_stops_every_clone_without_resendi
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_hung_store_bounds_wait_and_driver_drop_finishes_nothing() {
+async fn hung_store_bounds_wait_and_driver_drop_finishes_nothing() {
     let rig = Rig::new(expired());
     rig.store.0.lock().unwrap().load_delay = sec(1000);
     let (auth, driver) = rig.auth();
@@ -747,7 +747,7 @@ async fn c12_7_hung_store_bounds_wait_and_driver_drop_finishes_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_deadline_wins_over_a_result_completed_before_late_poll() {
+async fn deadline_wins_over_a_result_completed_before_late_poll() {
     let rig = Rig::new(expired());
     rig.issue("a1", "r1", 0);
     let (auth, driver) = rig.auth();
@@ -768,7 +768,7 @@ async fn c12_7_deadline_wins_over_a_result_completed_before_late_poll() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_late_waiter_and_slow_save_never_send_expired_access() {
+async fn late_waiter_and_slow_save_never_send_expired_access() {
     let rig = Rig::new(expired());
     rig.tokens
         .answer(200)
@@ -817,7 +817,7 @@ async fn c12_8_late_waiter_and_slow_save_never_send_expired_access() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_origin_and_static_policy_are_checked_before_storage() {
+async fn origin_and_static_policy_are_checked_before_storage() {
     for url in [
         "https://other.test",
         "http://data.test",
@@ -896,7 +896,7 @@ async fn c12_8_401_uses_engine_attempts_and_rejects_only_its_generation() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_middleware_never_resends_and_engine_preserves_repeatability_checks() {
+async fn middleware_never_resends_and_engine_preserves_repeatability_checks() {
     for kind in [
         "no_retry",
         "post",
@@ -965,7 +965,7 @@ async fn c12_8_middleware_never_resends_and_engine_preserves_repeatability_check
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_secret_snapshots_and_custom_header_never_print_values() {
+async fn secret_snapshots_and_custom_header_never_print_values() {
     let access: Secret = "private-access".into();
     let refresh: Secret = "private-refresh".into();
     let value = TokenPair::expires_in(&access, &refresh, sec(100));
@@ -1005,7 +1005,7 @@ async fn c12_8_secret_snapshots_and_custom_header_never_print_values() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_overflow_expiry_is_saved_before_access_fails() {
+async fn overflow_expiry_is_saved_before_access_fails() {
     let value = TokenPair::expires_in("a1", "r1", Duration::MAX);
     assert!(value.expires_at().is_none());
     let rig = Rig::new(expired());
@@ -1028,7 +1028,7 @@ async fn c12_6_overflow_expiry_is_saved_before_access_fails() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_store_panics_stop_the_instance_after_notifying_waiters() {
+async fn store_panics_stop_the_instance_after_notifying_waiters() {
     for stage in [0, 1, 2] {
         let rig = Rig::new(expired());
         {
@@ -1066,7 +1066,7 @@ async fn c12_7_store_panics_stop_the_instance_after_notifying_waiters() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_exchange_and_header_panics_keep_safe_state_without_stranding_waiters() {
+async fn exchange_and_header_panics_keep_safe_state_without_stranding_waiters() {
     let rig = Rig::new(expired());
     let invocations = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let count = invocations.clone();
@@ -1118,7 +1118,7 @@ async fn c12_8_exchange_and_header_panics_keep_safe_state_without_stranding_wait
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_typed_causes_and_cyclic_error_search_do_not_print_values() {
+async fn typed_causes_and_cyclic_error_search_do_not_print_values() {
     let rig = Rig::new(expired());
     rig.store.0.lock().unwrap().fail_load = true;
     let (auth, driver) = rig.auth();
@@ -1161,7 +1161,7 @@ async fn c12_8_typed_causes_and_cyclic_error_search_do_not_print_values() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_header_insertion_failure_retains_the_original_cause() {
+async fn header_insertion_failure_retains_the_original_cause() {
     let rig = Rig::new(Stored::Ready(pair("a1", "r1", 100)));
     let (auth, driver) = rig.auth();
     let api = rig.client(auth);
@@ -1275,7 +1275,7 @@ impl CredentialStore for FileStore {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_crash_child() {
+async fn crash_child() {
     let Some(directory) = std::env::var_os("CONCORD_ROTATION_CRASH_DIR") else {
         return;
     };
@@ -1300,7 +1300,7 @@ async fn c12_6_crash_child() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_process_death_between_issuance_and_save_leaves_durable_intent() {
+async fn process_death_between_issuance_and_save_leaves_durable_intent() {
     let directory =
         std::env::temp_dir().join(format!("concord-rotation-crash-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
@@ -1310,7 +1310,7 @@ async fn c12_6_process_death_between_issuance_and_save_leaves_durable_intent() {
     };
     store.save(expired()).await.unwrap();
     let output = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "c12_6_crash_child", "--nocapture"])
+        .args(["--exact", "crash_child", "--nocapture"])
         .env("CONCORD_ROTATION_CRASH_DIR", &directory)
         .env_remove("NEXTEST_RUN_ID")
         .output()
@@ -1348,7 +1348,7 @@ async fn c12_6_process_death_between_issuance_and_save_leaves_durable_intent() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_token_client_timeout_is_an_uncertain_exchange_not_a_driver_timeout() {
+async fn token_client_timeout_is_an_uncertain_exchange_not_a_driver_timeout() {
     let rig = Rig::new(expired());
     rig.tokens.never();
     let tokens = Tokens::new()
@@ -1391,7 +1391,7 @@ async fn c12_7_token_client_timeout_is_an_uncertain_exchange_not_a_driver_timeou
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_driver_drop_during_save_cancels_the_future_and_never_publishes_early() {
+async fn driver_drop_during_save_cancels_the_future_and_never_publishes_early() {
     let rig = Rig::new(expired());
     rig.store.0.lock().unwrap().save_delay = sec(5);
     rig.issue("a1", "r1", 0);
@@ -1424,7 +1424,7 @@ async fn c12_7_driver_drop_during_save_cancels_the_future_and_never_publishes_ea
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_pending_save_retry_keeps_the_original_access_deadline() {
+async fn pending_save_retry_keeps_the_original_access_deadline() {
     let rig = Rig::new(expired());
     {
         let mut s = rig.store.0.lock().unwrap();
@@ -1453,7 +1453,7 @@ async fn c12_6_pending_save_retry_keeps_the_original_access_deadline() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_policy_is_rechecked_after_saving_before_access_is_installed() {
+async fn policy_is_rechecked_after_saving_before_access_is_installed() {
     let rig = Rig::new(expired());
     rig.store.0.lock().unwrap().save_delay = sec(1);
     rig.tokens
@@ -1487,7 +1487,7 @@ async fn c12_8_policy_is_rechecked_after_saving_before_access_is_installed() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_cancelled_demand_starts_no_store_operation_when_driver_is_later_polled() {
+async fn cancelled_demand_starts_no_store_operation_when_driver_is_later_polled() {
     let rig = Rig::new(expired());
     let (auth, driver) = rig.auth();
     let api = rig.client(auth);
@@ -1504,7 +1504,7 @@ async fn c12_7_cancelled_demand_starts_no_store_operation_when_driver_is_later_p
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_each_wait_distinguishes_a_stalled_driver_from_an_acknowledged_wait() {
+async fn each_wait_distinguishes_a_stalled_driver_from_an_acknowledged_wait() {
     let rig = Rig::new(expired());
     rig.tokens.never();
     let (auth, driver) = rig.auth();
@@ -1533,7 +1533,7 @@ async fn c12_7_each_wait_distinguishes_a_stalled_driver_from_an_acknowledged_wai
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_reentrant_formatter_policy_change_is_checked_before_dispatch() {
+async fn reentrant_formatter_policy_change_is_checked_before_dispatch() {
     let rig = Rig::new(Stored::Ready(pair("old", "r0", 100)));
     rig.issue("a1", "r1", 0);
     let (auth, driver) = rig.auth();
@@ -1568,7 +1568,7 @@ async fn c12_8_reentrant_formatter_policy_change_is_checked_before_dispatch() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_direct_recursive_exchange_is_refused_instead_of_waiting_on_itself() {
+async fn direct_recursive_exchange_is_refused_instead_of_waiting_on_itself() {
     let rig = Rig::new(expired());
     let holder = Arc::new(std::sync::OnceLock::<std::sync::Weak<Rotating>>::new());
     let target = holder.clone();
@@ -1617,7 +1617,7 @@ async fn c12_8_direct_recursive_exchange_is_refused_instead_of_waiting_on_itself
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_independent_owners_show_that_load_save_is_not_a_cross_process_lease() {
+async fn independent_owners_show_that_load_save_is_not_a_cross_process_lease() {
     let rig = Rig::new(expired());
     rig.store.0.lock().unwrap().load_delay = sec(1);
     rig.issue("a1", "r1", 1);
@@ -1655,7 +1655,7 @@ async fn c12_6_independent_owners_show_that_load_save_is_not_a_cross_process_lea
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_joining_an_active_exchange_wakes_a_polled_driver() {
+async fn joining_an_active_exchange_wakes_a_polled_driver() {
     let rig = Rig::new(expired());
     rig.tokens.never();
     let (auth, driver) = rig.auth();
@@ -1688,7 +1688,7 @@ async fn c12_7_joining_an_active_exchange_wakes_a_polled_driver() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_replaced_header_drop_cannot_dispatch_expired_access_or_overrun_wait() {
+async fn replaced_header_drop_cannot_dispatch_expired_access_or_overrun_wait() {
     struct Advance {
         by: Duration,
         drops: Arc<std::sync::atomic::AtomicUsize>,
@@ -1798,7 +1798,7 @@ fn returned_pair(result: &Result<(), RotationError>) -> Option<TokenPair> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_completed_exchange_drop_preserves_the_returned_pair() {
+async fn completed_exchange_drop_preserves_the_returned_pair() {
     let rig = Rig::new(expired());
     rig.issue("a1", "r1", 0);
     let tokens = Tokens::new().with_transport(rig.tokens.clone());
@@ -1834,7 +1834,7 @@ async fn c12_6_completed_exchange_drop_preserves_the_returned_pair() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_graceful_drain_retries_a_failed_final_save() {
+async fn graceful_drain_retries_a_failed_final_save() {
     let rig = Rig::new(expired());
     let gate = Arc::new(tokio::sync::Notify::new());
     {
@@ -1865,7 +1865,7 @@ async fn c12_6_graceful_drain_retries_a_failed_final_save() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_store_panic_returns_the_unsaved_replacement() {
+async fn store_panic_returns_the_unsaved_replacement() {
     let rig = Rig::new(expired());
     rig.store.0.lock().unwrap().panic_save = Some(2);
     rig.issue("a1", "r1", 0);
@@ -1885,7 +1885,7 @@ async fn c12_6_store_panic_returns_the_unsaved_replacement() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_matching_reload_still_requires_a_durable_save() {
+async fn matching_reload_still_requires_a_durable_save() {
     let rig = Rig::new(expired());
     {
         let mut s = rig.store.0.lock().unwrap();
@@ -1922,7 +1922,7 @@ async fn c12_6_matching_reload_still_requires_a_durable_save() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_late_driver_poll_does_not_change_not_polled() {
+async fn late_driver_poll_does_not_change_not_polled() {
     let rig = Rig::new(expired());
     let (auth, driver) = rig.auth();
     let api = rig.client(auth.renewal_timeout(sec(2)));
@@ -1942,7 +1942,7 @@ async fn c12_7_late_driver_poll_does_not_change_not_polled() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_timeout_during_final_save_does_not_cancel_it() {
+async fn timeout_during_final_save_does_not_cancel_it() {
     let rig = Rig::new(expired());
     let gate = Arc::new(tokio::sync::Notify::new());
     rig.store.0.lock().unwrap().gate_save = Some((2, gate.clone()));
@@ -1969,7 +1969,7 @@ async fn c12_7_timeout_during_final_save_does_not_cancel_it() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_dropped_first_load_never_begins_the_mark() {
+async fn dropped_first_load_never_begins_the_mark() {
     let rig = Rig::new(expired());
     rig.store.0.lock().unwrap().load_delay = sec(1000);
     rig.issue("a1", "r1", 0);
@@ -1996,7 +1996,7 @@ async fn c12_7_dropped_first_load_never_begins_the_mark() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_empty_stored_refresh_is_refused_before_a_mark() {
+async fn empty_stored_refresh_is_refused_before_a_mark() {
     let rig = Rig::new(Stored::Ready(pair("old", "", 100)));
     let (auth, driver) = rig.auth();
     let api = rig.client(auth);
@@ -2013,7 +2013,7 @@ async fn c12_6_empty_stored_refresh_is_refused_before_a_mark() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_invalid_exchange_refresh_leaves_marker_and_requires_reauthorization() {
+async fn invalid_exchange_refresh_leaves_marker_and_requires_reauthorization() {
     for refresh in ["", "r0"] {
         let rig = Rig::new(expired());
         rig.issue("a1", refresh, 0);
@@ -2038,7 +2038,7 @@ async fn c12_6_invalid_exchange_refresh_leaves_marker_and_requires_reauthorizati
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_store_panic_stops_current_and_later_calls_and_reports_to_driver() {
+async fn store_panic_stops_current_and_later_calls_and_reports_to_driver() {
     for phase in [0, 1, 2] {
         let rig = Rig::new(expired());
         {
@@ -2070,7 +2070,7 @@ async fn c12_7_store_panic_stops_current_and_later_calls_and_reports_to_driver()
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_next_call_renews_with_saved_refresh_after_unusable_access() {
+async fn next_call_renews_with_saved_refresh_after_unusable_access() {
     for (access, no_expiry, life) in [
         ("bad\nheader", false, 100),
         ("a1", true, 100),
@@ -2110,7 +2110,7 @@ async fn c12_6_next_call_renews_with_saved_refresh_after_unusable_access() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_configuration_matches_renewed_shared_account_settings() {
+async fn configuration_matches_renewed_shared_account_settings() {
     let rig = Rig::new(Stored::Ready(pair("old", "r0", 100)));
     rig.tokens
         .answer(200)
@@ -2143,7 +2143,7 @@ async fn c12_8_configuration_matches_renewed_shared_account_settings() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_relative_lifetime_follows_the_renewal_timer() {
+async fn relative_lifetime_follows_the_renewal_timer() {
     let rig = Rig::new(Stored::Ready(pair("old", "r0", 5)));
     rig.issue("a1", "r1", 0);
     for _ in 0..3 {
@@ -2168,7 +2168,7 @@ async fn c12_6_relative_lifetime_follows_the_renewal_timer() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_completed_driver_cleanup_cannot_discard_its_unsaved_result() {
+async fn completed_driver_cleanup_cannot_discard_its_unsaved_result() {
     struct Cleanup;
     impl Cleanup {
         fn touch(&self) {}
@@ -2656,7 +2656,7 @@ async fn conserve_pair(
 proptest::proptest! {
     #![proptest_config(proptest::test_runner::Config { cases: 16, failure_persistence: None, ..proptest::test_runner::Config::default() })]
     #[test]
-    fn c12_6_issued_pair_is_durable_or_returned_at_every_fault_boundary(ambiguous in proptest::bool::ANY, unusable in proptest::bool::ANY) {
+    fn issued_pair_is_durable_or_returned_at_every_fault_boundary(ambiguous in proptest::bool::ANY, unusable in proptest::bool::ANY) {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
         runtime.block_on(async {
             tokio::time::pause();
@@ -2706,7 +2706,7 @@ impl CredentialStore for HandoverStore {
     }
 }
 #[tokio::test(start_paused = true)]
-async fn c12_6_unsaved_pair_survives_previous_store_error_drop() {
+async fn unsaved_pair_survives_previous_store_error_drop() {
     for recovery_panics in [false, true] {
         let rig = Rig::new(expired());
         {
@@ -2755,7 +2755,7 @@ async fn c12_6_unsaved_pair_survives_previous_store_error_drop() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_cancelled_initial_load_cleanup_panic_stops_the_credential() {
+async fn cancelled_initial_load_cleanup_panic_stops_the_credential() {
     struct PendingCleanupStore(MemoryStore);
     impl CredentialStore for PendingCleanupStore {
         fn load(&self) -> impl std::future::Future<Output = Result<Stored, RenewalError>> + Send {
@@ -2830,7 +2830,7 @@ fn not_sent(error: &concord::Error) -> bool {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_an_exchange_not_sent_saves_the_pair_again_and_the_next_call_exchanges_it() {
+async fn an_exchange_not_sent_saves_the_pair_again_and_the_next_call_exchanges_it() {
     let rig = Rig::new(Stored::Ready(TokenPair::new("a0", "r0", None)));
     refuse(&rig, 0);
     rig.issue("a1", "r1", 0);
@@ -2863,7 +2863,7 @@ async fn c12_6_an_exchange_not_sent_saves_the_pair_again_and_the_next_call_excha
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_a_refused_save_of_the_previous_pair_keeps_the_marker() {
+async fn a_refused_save_of_the_previous_pair_keeps_the_marker() {
     for ambiguous in [false, true] {
         let rig = Rig::new(expired());
         {
@@ -2896,7 +2896,7 @@ async fn c12_6_a_refused_save_of_the_previous_pair_keeps_the_marker() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_calls_waiting_on_an_exchange_not_sent_fail_without_being_sent() {
+async fn calls_waiting_on_an_exchange_not_sent_fail_without_being_sent() {
     let rig = Rig::new(expired());
     refuse(&rig, 3);
     rig.issue("a1", "r1", 0);
@@ -2925,7 +2925,7 @@ async fn c12_6_calls_waiting_on_an_exchange_not_sent_fail_without_being_sent() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_two_exchanges_not_sent_in_a_row_keep_the_same_refresh_token() {
+async fn two_exchanges_not_sent_in_a_row_keep_the_same_refresh_token() {
     let rig = Rig::new(expired());
     refuse(&rig, 0);
     refuse(&rig, 0);
@@ -2957,7 +2957,7 @@ async fn c12_6_two_exchanges_not_sent_in_a_row_keep_the_same_refresh_token() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_a_dropped_call_does_not_cancel_the_save_of_the_previous_pair() {
+async fn a_dropped_call_does_not_cancel_the_save_of_the_previous_pair() {
     let rig = Rig::new(expired());
     let gate = Arc::new(tokio::sync::Notify::new());
     rig.store.0.lock().unwrap().gate_save = Some((2, gate.clone()));
@@ -2986,7 +2986,7 @@ async fn c12_7_a_dropped_call_does_not_cancel_the_save_of_the_previous_pair() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_7_a_driver_dropped_during_the_save_of_the_previous_pair_leaves_the_marker() {
+async fn a_driver_dropped_during_the_save_of_the_previous_pair_leaves_the_marker() {
     let rig = Rig::new(expired());
     let gate = Arc::new(tokio::sync::Notify::new());
     rig.store.0.lock().unwrap().gate_save = Some((2, gate));
@@ -3020,7 +3020,7 @@ async fn c12_7_a_driver_dropped_during_the_save_of_the_previous_pair_leaves_the_
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_only_a_refusal_before_the_first_attempt_is_not_sent() {
+async fn only_a_refusal_before_the_first_attempt_is_not_sent() {
     use concord::transport::TransportError;
     for (failure, sent) in [
         (TransportError::blocked(), true),
@@ -3131,7 +3131,7 @@ fn rejected(seen: &concord::auth::Seen<'_>) -> bool {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_a_token_expired_inside_a_200_makes_the_next_call_exchange() {
+async fn a_token_expired_inside_a_200_makes_the_next_call_exchange() {
     let future = SystemTime::now() + sec(3600);
     let rig = Rig::new(Stored::Ready(TokenPair::new(
         "xoxe.xoxb-a",
@@ -3194,7 +3194,7 @@ async fn c12_8_a_token_expired_inside_a_200_makes_the_next_call_exchange() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_a_late_rejection_inside_a_200_keeps_the_newer_pair() {
+async fn a_late_rejection_inside_a_200_keeps_the_newer_pair() {
     let rig = Rig::new(Stored::Ready(pair("a0", "r0", 100)));
     rig.issue("a1", "r1", 0);
     rig.resource.answer(200).after(sec(5)).body("rejected");
@@ -3232,7 +3232,7 @@ async fn c12_8_a_late_rejection_inside_a_200_keeps_the_newer_pair() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_a_rejection_inside_a_200_is_shown_only_a_whole_body_of_at_most_64_kib() {
+async fn a_rejection_inside_a_200_is_shown_only_a_whole_body_of_at_most_64_kib() {
     let large = "x".repeat(64 * 1024 + 1);
     let half = "z".repeat(40 * 1024);
     let full = "y".repeat(64 * 1024);
@@ -3280,7 +3280,7 @@ async fn c12_8_a_rejection_inside_a_200_is_shown_only_a_whole_body_of_at_most_64
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_a_body_that_is_not_read_to_its_end_rejects_nothing() {
+async fn a_body_that_is_not_read_to_its_end_rejects_nothing() {
     let rig = Rig::new(Stored::Ready(pair("a0", "r0", 100)));
     rig.resource.answer(200).body("rejected").stall();
     rig.resource.answer(200).body("ok");
@@ -3301,7 +3301,7 @@ async fn c12_8_a_body_that_is_not_read_to_its_end_rejects_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_a_body_of_unknown_length_is_shown_only_up_to_64_kib() {
+async fn a_body_of_unknown_length_is_shown_only_up_to_64_kib() {
     let rig = Rig::new(Stored::Ready(pair("a0", "r0", 100)));
     rig.issue("a1", "r1", 0);
     let sizes = Arc::new(Mutex::new(vec![40 * 1024, 40 * 1024, 30 * 1024, 30 * 1024]));
@@ -3361,7 +3361,7 @@ fn stored_expiry(store: &MemoryStore) -> Option<SystemTime> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_after_a_restore_the_next_call_exchanges_even_after_a_late_401() {
+async fn after_a_restore_the_next_call_exchanges_even_after_a_late_401() {
     let rig = Rig::new(Stored::Ready(pair("old", "r0", 100)));
     rig.resource.answer(401).after(sec(5));
     rig.resource.answer(200).body("after restore");
@@ -3410,7 +3410,7 @@ async fn c12_6_after_a_restore_the_next_call_exchanges_even_after_a_late_401() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_an_owner_that_loads_a_restored_pair_exchanges_it() {
+async fn an_owner_that_loads_a_restored_pair_exchanges_it() {
     let rig = Rig::new(Stored::Ready(pair("old", "r0", 3600)));
     rig.resource.answer(401);
     rig.resource.answer(200).body("restart");
@@ -3438,7 +3438,7 @@ async fn c12_6_an_owner_that_loads_a_restored_pair_exchanges_it() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_a_panic_dropping_an_exchange_not_sent_reports_the_panic_and_keeps_the_block() {
+async fn a_panic_dropping_an_exchange_not_sent_reports_the_panic_and_keeps_the_block() {
     let rig = Rig::new(expired());
     let (auth, driver) = Rotating::new(&base(), rig.store.clone(), |_| CompletedExchangeDrop {
         complete: false,
@@ -3460,7 +3460,7 @@ async fn c12_6_a_panic_dropping_an_exchange_not_sent_reports_the_panic_and_keeps
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_6_a_restore_that_wrote_before_failing_leaves_a_pair_the_next_owner_exchanges() {
+async fn a_restore_that_wrote_before_failing_leaves_a_pair_the_next_owner_exchanges() {
     let rig = Rig::new(Stored::Ready(pair("old", "r0", 3600)));
     {
         let mut s = rig.store.0.lock().unwrap();
@@ -3497,7 +3497,7 @@ async fn c12_6_a_restore_that_wrote_before_failing_leaves_a_pair_the_next_owner_
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_a_late_rejection_keeps_the_newer_token_while_an_older_request_is_alive() {
+async fn a_late_rejection_keeps_the_newer_token_while_an_older_request_is_alive() {
     for rotating in [false, true] {
         let rig = Rig::new(Stored::Ready(pair("old", "r0", 100)));
         rig.issue("replacement", "r1", 0);
@@ -3557,7 +3557,7 @@ async fn c12_8_a_late_rejection_keeps_the_newer_token_while_an_older_request_is_
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_8_a_401_from_another_origin_rejects_nothing() {
+async fn a_401_from_another_origin_rejects_nothing() {
     use concord::reqwest::ResponseBuilderExt;
     for rotating in [true, false] {
         let rig = Rig::new(Stored::Ready(pair("old", "r0", 200)));

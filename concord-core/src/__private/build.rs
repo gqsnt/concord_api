@@ -1170,7 +1170,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c2_3_c2_6_the_http_uri_byte_edge_is_build_before_middleware() {
+    async fn the_http_uri_byte_edge_is_build_before_middleware() {
         // The kit uses the normal library, not this unit-test compilation of it.
         use concord_core::__private::{Core, Draft, Idempotent, Options, Piece, Run};
         use concord_core::transport::{TransportError, TryInfo};
@@ -1244,7 +1244,7 @@ mod tests {
     }
 
     #[test]
-    fn c2_2_replacement_and_edit_urls_obey_the_same_byte_limit() {
+    fn replacement_and_edit_urls_obey_the_same_byte_limit() {
         let url = format!("https://example.test/{}", "a".repeat(65_535));
         for edit in [false, true] {
             let mut options = Options::<()>::default();
@@ -1263,7 +1263,7 @@ mod tests {
     }
 
     #[test]
-    fn c2_3_literal_segments_borrow_their_unchanged_wire_spelling() {
+    fn literal_segments_borrow_their_unchanged_wire_spelling() {
         let literal = path_piece(&[Piece::Lit("accounts-v1")], false)
             .unwrap_or_else(|_| panic!("valid literal"));
         assert!(matches!(literal.text, Cow::Borrowed("accounts-v1")));
@@ -1284,7 +1284,7 @@ mod tests {
         assert_eq!(format!("{:#?}", Piece::Lit("private-key")), "Lit(..)");
     }
     #[test]
-    fn c2_1_host_label_pieces_case_ports_and_parsed_host_are_checked() {
+    fn host_label_pieces_case_ports_and_parsed_host_are_checked() {
         let mut d = draft();
         d.base(&[
             Piece::Lit("hTTps://api-"),
@@ -1349,8 +1349,7 @@ mod tests {
         }
     }
     #[test]
-    /// Also proves C2.10.
-    fn c2_2_base_prefix_and_with_base_replace_only_the_base() {
+    fn base_prefix_and_with_base_replace_only_the_base() {
         let mut d = draft();
         d.base_from(&"https://EXAMPLE.test:443/caf%C3%A9/".parse().unwrap());
         d.segment(&[Piece::Lit("items")]);
@@ -1384,7 +1383,7 @@ mod tests {
         assert!(d.finish(&core, &Options::default(), "tasks.get").is_ok());
     }
     #[test]
-    fn c2_3_path_encoding_dots_and_last_separator() {
+    fn path_encoding_dots_and_last_separator() {
         let mut d = draft();
         d.segment(&[Piece::Val("id", &"a/b ?#%é~._-")]);
         assert_eq!(
@@ -1423,7 +1422,7 @@ mod tests {
     }
 
     #[test]
-    fn c2_4_a_whole_hole_template_rejects_a_list() {
+    fn a_whole_hole_template_rejects_a_list() {
         let mut d = draft();
         d.query("q", &[Piece::Lit(""), Piece::Val("ids", &vec!["a", "b"])]);
         assert_eq!(
@@ -1433,7 +1432,7 @@ mod tests {
     }
 
     #[test]
-    fn c2_3_an_empty_fixed_segment_does_nothing() {
+    fn an_empty_fixed_segment_does_nothing() {
         let mut d = draft();
         d.segment(&[Piece::Lit("")]);
         assert_eq!(finish(d).unwrap().url().path(), "/prefix/");
@@ -1444,8 +1443,7 @@ mod tests {
     }
 
     #[test]
-    /// Also proves C2.7.
-    fn c2_3_invalid_description_names_are_not_input_failures() {
+    fn invalid_description_names_are_not_input_failures() {
         for key in ["Host", "bad header", ""] {
             let mut d = draft();
             d.header(key, &[Piece::Lit("value")]);
@@ -1464,7 +1462,7 @@ mod tests {
         }
     }
     #[test]
-    fn c2_3_splat_preserves_every_empty_piece_and_rejects_dots() {
+    fn splat_preserves_every_empty_piece_and_rejects_dots() {
         for value in ["a//b/", "/a", "//a/", "/", "///", "a/%/é"] {
             let mut d = draft();
             d.segments("file", &value);
@@ -1486,7 +1484,7 @@ mod tests {
         }
     }
     #[test]
-    fn c2_3_a_literal_separator_after_a_splat_is_independent_of_its_value() {
+    fn a_literal_separator_after_a_splat_is_independent_of_its_value() {
         for value in ["a/b", "a/b/"] {
             let mut d = draft();
             d.segments("file", &value);
@@ -1495,7 +1493,7 @@ mod tests {
         }
     }
     #[test]
-    fn c2_5_table_4_three_shapes_in_each_placement() {
+    fn table_4_three_shapes_in_each_placement() {
         #[derive(serde::Serialize)]
         struct Record {
             field: u8,
@@ -1552,7 +1550,7 @@ mod tests {
         }
     }
     #[test]
-    fn c2_6_query_order_lists_encoding_and_override_none() {
+    fn query_order_lists_encoding_and_override_none() {
         let mut d = draft();
         d.query("first", &[Piece::Val("first", &vec!["old", "values"])]);
         d.query("a +&é", &[Piece::Val("value", &" +&é")]);
@@ -1569,7 +1567,7 @@ mod tests {
         assert_eq!(finish(d).unwrap().url().query(), Some("b=kept"));
     }
     #[test]
-    fn c2_7_header_lists_case_override_visible_ascii_and_sensitivity() {
+    fn header_lists_case_override_visible_ascii_and_sensitivity() {
         let mut d = draft();
         d.header("X-Note", &[Piece::Lit("bad\nvalue")]);
         d.header("x-middle", &[Piece::Lit("middle")]);
@@ -1619,7 +1617,7 @@ mod tests {
         assert!(!finish(d).unwrap().headers().contains_key("x-note"));
     }
     #[test]
-    fn c2_8_none_checks_all_holes_even_after_failure_and_empty_list_omits() {
+    fn none_checks_all_holes_even_after_failure_and_empty_list_omits() {
         struct Count(Arc<AtomicUsize>);
         impl serde::Serialize for Count {
             fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -1650,7 +1648,7 @@ mod tests {
         assert_eq!(finish(d).unwrap().url().query(), None);
     }
     #[test]
-    fn c2_9_body_label_fallback_explicit_header_and_failure_source() {
+    fn body_label_fallback_explicit_header_and_failure_source() {
         for label in [None, Some("custom/type")] {
             let mut d = draft();
             d.body(Body::new("bytes", "body/type"));
@@ -1690,7 +1688,7 @@ mod tests {
         );
     }
     #[test]
-    fn c2_9_invalid_body_labels_name_the_content_type_header() {
+    fn invalid_body_labels_name_the_content_type_header() {
         for stream in [false, true] {
             for empty_header in [false, true] {
                 let body = if stream {
@@ -1730,7 +1728,7 @@ mod tests {
         assert_eq!(finish(d).unwrap().headers()["content-type"], "text/plain");
     }
     #[test]
-    fn c2_12_buffered_content_length_checked_stream_length_left_alone() {
+    fn buffered_content_length_checked_stream_length_left_alone() {
         for length in ["4", "6", "-5", "+5", "5.0", "", "18446744073709551616"] {
             let mut d = draft();
             d.body(Body::from("bytes"));
@@ -1764,7 +1762,7 @@ mod tests {
         ))
     }
     #[test]
-    fn c2_15_inspection_never_claims_composed_streams_send_claims_all_once() {
+    fn inspection_never_claims_composed_streams_send_claims_all_once() {
         let source = stream();
         let body = Body::concat([Body::from("prefix"), source.clone(), Body::from("suffix")]);
         for _ in 0..2 {
@@ -1792,7 +1790,7 @@ mod tests {
         assert!(source.into_stream().is_err());
     }
     #[test]
-    fn c2_13_named_shapes_and_nonfinite_have_exact_safe_errors() {
+    fn named_shapes_and_nonfinite_have_exact_safe_errors() {
         let mut d = draft();
         d.query("filter", &[Piece::Val("client.filter", &vec![vec![1]])]);
         assert_eq!(
@@ -1804,9 +1802,7 @@ mod tests {
         assert_eq!(error(d), named("input note is not a finite number"));
     }
     #[test]
-    /// Also proves C2.7.
-    /// Also proves C2.4 and C10.7.
-    fn c8_2_secrets_read_once_mark_encoded_ranges_and_redact_debug() {
+    fn secrets_read_once_mark_encoded_ranges_and_redact_debug() {
         let secret = Secret::new("first/key");
         let optional = Some(Some(secret.clone()));
         let adapted = ValueRef(&optional);
@@ -1847,7 +1843,7 @@ mod tests {
         assert_eq!(format!("{written:?}"), "Written(..)");
     }
     #[test]
-    fn c2_1_secret_base_host_and_prefix_marks_survive_joining() {
+    fn secret_base_host_and_prefix_marks_survive_joining() {
         let host = Secret::new("EU");
         let key = Secret::new("key/value");
         let mut d = draft();
@@ -1879,7 +1875,7 @@ mod tests {
         );
     }
     #[test]
-    fn c8_6_at_url_resolves_against_answer_or_built_url_then_checks_origin_before_edits() {
+    fn at_url_resolves_against_answer_or_built_url_then_checks_origin_before_edits() {
         for (answer, expected) in [
             (None, "https://example.test/next?q=1"),
             (
@@ -1928,7 +1924,7 @@ mod tests {
         }
     }
     #[test]
-    fn c8_6_at_url_uses_the_answer_path_and_caller_base_origin() {
+    fn at_url_uses_the_answer_path_and_caller_base_origin() {
         let mut options = Options::default();
         options.answered_from("https://example.test/answers/current".parse().unwrap());
         options.at_url("next");
@@ -1952,8 +1948,7 @@ mod tests {
             .is_ok());
     }
     #[test]
-    /// Also proves C8.2.
-    fn c8_6_secret_query_replaces_all_next_url_collisions_once_and_url_edits_lose_marks() {
+    fn secret_query_replaces_all_next_url_collisions_once_and_url_edits_lose_marks() {
         let mut d = draft();
         d.query("token", &[Piece::Val("token", &Secret::new("secret +"))]);
         d.query("ordinary", &[Piece::Lit("old")]);
@@ -1975,7 +1970,7 @@ mod tests {
         assert!(marks.url.is_none());
     }
     #[test]
-    fn c2_1_base_dot_errors_name_the_hole_in_that_segment_and_marks_keep_dot_prefixes() {
+    fn base_dot_errors_name_the_hole_in_that_segment_and_marks_keep_dot_prefixes() {
         let mut d = draft();
         d.base(&[
             Piece::Lit("https://example.test/"),
@@ -2008,7 +2003,7 @@ mod tests {
         assert_eq!(request.url().path(), "/.secret");
     }
     #[test]
-    fn c2_4_secret_splat_separators_are_secret_and_edits_preserve_public_header_values() {
+    fn secret_splat_separators_are_secret_and_edits_preserve_public_header_values() {
         fn request(key: &str) -> (reqwest::Request, RequestSecrets) {
             let mut d = draft();
             d.segments("key", &Secret::new(key));
@@ -2038,7 +2033,7 @@ mod tests {
             .any(|v| !v.is_sensitive()));
     }
     #[test]
-    fn c2_1_empty_host_is_a_host_error_empty_port_is_a_base_error_and_hosts_are_ascii() {
+    fn empty_host_is_a_host_error_empty_port_is_a_base_error_and_hosts_are_ascii() {
         for (pieces, expected) in [
             (
                 vec![
@@ -2072,7 +2067,7 @@ mod tests {
         assert!(finish(d).is_ok());
     }
     #[test]
-    fn c2_7_tabs_are_legal_and_header_keys_coalesce_without_case() {
+    fn tabs_are_legal_and_header_keys_coalesce_without_case() {
         let mut d = draft();
         d.header("X-NOTE", &[Piece::Lit("invalid\n")]);
         d.header("x-note", &[Piece::Lit("Bearer\ttoken")]);
@@ -2082,8 +2077,7 @@ mod tests {
         assert_eq!(request.headers().keys().next().unwrap().as_str(), "x-note");
     }
     #[test]
-    /// Also proves C2.6.
-    fn c2_3_uppercase_escapes_no_empty_query_and_empty_text_pair() {
+    fn uppercase_escapes_no_empty_query_and_empty_text_pair() {
         let request = finish(draft()).unwrap();
         assert_eq!(request.url().query(), None);
         assert!(!request.url().as_str().ends_with('?'));
@@ -2096,7 +2090,7 @@ mod tests {
         assert_eq!(request.url().query(), Some("empty=&key%2F=%2F"));
     }
     #[test]
-    fn c2_13_public_entry_error_keeps_its_key_and_source() {
+    fn public_entry_error_keeps_its_key_and_source() {
         let error: Error = Draft::entry_error(
             "tasks.get",
             "limit",
@@ -2112,7 +2106,7 @@ mod tests {
         );
     }
     #[test]
-    fn c8_6_replacement_urls_keep_an_empty_query_as_given() {
+    fn replacement_urls_keep_an_empty_query_as_given() {
         for (next, sent, query) in [
             ("/next?", "https://example.test/next?", Some("")),
             (
@@ -2133,7 +2127,7 @@ mod tests {
     }
 
     #[test]
-    fn c2_7_header_capacity_is_build_for_entries_and_body_label() {
+    fn header_capacity_is_build_for_entries_and_body_label() {
         // Fill the library's actual capacity without depending on a magic threshold.
         let mut map = http::HeaderMap::new();
         let mut names = Vec::new();
@@ -2185,7 +2179,7 @@ mod tests {
     }
 
     #[test]
-    fn c2_4_at_url_keeps_secret_marks_when_the_path_is_unchanged() {
+    fn at_url_keeps_secret_marks_when_the_path_is_unchanged() {
         fn request(token: &str, mode: usize) -> (reqwest::Request, RequestSecrets) {
             let mut d = draft();
             d.base(&[
@@ -2229,7 +2223,7 @@ mod tests {
     }
 
     #[test]
-    fn c2_7_body_content_type_fills_its_first_key_position() {
+    fn body_content_type_fills_its_first_key_position() {
         for first in [true, false] {
             let mut d = draft();
             if !first {
@@ -2262,7 +2256,7 @@ mod tests {
         }
     }
     #[test]
-    fn c8_6_an_invalid_next_url_names_the_next_url() {
+    fn an_invalid_next_url_names_the_next_url() {
         let mut options = Options::default();
         options.at_url("http://[bad");
         let error = draft()
@@ -2274,7 +2268,7 @@ mod tests {
         );
     }
     #[test]
-    fn c2_14_body_template_omits_none_and_accepts_secret_holes() {
+    fn body_template_omits_none_and_accepts_secret_holes() {
         let secret = Secret::from("private");
         let value = ValueRef(&secret);
         let text = Draft::body_template::<()>(
@@ -2294,7 +2288,7 @@ mod tests {
         );
     }
     #[test]
-    fn c2_14_body_template_checks_every_hole_after_none_or_failure() {
+    fn body_template_checks_every_hole_after_none_or_failure() {
         struct Noted<'a>(&'a AtomicUsize);
         impl Value for Noted<'_> {
             fn write(&self, to: &mut Written) {
@@ -2337,7 +2331,7 @@ mod template_depth_test {
         }
     }
     #[test]
-    fn c2_14_a_body_template_depth_failure_names_its_hole() {
+    fn a_body_template_depth_failure_names_its_hole() {
         let error =
             Draft::body_template::<()>("template.post", &[Piece::Val("deep", &Nested(129))])
                 .unwrap_err();

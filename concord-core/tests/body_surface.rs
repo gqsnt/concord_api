@@ -1,4 +1,4 @@
-//! Public body writer contracts C12.11–C12.12.
+//! The public surface for body writers.
 #![allow(clippy::unwrap_used)]
 use concord_core::{bytes::Bytes, Body};
 use futures_util::{stream, StreamExt};
@@ -11,7 +11,7 @@ use std::{
 };
 
 #[test]
-fn c12_11_text_bytes_and_concatenations_have_no_implicit_label() {
+fn text_bytes_and_concatenations_have_no_implicit_label() {
     for body in [
         Body::from("text"),
         Body::from(String::from("text")),
@@ -32,7 +32,7 @@ fn c12_11_text_bytes_and_concatenations_have_no_implicit_label() {
     assert_eq!(Body::concat([source]).get_content_type(), None);
 }
 #[test]
-fn c12_12_querying_repeatability_never_claims_opens_or_maps() {
+fn querying_repeatability_never_claims_opens_or_maps() {
     let opens = Arc::new(AtomicUsize::new(0));
     let opened = opens.clone();
     let maps = Arc::new(AtomicUsize::new(0));
@@ -59,7 +59,7 @@ fn c12_12_querying_repeatability_never_claims_opens_or_maps() {
     assert_eq!(maps.load(Ordering::SeqCst), 0);
 }
 #[tokio::test(start_paused = true)]
-async fn c12_12_a_map_frames_transforms_and_rechunks_without_changing_output_between_openings() {
+async fn a_map_frames_transforms_and_rechunks_without_changing_output_between_openings() {
     let opens = Arc::new(AtomicUsize::new(0));
     let opened = opens.clone();
     let maps = Arc::new(AtomicUsize::new(0));
@@ -100,7 +100,7 @@ async fn c12_12_a_map_frames_transforms_and_rechunks_without_changing_output_bet
     assert_eq!(maps.load(Ordering::SeqCst), 2);
 }
 #[tokio::test(start_paused = true)]
-async fn c12_12_a_map_can_emit_framing_before_opening_input_and_a_drop_opens_nothing() {
+async fn a_map_can_emit_framing_before_opening_input_and_a_drop_opens_nothing() {
     let opens = Arc::new(AtomicUsize::new(0));
     let opened = opens.clone();
     let source = Body::repeatable(move || {
@@ -117,7 +117,7 @@ async fn c12_12_a_map_can_emit_framing_before_opening_input_and_a_drop_opens_not
     assert_eq!(opens.load(Ordering::SeqCst), 0);
 }
 #[test]
-fn c12_12_a_failed_atomic_claim_runs_no_map_and_leaves_other_sources_unclaimed() {
+fn a_failed_atomic_claim_runs_no_map_and_leaves_other_sources_unclaimed() {
     let maps = Arc::new(AtomicUsize::new(0));
     let mapped = maps.clone();
     let once = Body::stream(stream::empty::<Result<Bytes, io::Error>>());
@@ -134,7 +134,7 @@ fn c12_12_a_failed_atomic_claim_runs_no_map_and_leaves_other_sources_unclaimed()
 }
 
 #[test]
-fn c12_12_repeatability_docs_make_the_buffered_map_exception_explicit() {
+fn repeatability_docs_make_the_buffered_map_exception_explicit() {
     let docs = include_str!("../src/body.rs");
     assert!(docs.contains(
         "/// A map over buffered bytes is one-shot, even when its output is deterministic."
@@ -172,7 +172,7 @@ impl Drop for ObservedReplacement {
     }
 }
 #[test]
-fn c12_14_replacement_size_hint_and_destruction_run_during_building_without_opening_the_source() {
+fn replacement_size_hint_and_destruction_run_during_building_without_opening_the_source() {
     use concord_core::__private::{Core, Draft, Options, Piece};
     let hints = Arc::new(AtomicUsize::new(0));
     let drops = Arc::new(AtomicUsize::new(0));

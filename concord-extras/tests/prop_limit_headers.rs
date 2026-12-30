@@ -1,4 +1,4 @@
-//! C11.5 and C4.3: the readers of rate-limit headers, the RFC 3339 reset and the two readers
+//! The readers of rate-limit headers, the RFC 3339 reset and the two readers
 //! of HTTP dates (`Date` here, `Retry-After` in the core), against models of their grammars.
 #![cfg(feature = "limit")]
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
@@ -143,7 +143,7 @@ fn weekday(days: i64) -> usize {
     (days + 3).rem_euclid(7) as usize
 }
 
-// ---- The HTTP-date grammar of RFC 9110, section 5.6.7, as C4.3 and C11.5 read it. ----
+// ---- The HTTP-date grammar of RFC 9110, section 5.6.7. ----
 
 fn digits(text: &str, width: usize) -> Option<i64> {
     (text.len() == width && text.bytes().all(|b| b.is_ascii_digit()))
@@ -301,8 +301,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    /// Also proves C4.3.
-    fn c11_5_the_two_readers_of_http_dates_agree_except_for_the_bound_of_date(
+    fn the_two_readers_of_http_dates_agree_except_for_the_bound_of_date(
         seconds in date_seconds(), form in any::<u8>(), wrong in prop_oneof![4 => Just(0u8), 1 => any::<u8>()],
         leap in prop::bool::weighted(0.1), padded in any::<bool>(),
         how in any::<u8>(), at in any::<usize>(), byte in 0x20u8..0x7f, ahead in 0u64..=FIFTY_YEARS,
@@ -361,7 +360,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    fn c4_3_an_rfc_850_year_reads_by_the_fifty_year_rule_on_any_clock(
+    fn an_rfc_850_year_reads_by_the_fifty_year_rule_on_any_clock(
         clock in (FIRST + 86_400)..(LAST - 101 * 31_622_400), nanos in prop_oneof![Just(0u32), 0u32..1_000_000_000],
         near in prop_oneof![3 => -1i64..=1, 1 => -3_200_000_000i64..3_200_000_000],
     ) {
@@ -388,7 +387,7 @@ proptest! {
     }
 }
 
-// ---- RFC 3339, as C11.5 and `Seen::until_rfc3339` read it. ----
+// ---- RFC 3339, as `Seen::until_rfc3339` read it. ----
 
 /// A date-time in UTC, written with `Z`.
 fn rfc3339_text(nanos: i128) -> String {
@@ -402,7 +401,7 @@ fn rfc3339_text(nanos: i128) -> String {
     }
 }
 
-/// The nanoseconds from 1970 that the grammar of C11.5 gives a text.
+/// The nanoseconds from 1970 that that grammar gives a text.
 fn rfc3339_model(text: &str) -> Option<i128> {
     if text.len() > 4096 {
         return None;
@@ -540,7 +539,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    fn c11_5_an_rfc3339_reset_reads_as_the_grammar_says(
+    fn an_rfc3339_reset_reads_as_the_grammar_says(
         parts in parts(), how in any::<u8>(), at in any::<usize>(), byte in 0x20u8..0x7f,
         back in prop_oneof![3 => 0u64..=FIFTY_YEARS, 1 => (FIFTY_YEARS - 2)..(FIFTY_YEARS + 2)],
     ) {
@@ -572,7 +571,7 @@ proptest! {
 
 // ---- `counts`, `remaining` and `remaining_rfc3339`: the numbers and the lists. ----
 
-/// A nonnegative integer as C11.5 reads it: digits only, around spaces and tabs.
+/// A nonnegative integer: digits only, around spaces and tabs.
 fn number_model(text: &str) -> Option<u64> {
     let text = text.trim_matches([' ', '\t']);
     (!text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()))
@@ -704,7 +703,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     #[test]
-    fn c11_5_counts_learns_the_windows_that_the_grammar_gives(
+    fn counts_learns_the_windows_that_the_grammar_gives(
         lists in proptest::collection::vec(count_lists(), 1..12),
     ) {
         let mut headers = HeaderMap::new();
@@ -723,7 +722,7 @@ proptest! {
     }
 
     #[test]
-    fn c11_5_remaining_learns_one_window_when_the_grammar_allows(
+    fn remaining_learns_one_window_when_the_grammar_allows(
         triples in proptest::collection::vec((number_text(), number_text(), prop_oneof![
             // A time from now, or any text written as it is.
             3 => (-5i64..1_000_000).prop_map(Ok),
@@ -765,7 +764,7 @@ proptest! {
     }
 
     #[test]
-    fn c11_5_remaining_rfc3339_reads_its_numbers_as_remaining_does(
+    fn remaining_rfc3339_reads_its_numbers_as_remaining_does(
         pairs in proptest::collection::vec((number_text(), number_text()), 1..12), ahead in 1u64..100_000,
     ) {
         // A server clock unrelated to this one, and a reset after it.
@@ -829,7 +828,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, cases: ProptestConfig::default().cases / 4, ..ProptestConfig::default() })]
 
     #[test]
-    fn c11_5_counts_holds_calls_as_the_windows_it_reads(
+    fn counts_holds_calls_as_the_windows_it_reads(
         windows in proptest::collection::btree_map(1u64..6, (1u64..4, 0u64..5), 1..3),
         zeros in proptest::collection::vec("0{0,3}", 4), space in prop::sample::select(vec!["", " ", "\t"]),
     ) {
@@ -849,7 +848,7 @@ proptest! {
     }
 
     #[test]
-    fn c11_5_remaining_holds_calls_as_the_window_it_reads(
+    fn remaining_holds_calls_as_the_window_it_reads(
         (capacity, left) in (1u64..4).prop_flat_map(|capacity| (Just(capacity), 0..=capacity)),
         zeros in "0{0,3}", space in prop::sample::select(vec!["", " ", "\t"]),
     ) {
@@ -900,8 +899,7 @@ fn retry_after(
 }
 
 #[test]
-/// Also proves C4.3.
-fn c11_5_the_http_date_corpus_reads_alike_in_both_readers() {
+fn the_http_date_corpus_reads_alike_in_both_readers() {
     let rt = runtime();
     for (line, fields) in corpus::cases(include_str!("corpus/http_date.txt")) {
         let at: Option<i64> = corpus::text(&fields[0])
@@ -947,7 +945,7 @@ fn c11_5_the_http_date_corpus_reads_alike_in_both_readers() {
 }
 
 #[test]
-fn c11_5_an_rfc_850_date_takes_its_century_at_the_fifty_year_edge_of_this_clock() {
+fn an_rfc_850_date_takes_its_century_at_the_fifty_year_edge_of_this_clock() {
     let rt = runtime();
     for near in [-1i64, 0, 1] {
         // Written for the fifty-year edge of this second; read on whatever clock `Date` sees,
@@ -978,8 +976,7 @@ fn c11_5_an_rfc_850_date_takes_its_century_at_the_fifty_year_edge_of_this_clock(
 }
 
 #[test]
-/// Also proves C4.3.
-fn c11_5_an_rfc_850_year_at_the_fifty_year_edge_of_fixed_clocks() {
+fn an_rfc_850_year_at_the_fifty_year_edge_of_fixed_clocks() {
     // (clock, date read fifty years ahead or a hundred years back, expected instant)
     let at = |y: i64, mo: i64, d: i64, h: i64, mi: i64, s: i64| {
         days_from_civil(y, mo, d) * 86_400 + h * 3600 + mi * 60 + s
@@ -1010,7 +1007,7 @@ fn c11_5_an_rfc_850_year_at_the_fifty_year_edge_of_fixed_clocks() {
 }
 
 #[test]
-fn c11_5_a_reset_exactly_fifty_years_ahead_is_read_and_one_nanosecond_more_is_not() {
+fn a_reset_exactly_fifty_years_ahead_is_read_and_one_nanosecond_more_is_not() {
     let rt = runtime();
     let server = 1_893_456_000i64;
     let horizon = i128::from(server + FIFTY_YEARS as i64) * 1_000_000_000;
@@ -1037,7 +1034,7 @@ fn c11_5_a_reset_exactly_fifty_years_ahead_is_read_and_one_nanosecond_more_is_no
 }
 
 #[test]
-fn c11_5_a_date_of_4097_bytes_is_read_by_retry_after_and_not_by_date() {
+fn a_date_of_4097_bytes_is_read_by_retry_after_and_not_by_date() {
     let rt = runtime();
     let date = "Sun, 06 Nov 1994 08:49:37 GMT";
     for (width, read_by_date) in [(4096, true), (4097, false)] {
@@ -1055,7 +1052,7 @@ fn c11_5_a_date_of_4097_bytes_is_read_by_retry_after_and_not_by_date() {
 }
 
 #[test]
-fn c11_5_the_rfc3339_corpus_reads_as_written() {
+fn the_rfc3339_corpus_reads_as_written() {
     let rt = runtime();
     for (line, fields) in corpus::cases(include_str!("corpus/rfc3339.txt")) {
         let expected: Option<i128> = corpus::text(&fields[0]).strip_prefix("at=").map(|at| {
@@ -1091,7 +1088,7 @@ fn c11_5_the_rfc3339_corpus_reads_as_written() {
 }
 
 #[test]
-fn c11_5_the_counts_corpus_reads_as_written() {
+fn the_counts_corpus_reads_as_written() {
     let rt = runtime();
     for (line, fields) in corpus::cases(include_str!("corpus/counts.txt")) {
         let expected: usize = corpus::text(&fields[0]).parse().unwrap();

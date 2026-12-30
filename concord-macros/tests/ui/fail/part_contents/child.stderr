@@ -1,0 +1,7 @@
+error: a part cannot contain a child
+       label: children are declared in the client or a scope
+       help: move this child declaration into the client or an appropriate scope, preserving its inputs and references
+ --> tests/ui/fail/part_contents/child.rs:2:84
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; part fragment() { GET nested(); } GET fetch(..fragment); }
+  |                                                                                    ^^^

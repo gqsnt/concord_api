@@ -338,7 +338,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn c5_6_short_details_does_not_retain_unbounded_allocation() {
+    fn short_details_does_not_retain_unbounded_allocation() {
         let mut text = String::with_capacity(7_000_000);
         text.push_str("small");
         let text = cut_details(text);
@@ -346,7 +346,7 @@ mod tests {
         assert!(text.capacity() < 2048, "retained {} bytes", text.capacity());
     }
     #[test]
-    fn c5_6_details_are_cut_once_even_at_a_multibyte_boundary() {
+    fn details_are_cut_once_even_at_a_multibyte_boundary() {
         for lead in 1018..=1026 {
             let text = "a".repeat(lead) + "🦀" + &"b".repeat(100);
             let once = cut_details(text);
@@ -356,7 +356,7 @@ mod tests {
     }
 
     #[test]
-    fn c5_6_details_and_their_marker_fit_together_in_one_kib() {
+    fn details_and_their_marker_fit_together_in_one_kib() {
         for text in ["a".repeat(1025), "🦀".repeat(1000)] {
             let kept = cut_details(text);
             assert!(kept.len() <= 1024);
@@ -417,7 +417,7 @@ mod c5_tests {
     }
 
     #[test]
-    fn c5_4_exact_limit_and_empty_body_are_values() {
+    fn exact_limit_and_empty_body_are_values() {
         for body in ["", "abc"] {
             let value: Result<_, Error> = ready(read_body(
                 &Binary(body.len()),
@@ -429,7 +429,7 @@ mod c5_tests {
     }
 
     #[test]
-    fn c5_11_a_reader_gets_the_status_headers_and_content_type() {
+    fn a_reader_gets_the_status_headers_and_content_type() {
         struct Head;
         impl Reader<()> for Head {
             async fn read(&self, incoming: Incoming) -> Result<(), ReadError> {
@@ -449,8 +449,7 @@ mod c5_tests {
     }
 
     #[test]
-    /// Also proves C5.11.
-    fn c5_6_decode_keeps_only_bounded_evidence_and_structured_causes() {
+    fn decode_keeps_only_bounded_evidence_and_structured_causes() {
         let error: Error = ready(read_body(
             &NotTheType,
             crate::reply(200, "PRIVATE_SENTINEL".repeat(5000)),
@@ -473,7 +472,7 @@ mod c5_tests {
     }
 
     #[test]
-    fn c5_11_wrong_content_type_keeps_no_body_and_no_reason() {
+    fn wrong_content_type_keeps_no_body_and_no_reason() {
         struct Strict;
         impl Reader<()> for Strict {
             async fn read(&self, _: Incoming) -> Result<(), ReadError> {
@@ -490,7 +489,7 @@ mod c5_tests {
     }
 
     #[test]
-    fn c5_8_arm_problem_and_mismatch_keep_the_head_without_bytes() {
+    fn arm_problem_and_mismatch_keep_the_head_without_bytes() {
         let status = http::StatusCode::OK;
         let headers = Headers::from(
             crate::reply_with(200, &[("x-id", "one")], "")
@@ -520,7 +519,7 @@ mod c5_tests {
     }
 
     #[test]
-    fn c5_8_a_read_error_of_another_response_brings_none_of_its_context() {
+    fn a_read_error_of_another_response_brings_none_of_its_context() {
         fn broken(status: u16) -> reqwest::Response {
             let body = futures_util::stream::iter([Err::<bytes::Bytes, _>(std::io::Error::other(
                 "PRIVATE_SENTINEL",
@@ -581,7 +580,7 @@ mod c5_tests {
     }
 
     #[test]
-    fn c5_8_a_decoder_error_returned_by_an_arm_is_the_error_of_the_reader() {
+    fn a_decoder_error_returned_by_an_arm_is_the_error_of_the_reader() {
         for status in [200, 409] {
             let response = || crate::reply_with(status, &[("x-id", "one")], "PRIVATE_SENTINEL");
             let headers = Headers::from(response().headers().clone());
@@ -616,7 +615,7 @@ mod c5_tests {
     }
 
     #[test]
-    fn c5_6_problem_is_tried_only_on_complete_refusals_and_failure_is_ignored() {
+    fn problem_is_tried_only_on_complete_refusals_and_failure_is_ignored() {
         struct Problem;
         impl Reader<String> for Problem {
             async fn read(&self, body: Incoming) -> Result<String, ReadError> {
@@ -644,7 +643,7 @@ mod c5_tests {
     }
 
     #[test]
-    fn c5_2_no_arm_is_a_mismatch_and_keeps_refusal_evidence() {
+    fn no_arm_is_a_mismatch_and_keeps_refusal_evidence() {
         let error: Error = ready(no_arm(
             crate::reply_with(204, &[("x-id", "one")], ""),
             &info(),
@@ -658,7 +657,7 @@ mod c5_tests {
     }
 
     #[test]
-    fn c5_10_stream_success_ends_at_the_head_then_yields_the_bytes() {
+    fn stream_success_ends_at_the_head_then_yields_the_bytes() {
         let polls = Arc::new(AtomicUsize::new(0));
         let counted = polls.clone();
         let body = futures_util::stream::once(async move {
@@ -677,7 +676,7 @@ mod c5_tests {
     }
 
     #[test]
-    fn c3_10_read_response_has_zero_tries_and_no_clock() {
+    fn read_response_has_zero_tries_and_no_clock() {
         let error: Error = ready(read_body(
             &NotTheType,
             crate::reply(200, "bad"),

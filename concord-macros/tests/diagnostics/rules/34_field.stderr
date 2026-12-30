@@ -1,7 +1,0 @@
-error: unknown field `payload` in a status arm
-       label: expected `body`, `headers`, or `status`
-       help: choose the intended field and keep the binding that this arm's expression uses
- --> tests/diagnostics/rules/34_field.rs:2:95
-  |
-2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch() { status { 201 { payload } => () } } }
-  |                                                                                               ^^^^^^^

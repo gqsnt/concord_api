@@ -918,7 +918,7 @@ mod tests {
     /// Two statements that both fail: the first written is the result, in either order, and both
     /// are read once. No public construction has two that can fail, so this is a private test.
     #[test]
-    fn c8_6_of_two_failing_statements_the_first_written_is_the_result() {
+    fn of_two_failing_statements_the_first_written_is_the_result() {
         for reverse in [false, true] {
             let mut pager = Paging::from_fn(|call: Probe, _: &Answer<Vec<u32>>| Some(call));
             let seen = Arc::new(AtomicUsize::new(0));
@@ -946,7 +946,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_a_statement_that_fails_after_a_disagreement_is_the_result() {
+    fn a_statement_that_fails_after_a_disagreement_is_the_result() {
         let visits: Vec<Arc<AtomicUsize>> = (0..3).map(|_| Arc::new(AtomicUsize::new(0))).collect();
         let (yes, no, failing) = (visits[0].clone(), visits[1].clone(), visits[2].clone());
         let mut pager = Paging::from_fn(|call: Probe, _: &Answer<Vec<u32>>| Some(call))

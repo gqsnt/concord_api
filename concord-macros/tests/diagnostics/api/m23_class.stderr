@@ -1,7 +1,0 @@
-error: no inherited status arm `200` to remove
-       label: status `200` is covered by the inherited `2xx` arm
-       help: write an `override` arm for `200` with the intended fields and expression; an exact removal cannot exclude a status from a class
-  --> tests/diagnostics/api/m23_class.rs:22:65
-   |
-22 |             GET test() -> Identity { path "auth.test"; status { remove 200 } }
-   |                                                                 ^^^^^^

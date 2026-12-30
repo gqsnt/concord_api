@@ -1,4 +1,4 @@
-//! An author's trait can use the name of the generated body helper (C10.1).
+//! An author's trait can use the name of the generated body helper.
 // PANIC-SAFETY: Unwraps make unexpected request construction failures fail the tests.
 #![allow(clippy::unwrap_used)]
 
@@ -17,7 +17,7 @@ concord::api! {
 }
 
 #[test]
-fn c10_1_an_authored_whole_body_method_cannot_replace_a_body_expression() {
+fn an_authored_whole_body_method_cannot_replace_a_body_expression() {
     let request = Requests::new()
         .expression(concord::Body::from("payload"))
         .request()
@@ -29,7 +29,7 @@ fn c10_1_an_authored_whole_body_method_cannot_replace_a_body_expression() {
 }
 
 #[test]
-fn c10_1_an_authored_whole_body_method_cannot_replace_a_body_of_entries() {
+fn an_authored_whole_body_method_cannot_replace_a_body_of_entries() {
     let request = Requests::new().entries(7u8).request().unwrap();
     assert_eq!(
         request.body().and_then(concord::reqwest::Body::as_bytes),

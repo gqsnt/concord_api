@@ -341,7 +341,7 @@ mod tests {
     const T: u64 = 1_724_179_044;
 
     #[test]
-    fn c11_5_rfc3339_accepts_each_listed_form() {
+    fn rfc3339_accepts_each_listed_form() {
         for text in [
             "2024-08-20T18:37:24Z",
             "2024-08-20t18:37:24z",
@@ -363,7 +363,7 @@ mod tests {
     }
 
     #[test]
-    fn c11_5_rfc3339_rounds_a_finer_fraction_up_never_down() {
+    fn rfc3339_rounds_a_finer_fraction_up_never_down() {
         assert_eq!(
             rfc3339("2024-08-20T18:37:24.1234567891Z"),
             at(T, 123_456_790)
@@ -378,7 +378,7 @@ mod tests {
     }
 
     #[test]
-    fn c11_5_rfc3339_leap_second_counts_as_the_next_second_only_at_a_month_end() {
+    fn rfc3339_leap_second_counts_as_the_next_second_only_at_a_month_end() {
         // 2017-01-01T00:00:00Z
         let new_year = 1_483_228_800;
         assert_eq!(rfc3339("2016-12-31T23:59:60Z"), at(new_year, 0));
@@ -399,7 +399,7 @@ mod tests {
     }
 
     #[test]
-    fn c11_5_rfc3339_refuses_each_listed_form() {
+    fn rfc3339_refuses_each_listed_form() {
         let long = format!("2024-08-20T18:37:24Z{}", " ".repeat(4097 - 20));
         assert_eq!(long.len(), 4097);
         let exact = format!("2024-08-20T18:37:24Z{}", " ".repeat(4096 - 20));
@@ -440,7 +440,7 @@ mod tests {
     }
 
     #[test]
-    fn c11_5_rfc3339_before_1970_keeps_its_sign() {
+    fn rfc3339_before_1970_keeps_its_sign() {
         assert_eq!(
             rfc3339("1969-12-31T23:59:59Z"),
             UNIX_EPOCH.checked_sub(Duration::from_secs(1))
@@ -456,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn c11_5_a_reset_further_than_fifty_years_is_none() {
+    fn a_reset_further_than_fifty_years_is_none() {
         let base = UNIX_EPOCH + Duration::from_secs(T);
         assert_eq!(until(base + FIFTY_YEARS, base), Some(FIFTY_YEARS));
         assert_eq!(
@@ -470,7 +470,7 @@ mod tests {
     }
 
     #[test]
-    fn c11_5_an_rfc_850_year_uses_the_fifty_year_rule_of_the_core() {
+    fn an_rfc_850_year_uses_the_fifty_year_rule_of_the_core() {
         // 2026-01-01T00:00:00Z: exactly fifty years ahead stays in 2076, one second more
         // goes back to 1976.
         let now = UNIX_EPOCH + Duration::from_secs(1_767_225_600);
@@ -488,7 +488,7 @@ mod tests {
     }
 
     #[test]
-    fn c11_5_an_rfc_850_year_chooses_its_century_as_the_core_does_on_any_clock() {
+    fn an_rfc_850_year_chooses_its_century_as_the_core_does_on_any_clock() {
         // Half a second before 1970: the clock's year is 1969, so `20` is 1920.
         let before = UNIX_EPOCH - Duration::from_millis(500);
         assert_eq!(http_date("Wednesday, 01-Jan-20 00:00:00 GMT", before), None);
@@ -502,7 +502,7 @@ mod tests {
     }
 
     #[test]
-    fn c11_5_date_header_is_read_in_the_three_http_forms() {
+    fn date_header_is_read_in_the_three_http_forms() {
         let now = UNIX_EPOCH + Duration::from_secs(T);
         for text in [
             "Sun, 06 Nov 1994 08:49:37 GMT",
@@ -560,7 +560,7 @@ mod calendar {
     }
 
     #[test]
-    fn c11_5_both_http_date_readers_use_the_supplied_century() {
+    fn both_http_date_readers_use_the_supplied_century() {
         let data = include_str!("calendar.tsv");
         for row in data.lines().filter(|row| !row.starts_with('#')) {
             let columns: Vec<_> = row.split('\t').collect();
@@ -586,7 +586,7 @@ mod calendar {
     }
 
     #[test]
-    fn c11_5_http_date_allows_a_space_padded_asctime_day() {
+    fn http_date_allows_a_space_padded_asctime_day() {
         let mut runner = TestRunner::new(ProptestConfig {
             cases: 128,
             failure_persistence: None,

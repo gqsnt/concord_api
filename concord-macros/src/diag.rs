@@ -1,4 +1,4 @@
-//! Typed diagnostic catalogue. Every hole is a required Rust argument.
+//! Every message of the macro, as one constructor each. A hole is a required argument.
 //!
 //! Constructors format their arguments once; inserted author text is never
 //! interpreted as a template. Constructors are shared by parsing, resolution, and validation.
@@ -130,16 +130,16 @@ impl Message {
         self.help = help.into();
         self
     }
-    /// Contextual wording without changing the catalogue's primary message.
+    /// Contextual wording without changing the primary message.
     pub(crate) fn label(mut self, label: impl Into<String>) -> Self {
         self.label = label.into();
         self
     }
-    /// The catalogue number, including contextual variants of that number.
+    /// The number of the message; its contextual variants share it.
     pub(crate) fn number(&self) -> u8 {
         self.number
     }
-    /// Stable Rust displays the catalogue's three lines as one text.
+    /// Stable Rust displays the three lines as one text.
     pub(crate) fn render(&self) -> String {
         format!("{}\nlabel: {}\nhelp: {}", self.error, self.label, self.help)
     }

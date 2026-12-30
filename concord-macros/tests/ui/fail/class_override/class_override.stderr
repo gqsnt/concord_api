@@ -1,0 +1,13 @@
+error: `override 2xx` leaves the inherited arm `202` in place
+       label: an inherited exact arm still matches `202`
+       help: also write `override 202 =>()`, or `remove 202`
+ --> tests/ui/fail/class_override/class_override.rs:2:110
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; status { 202 => () } GET fetch() { status { override 2xx => () } } }
+  |                                                                                                              ^^^^^^^^^^^^
+
+error: the inherited `202` arm is here
+ --> tests/ui/fail/class_override/class_override.rs:2:75
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; status { 202 => () } GET fetch() { status { override 2xx => () } } }
+  |                                                                           ^^^

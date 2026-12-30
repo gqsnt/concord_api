@@ -777,7 +777,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c12_6_unsaved_pair_survives_waker_drop_after_work_completes() {
+    async fn unsaved_pair_survives_waker_drop_after_work_completes() {
         struct DropWaker;
         impl Wake for DropWaker {
             fn wake(self: Arc<Self>) {
@@ -843,7 +843,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c12_8_callbacks_wakes_and_callback_drops_run_after_unlock() {
+    async fn callbacks_wakes_and_callback_drops_run_after_unlock() {
         let holder = Arc::new(OnceLock::new());
         let seen = Arc::new(Mutex::new(Vec::new()));
         let probe = Arc::new(Probe {
@@ -913,7 +913,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c12_6_a_restore_publishes_nothing_before_its_save_is_acknowledged() {
+    async fn a_restore_publishes_nothing_before_its_save_is_acknowledged() {
         struct Watching {
             holder: Arc<OnceLock<Weak<Inner>>>,
             record: Mutex<Stored>,
@@ -979,7 +979,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c12_6_completed_rotations_retain_no_previous_generation() {
+    async fn completed_rotations_retain_no_previous_generation() {
         let holder = Arc::new(OnceLock::new());
         let seen = Arc::new(Mutex::new(Vec::new()));
         let probe = Arc::new(Probe {

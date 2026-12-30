@@ -1,4 +1,4 @@
-//! Regression tests for C12.12 to C12.14: lifetimes, cancellation order, panics and cleanup.
+//! Repeatable bodies: lifetimes, cancellation order, panics and cleanup.
 #![allow(clippy::unwrap_used)]
 use concord_core::{bytes::Bytes, Body};
 use futures_core::Stream;
@@ -79,7 +79,7 @@ async fn assert_contained(body: Body, kind: io::ErrorKind) {
     assert!(stream.next().await.is_none());
 }
 #[tokio::test(start_paused = true)]
-async fn c12_13_returned_read_error_survives_a_panicking_stream_destructor() {
+async fn returned_read_error_survives_a_panicking_stream_destructor() {
     assert_contained(
         Body::repeatable(|| async {
             Ok::<_, io::Error>(ExplosiveStream {
@@ -92,7 +92,7 @@ async fn c12_13_returned_read_error_survives_a_panicking_stream_destructor() {
     .await;
 }
 #[tokio::test(start_paused = true)]
-async fn c12_13_returned_open_error_survives_a_panicking_future_destructor() {
+async fn returned_open_error_survives_a_panicking_future_destructor() {
     assert_contained(
         Body::repeatable(|| ExplosiveOpen {
             poll_panics: false,
@@ -103,7 +103,7 @@ async fn c12_13_returned_open_error_survives_a_panicking_future_destructor() {
     .await;
 }
 #[tokio::test(start_paused = true)]
-async fn c12_13_factory_panics_become_body_errors() {
+async fn factory_panics_become_body_errors() {
     assert_contained(
         Body::repeatable(
             || -> std::future::Ready<Result<ExplosiveStream, io::Error>> {
@@ -115,7 +115,7 @@ async fn c12_13_factory_panics_become_body_errors() {
     .await;
 }
 #[tokio::test(start_paused = true)]
-async fn c12_13_open_future_poll_panics_become_body_errors() {
+async fn open_future_poll_panics_become_body_errors() {
     assert_contained(
         Body::repeatable(|| ExplosiveOpen {
             poll_panics: true,
@@ -126,7 +126,7 @@ async fn c12_13_open_future_poll_panics_become_body_errors() {
     .await;
 }
 #[tokio::test(start_paused = true)]
-async fn c12_13_stream_poll_panics_become_body_errors() {
+async fn stream_poll_panics_become_body_errors() {
     assert_contained(
         Body::repeatable(|| async {
             Ok::<_, io::Error>(ExplosiveStream {
@@ -139,7 +139,7 @@ async fn c12_13_stream_poll_panics_become_body_errors() {
     .await;
 }
 #[test]
-fn c12_12_nested_maps_and_concatenations_make_progress_beyond_the_poll_budget() {
+fn nested_maps_and_concatenations_make_progress_beyond_the_poll_budget() {
     let opens = Arc::new(AtomicUsize::new(0));
     let seen = opens.clone();
     let mut body = Body::repeatable(move || {
@@ -228,7 +228,7 @@ impl Drop for CountedOpen {
     }
 }
 #[tokio::test(start_paused = true)]
-async fn c12_13_panic_containment_destroys_factory_future_stream_and_payload_instead_of_leaking() {
+async fn panic_containment_destroys_factory_future_stream_and_payload_instead_of_leaking() {
     let factory = Arc::new(AtomicUsize::new(0));
     let payload = Arc::new(AtomicUsize::new(0));
     let held = DropTick(factory.clone());

@@ -9,6 +9,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "apis"
+version = "5.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "concord-api",
+ "concord-testkit",
+ "crc32fast",
+ "futures-util",
+ "hex",
+ "hmac",
+ "httparse",
+ "md-5",
+ "mime",
+ "multer",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-util",
+ "uuid",
+]
+
+[[package]]
 name = "async-compression"
 version = "0.4.51"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -323,50 +348,6 @@ dependencies = [
  "http",
  "hyper",
  "tokio",
-]
-
-[[package]]
-name = "conformance"
-version = "5.0.0"
-dependencies = [
- "bytes",
- "concord-api",
- "concord-testkit",
- "flate2",
- "futures-core",
- "hex",
- "hmac",
- "http",
- "log",
- "reqwest",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tour",
- "tracing",
-]
-
-[[package]]
-name = "conformance-gen"
-version = "5.0.0"
-dependencies = [
- "bytes",
- "concord-api",
- "concord-testkit",
- "flate2",
- "futures-core",
- "hex",
- "hmac",
- "http",
- "log",
- "reqwest",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tour-gen",
- "tracing",
 ]
 
 [[package]]
@@ -954,6 +935,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "integration"
+version = "5.0.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "concord-api",
+ "concord-testkit",
+ "flate2",
+ "futures-core",
+ "hex",
+ "hmac",
+ "http",
+ "log",
+ "proptest",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tower-http",
+ "tracing",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1347,31 +1352,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60aa6af80be32871323012e02e6e65f8a7cc7890931ae421d217ad8fe0df2ccf"
 dependencies = [
  "rand_core",
-]
-
-[[package]]
-name = "real-apis"
-version = "5.0.0"
-dependencies = [
- "base64 0.22.1",
- "bytes",
- "concord-api",
- "concord-testkit",
- "crc32fast",
- "futures-util",
- "hex",
- "hmac",
- "httparse",
- "md-5",
- "mime",
- "multer",
- "quick-xml",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tokio-util",
- "uuid",
 ]
 
 [[package]]
@@ -1976,39 +1956,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "06bdbd8cfc056b8d2e2e85f29b56a3bdbecb527cef81eb39e3e7b98af4652770"
 
 [[package]]
-name = "tour"
-version = "5.0.0"
-dependencies = [
- "bytes",
- "concord-api",
- "concord-testkit",
- "futures-core",
- "http",
- "reqwest",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "tour-gen"
-version = "5.0.0"
-dependencies = [
- "bytes",
- "concord-api",
- "concord-testkit",
- "conformance-gen",
- "futures-core",
- "http",
- "reqwest",
- "serde",
- "serde_json",
- "syn 2.0.119",
- "tokio",
- "tour",
-]
-
-[[package]]
 name = "tower"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2438,20 +2385,6 @@ name = "winnow"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81"
-
-[[package]]
-name = "wire"
-version = "5.0.0"
-dependencies = [
- "axum",
- "bytes",
- "concord-api",
- "futures-core",
- "serde",
- "serde_json",
- "tokio",
- "tower-http",
-]
 
 [[package]]
 name = "wit-bindgen"

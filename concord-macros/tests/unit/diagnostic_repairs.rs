@@ -13,7 +13,7 @@ fn diagnostics(source: &str) -> crate::diag::Diagnostics {
 }
 
 #[test]
-fn c1_18_damage_never_proves_an_absence() {
+fn damage_never_proves_an_absence() {
     for damage in [
         "read First; read Second;",
         "query { \"k\" = ; }",
@@ -37,7 +37,7 @@ fn c1_18_damage_never_proves_an_absence() {
 }
 
 #[test]
-fn c1_18_unused_parts_depend_on_signatures_not_unrelated_bodies() {
+fn unused_parts_depend_on_signatures_not_unrelated_bodies() {
     let d = diagnostics("client Audit { part unused() {} GET f() { query { \"k\" = ; } } }");
     assert!(d.numbers().contains(&36), "{:?}", d.messages());
     let d = diagnostics("client Audit { part perhaps_used() {} GET f(..) {} }");
@@ -45,13 +45,13 @@ fn c1_18_unused_parts_depend_on_signatures_not_unrelated_bodies() {
 }
 
 #[test]
-fn c1_18_unit_problem_is_a_complete_statement() {
+fn unit_problem_is_a_complete_statement() {
     let source = "client Audit { base \"https://audit.test\"; problem () read Reader; GET f(); }";
     assert!(accepted(source).contains("problem ()"));
 }
 
 #[test]
-fn c5_9_arm_edits_use_the_original_inherited_state_in_either_order() {
+fn arm_edits_use_the_original_inherited_state_in_either_order() {
     for arms in [
         "override 2xx => (), override 200 => ()",
         "override 200 => (), override 2xx => ()",
@@ -68,7 +68,7 @@ fn c5_9_arm_edits_use_the_original_inherited_state_in_either_order() {
 }
 
 #[test]
-fn c5_9_mutation_head_drops_only_inherited_body_arms() {
+fn head_drops_only_inherited_body_arms() {
     let source = "client Audit { base \"https://audit.test\"; read Reader; status { 200 { body } => body, 404 => false } HEAD f(); }";
     let flat = accepted(source);
     assert!(!flat.lines().any(|line| line.starts_with("arm 200")));
@@ -76,13 +76,13 @@ fn c5_9_mutation_head_drops_only_inherited_body_arms() {
 }
 
 #[test]
-fn c1_18_mutation_unknown_part_preserves_uncertainty() {
+fn unknown_part_preserves_uncertainty() {
     let d = diagnostics("client Audit { GET f(..missing) -> Record; }");
     assert_eq!(d.numbers(), [35]);
 }
 
 #[test]
-fn c1_8_mutation_c12_nested_borrows_are_all_diagnosed() {
+fn nested_borrows_are_all_diagnosed() {
     let d = diagnostics(
         "client Audit { base \"https://audit.test\"; GET f(x: &&str) { query { x; } } }",
     );
@@ -93,19 +93,19 @@ fn c1_8_mutation_c12_nested_borrows_are_all_diagnosed() {
 }
 
 #[test]
-fn c1_4_mutation_raw_non_keyword_still_gets_message_four() {
+fn raw_non_keyword_still_gets_message_four() {
     let d = diagnostics("client Audit { base \"https://audit.test\"; GET r#ordinary(); }");
     assert_eq!(d.numbers(), [4]);
 }
 
 #[test]
-fn c1_4_mutation_trailing_underscore_is_refused() {
+fn trailing_underscore_is_refused() {
     let d = diagnostics("client Audit { base \"https://audit.test\"; GET trailing_(); }");
     assert_eq!(d.numbers(), [5]);
 }
 
 #[test]
-fn c1_18_prints_rust_punctuation_without_joined_spans() {
+fn prints_rust_punctuation_without_joined_spans() {
     for source in [
         "url: Base",
         "Duration::from_secs(60)",
@@ -119,7 +119,7 @@ fn c1_18_prints_rust_punctuation_without_joined_spans() {
 }
 
 #[test]
-fn c1_18_no_arrow_reports_once_and_head_reports_only_body_error() {
+fn no_arrow_reports_once_and_head_reports_only_body_error() {
     let d = diagnostics("client Audit { base \"https://audit.test\"; read Reader; status { 200 { body } => body, 201 { body } => body } GET f(); }");
     assert_eq!(d.numbers(), [39]);
     let d = diagnostics("client Audit { base \"https://audit.test\"; HEAD f() { status { 200 { body } => body } } }");
@@ -127,7 +127,7 @@ fn c1_18_no_arrow_reports_once_and_head_reports_only_body_error() {
 }
 
 #[test]
-fn c1_18_spelling_suggestions_are_unique_and_close() {
+fn spelling_suggestions_are_unique_and_close() {
     let d = diagnostics("client Audit { base \"https://audit.test\"; part alphabet() {} part lol_filter() {} GET f(..lol_filters); }");
     assert!(d.messages().iter().any(|m| m.contains("`..lol_filter`")));
     let d = diagnostics(
@@ -142,7 +142,7 @@ fn c1_18_spelling_suggestions_are_unique_and_close() {
 }
 
 #[test]
-fn c2_8_indexed_entries_preserve_both_orders_at_scale() {
+fn indexed_entries_preserve_both_orders_at_scale() {
     let mut source = "client Audit { base \"https://audit.test\"; query {".to_owned();
     for i in 0..16_000 {
         source.push_str(&format!("\"k{i}\" = {i};"));
@@ -185,38 +185,34 @@ fn code_after(message: &str, prefix: &str) -> String {
         .unwrap()
         .into()
 }
-fn real_source(file: &str) -> String {
-    fs::read_to_string(path().join("tests/diagnostics/api").join(file)).unwrap()
+/// The description of a case, with its mistake.
+fn mistaken(fixture: &str) -> String {
+    let &(_, base, _, edits) = repair_cases::CASES
+        .iter()
+        .find(|case| case.0 == fixture)
+        .unwrap();
+    let mut source = fs::read_to_string(path().join("tests/descriptions").join(base)).unwrap();
+    for &(old, new, occurrence) in edits {
+        let offset = source
+            .match_indices(old)
+            .nth(occurrence)
+            .unwrap_or_else(|| panic!("{fixture}: {old:?} is not in {base}"))
+            .0;
+        source.replace_range(offset..offset + old.len(), new);
+    }
+    source
 }
-
 #[test]
-fn c1_18_all_97_real_mistakes_and_the_intended_description_after_repair() {
+fn following_the_help_of_each_message_repairs_the_description() {
     let mut covered = std::collections::BTreeSet::new();
-    for &(fixture, base, number, edits) in repair_cases::CASES {
-        let base = fs::read_to_string(path().join("tests/snapshots/resolved").join(base)).unwrap();
-        // The corrected descriptions are read afresh from the API-page copies;
-        // the provenance test separately compares those copies with docs/examples.
+    for &(fixture, base, number, _) in repair_cases::CASES {
+        let base = fs::read_to_string(path().join("tests/descriptions").join(base)).unwrap();
         accepted(&base);
-        let mut broken = base.clone();
-        for &(old, new, occurrence) in edits {
-            let offset = broken
-                .match_indices(old)
-                .nth(occurrence)
-                .unwrap_or_else(|| panic!("{fixture}: missing mutation {old:?}"))
-                .0;
-            broken.replace_range(offset..offset + old.len(), new);
-        }
-        let checked_in = real_source(fixture);
-        let body = checked_in.rsplit_once("fn main()").unwrap().0;
-        assert_eq!(
-            normalized(&broken),
-            normalized(body),
-            "{fixture}: compiler fixture provenance"
-        );
+        let broken = mistaken(fixture);
         let d = diagnostics(&broken);
         // `type` as a Rust expression is already refused by the parser. It has
         // no name-validation repair to apply; the raw spelling tests the name diagnostic.
-        if fixture != "m04_plain.rs" {
+        if fixture != "m04_plain" {
             assert!(
                 d.numbers().contains(&number),
                 "{fixture}: {:?}",
@@ -242,179 +238,179 @@ fn repairs(fixture: &str, broken: &str, intended: &str, d: &crate::diag::Diagnos
         .collect();
     let first = messages.first().copied().unwrap_or("");
     let written = || code_after(first, "write `");
-    if matches!(fixture, "m24_block.rs" | "m24_base.rs" | "m24_read.rs") {
+    if matches!(fixture, "m24_block" | "m24_base" | "m24_read") {
         let expected = match fixture {
-            "m24_block.rs" => "put `override` or `remove` on individual entries or status arms, resolving inherited keys and preserving the intended values and expressions".to_owned(),
-            "m24_base.rs" => "declare `base` with the intended value, without `override` or `remove`; change ancestor declarations if needed".to_owned(),
+            "m24_block" => "put `override` or `remove` on individual entries or status arms, resolving inherited keys and preserving the intended values and expressions".to_owned(),
+            "m24_base" => "declare `base` with the intended value, without `override` or `remove`; change ancestor declarations if needed".to_owned(),
             _ => "declare `read` with the intended value, without `override` or `remove`; change ancestor declarations if needed".to_owned(),
         };
         assert_eq!(first.split_once("\nhelp: ").unwrap().1, expected);
     }
     let corrected = match fixture {
-        "m02.rs" => rename_mutations(fixture, broken, "account", &code_after(first, "to `")),
-        "m03_input.rs" => rename_mutations(fixture, broken, "request", &code_after(first, "to `")),
-        "m03_part.rs" => rename_mutations(fixture, broken, "pages", &code_after(first, "to `")),
-        "m03_with.rs" => {
+        "m02" => rename_mutations(fixture, broken, "account", &code_after(first, "to `")),
+        "m03_input" => rename_mutations(fixture, broken, "request", &code_after(first, "to `")),
+        "m03_part" => rename_mutations(fixture, broken, "pages", &code_after(first, "to `")),
+        "m03_with" => {
             rename_mutations(fixture, broken, "with_forks", &code_after(first, "to `"))
         }
-        "m04_raw.rs" => rename_mutations(fixture, broken, "r#type", &code_after(first, "to `")),
-        "m05_input.rs" => {
+        "m04_raw" => rename_mutations(fixture, broken, "r#type", &code_after(first, "to `")),
+        "m05_input" => {
             rename_mutations(fixture, broken, "paymentIntent", &code_after(first, "to `"))
         }
-        "m05_endpoint.rs" => {
+        "m05_endpoint" => {
             rename_mutations(fixture, broken, "byRiotId", &code_after(first, "to `"))
         }
-        "m05_double.rs" => rename_mutations(
+        "m05_double" => rename_mutations(
             fixture,
             broken,
             "mark__uncollectible",
             &code_after(first, "to `"),
         ),
-        "m06.rs" => rename_mutations(
+        "m06" => rename_mutations(
             fixture,
             broken,
             "riot",
             code_after(first, "write `client ").as_str(),
         ),
-        "m06_snake.rs" => rename_mutations(
+        "m06_snake" => rename_mutations(
             fixture,
             broken,
             "GitHub_Api",
             code_after(first, "write `client ").as_str(),
         ),
-        "m07_input.rs" => {
+        "m07_input" => {
             // The help shows the renamed declaration: `tournament_value: TournamentCode`.
             let declaration = code_after(first, "for example `");
             let renamed = declaration.split(':').next().unwrap();
             rename_mutations(fixture, broken, "tournament", renamed)
         }
-        "m08.rs" => rename_mutations(fixture, broken, "top_3", &code_after(first, "to `")),
-        "m16_child.rs" | "m16_part.rs" => move_to_client(broken, &code_after(first, "move `")),
-        "m27_hash.rs" => path_hole_repair(
+        "m08" => rename_mutations(fixture, broken, "top_3", &code_after(first, "to `")),
+        "m16_child" | "m16_part" => move_to_client(broken, &code_after(first, "move `")),
+        "m27_hash" => path_hole_repair(
             broken,
             "\"accounts/by-riot-id/{game_name}#{tag_line}\"",
             "\"accounts/by-riot-id/{game_name}{separator}{tag_line}\"",
         ),
-        "m27_space.rs" => path_hole_repair(
+        "m27_space" => path_hole_repair(
             broken,
             "\"lol/status/v4/platform data\"",
             "\"lol/status/v4/platform{separator}data\"",
         ),
-        "m27_percent.rs" => path_hole_repair(
+        "m27_percent" => path_hole_repair(
             broken,
             "\"stats%2Fcontributors\"",
             "\"stats{separator}contributors\"",
         ),
-        "m24_block.rs" => replace(
+        "m24_block" => replace(
             broken,
             "override headers { \"accept\" = \"application/vnd.github.diff\"; }",
             "headers { override \"accept\" = \"application/vnd.github.diff\"; }",
         ),
-        "m24_base.rs" => replace(
+        "m24_base" => replace(
             broken,
             "override base \"https://uploads.github.com\";",
             "base \"https://uploads.github.com\";",
         ),
-        "m24_read.rs" => replace(broken, "override read Binary;", "read Binary;"),
-        "m24_path.rs" => replace(broken, "override path \"assets\";", &written()),
-        "m28.rs" if first.contains("write `") => replace(
+        "m24_read" => replace(broken, "override read Binary;", "read Binary;"),
+        "m24_path" => replace(broken, "override path \"assets\";", &written()),
+        "m28" if first.contains("write `") => replace(
             broken,
             "path \"by-puuid/{puuid}/ids?start=0&count=100\";",
             &written(),
         ),
-        "m28_template.rs" => replace(
+        "m28_template" => replace(
             broken,
             "path \"champion-masteries/by-puuid/{puuid}/top?count={count}\";",
             &written(),
         ),
-        "m29.rs" => replace(broken, "path \"contents/{*path}.md\";", &written()),
-        "m29_query.rs" => replace(broken, "\"{*prefix}\"", &written()),
-        "m10_vec.rs" => replace(broken, "types?: Vec<&str>", &written()),
-        "m10_str.rs" => replace(broken, "username: &str", &written()),
-        "m13_path.rs" => replace(broken, "tag_line?: String", &code_after(first, "declare `")),
-        "m13_host.rs" => replace(broken, "route?: Platform", &code_after(first, "declare `")),
-        "m19.rs" => replace(broken, "METHOD \"LIST VERSIONS\" versions() -> VersionsPage { query { \"versions\" = \"\"; } }", &written()),
-        "m20_middleware.rs" => move_to_client(broken, &code_after(first, "move `")),
-        "m23_arm.rs" | "m23_header.rs" | "m23_query.rs" => replace(broken, &code_after(first, "delete `"), ""),
-        "m38_body.rs" => intended.to_owned(),
-        "m18_spread.rs" => {
+        "m29" => replace(broken, "path \"contents/{*path}.md\";", &written()),
+        "m29_query" => replace(broken, "\"{*prefix}\"", &written()),
+        "m10_vec" => replace(broken, "types?: Vec<&str>", &written()),
+        "m10_str" => replace(broken, "username: &str", &written()),
+        "m13_path" => replace(broken, "tag_line?: String", &code_after(first, "declare `")),
+        "m13_host" => replace(broken, "route?: Platform", &code_after(first, "declare `")),
+        "m19" => replace(broken, "METHOD \"LIST VERSIONS\" versions() -> VersionsPage { query { \"versions\" = \"\"; } }", &written()),
+        "m20_middleware" => move_to_client(broken, &code_after(first, "move `")),
+        "m23_arm" | "m23_header" | "m23_query" => replace(broken, &code_after(first, "delete `"), ""),
+        "m38_body" => intended.to_owned(),
+        "m18_spread" => {
             assert!(first.ends_with("help: apply this part to the endpoints that need it, and preserve any inputs or placements needed by their scopes"));
             let spread = "..ladder";
             let fixed = replace(broken, "scope league(route: Platform, ..ladder)", "scope league(route: Platform)");
             replace(&fixed, "GET entries(queue: Queue, tier: Tier, division: Division)", &format!("GET entries(queue: Queue, tier: Tier, division: Division, {spread})"))
         }
-        "m13_base.rs" => replace(broken, "url?: Base", &code_after(first, "declare `")),
-        "m34.rs" => replace(
+        "m13_base" => replace(broken, "url?: Base", &code_after(first, "declare `")),
+        "m34" => replace(
             broken,
             "2xx { header } => header.require(\"etag\")?.to_owned()",
             &written(),
         ),
-        "m34_bodi.rs" => replace(
+        "m34_bodi" => replace(
             broken,
             "404 { bodi } => document_404::<GetReply>(bodi)?",
             &written(),
         ),
-        "m22_arm.rs" => replace(
+        "m22_arm" => replace(
             broken,
             "override 404 { body } => document_404::<GetReply>(body)?",
             &written(),
         ),
-        "m22_body.rs" => replace(broken, "override \"message_id\" = message_id;", &written()),
-        "m22_header.rs" => replace(
+        "m22_body" => replace(broken, "override \"message_id\" = message_id;", &written()),
+        "m22_header" => replace(
             broken,
             "override \"accept-encoding\" = \"identity\";",
             &written(),
         ),
-        "m22_removed.rs" => replace(
+        "m22_removed" => replace(
             broken,
             "override \"x-riot-token\" = client.key;",
             &written(),
         ),
-        "m21_header.rs" => replace(
+        "m21_header" => replace(
             broken,
             "\"accept\" = \"application/vnd.github.diff\";",
             &written(),
         ),
-        "m21_arm.rs" => replace(
+        "m21_arm" => replace(
             broken,
             "2xx { body } => Identity::from_reply(body)?",
             &written(),
         ),
-        "m21_class.rs" => replace(broken, "200 { body } => body", &written()),
-        "m21_query.rs" => {
+        "m21_class" => replace(broken, "200 { body } => body", &written()),
+        "m21_query" => {
             let source = normalized(broken);
             let target = normalized("\"encoding-type\" = \"url\";");
             let offset = source.find(&target).unwrap() + target.len();
             source[..offset].to_owned()
                 + &source[offset..].replace(&target, &normalized(&written()))
         }
-        "m12_short.rs" => replace(broken, "upload.upload_id;", &written()),
-        "m12_hole.rs" => broken.replace(
+        "m12_short" => replace(broken, "upload.upload_id;", &written()),
+        "m12_hole" => broken.replace(
             "\"Bearer {token}\"",
             &format!("\"Bearer {}\"", code_after(first, "write `")),
         ),
-        "m12_base.rs" => replace(broken, "base bulk_url;", &written()),
-        "m40.rs" => replace(broken, "region?: String", &code_after(first, "declare `")),
-        "m41.rs" => replace(broken, "if_match;", &written()),
-        "m35.rs" => replace(
+        "m12_base" => replace(broken, "base bulk_url;", &written()),
+        "m40" => replace(broken, "region?: String", &code_after(first, "declare `")),
+        "m41" => replace(broken, "if_match;", &written()),
+        "m35" => replace(
             broken,
             "..lol_filters",
             &code_after(first, "use `"),
         ),
-        "m44.rs" => append_arm(broken, "remove 200", false),
-        "m46_option.rs" => append_arm(broken, &code_after(first, "block, add `"), false),
-        "m46_result.rs" => append_arm(broken, &code_after(first, "add `"), true),
-        "m23_class.rs" => replace(
+        "m44" => append_arm(broken, "remove 200", false),
+        "m46_option" => append_arm(broken, &code_after(first, "block, add `"), false),
+        "m46_result" => append_arm(broken, &code_after(first, "add `"), true),
+        "m23_class" => replace(
             broken,
             "remove 200",
             "override 200 { body } => Reply::into_result(body)?",
         ),
         _ => intended.to_owned(),
     };
-    if fixture == "m15.rs" {
+    if fixture == "m15" {
         assert!(normalized(&corrected).contains(&normalized(&written())));
     }
-    if fixture == "m44.rs" {
+    if fixture == "m44" {
         assert!(first.contains("remove 200"));
     }
     let (_, errors) = run(&corrected);
@@ -536,8 +532,8 @@ fn rename_mutations(fixture: &str, broken: &str, old: &str, new: &str) -> String
     let mut pending = vec![&parsed.client.as_ref().unwrap().node];
     while let Some(node) = pending.pop() {
         let input_case = matches!(&fixture[..3], "m03" | "m04")
-            || fixture == "m05_input.rs"
-            || fixture == "m07_input.rs";
+            || fixture == "m05_input"
+            || fixture == "m07_input";
         let target = if input_case {
             node.signature.as_ref().is_some_and(|s| s.entries.iter().any(|p| matches!(p, Parameter::Input(input) if input.name == old && (!fixture.starts_with("m03") || input.optional.is_some()))))
         } else {
@@ -602,16 +598,14 @@ fn path_hole_repair(source: &str, bad: &str, replacement: &str) -> String {
 }
 
 #[test]
-fn c1_18_an_invalid_arm_cannot_prove_its_input_unused() {
+fn an_invalid_arm_cannot_prove_its_input_unused() {
     let d = diagnostics("client Audit { base \"https://audit.test\"; GET f(code: u8) { status { 600 { bodi } => code } } }");
     assert_eq!(d.numbers(), [45]);
 }
 
 #[test]
-fn c1_18_wrappers_retain_the_real_expression_and_placement() {
-    let source = real_source("m46_option.rs");
-    let source = source.rsplit_once("fn main()").unwrap().0;
-    let d = diagnostics(source);
+fn wrappers_retain_the_real_expression_and_placement() {
+    let d = diagnostics(&mistaken("m46_option"));
     let help = d
         .messages()
         .iter()
@@ -620,9 +614,7 @@ fn c1_18_wrappers_retain_the_real_expression_and_placement() {
     assert!(help.contains("in this `status` block"));
     assert!(help.contains("Some(telegram_result(body)?)"));
     assert!(!help.contains("unpack"));
-    let source = real_source("m32.rs");
-    let source = source.rsplit_once("fn main()").unwrap().0;
-    let d = diagnostics(source);
+    let d = diagnostics(&mistaken("m32"));
     assert!(d
         .messages()
         .iter()
@@ -630,7 +622,7 @@ fn c1_18_wrappers_retain_the_real_expression_and_placement() {
 }
 
 #[test]
-fn c1_18_a_part_suggestion_must_not_duplicate_an_existing_spread() {
+fn a_part_suggestion_must_not_duplicate_an_existing_spread() {
     let d = diagnostics(
         "client Audit { base \"https://audit.test\"; part page() {} GET f(..page, ..pages); }",
     );
@@ -643,7 +635,7 @@ fn c1_18_a_part_suggestion_must_not_duplicate_an_existing_spread() {
 }
 
 #[test]
-fn c1_18_query_repair_keeps_every_pair_and_value() {
+fn query_repair_keeps_every_pair_and_value() {
     let source = "client Audit { base \"https://audit.test\"; GET f() { path \"things?start=0&count=100\"; } }";
     let d = diagnostics(source);
     assert_eq!(d.numbers(), [28]);
@@ -660,9 +652,8 @@ fn c1_18_query_repair_keeps_every_pair_and_value() {
 }
 
 #[test]
-fn c1_18_a_part_cannot_capture_a_scope_input_by_declaring_it_again() {
-    let source = real_source("m11_part.rs");
-    let d = diagnostics(source.rsplit_once("fn main()").unwrap().0);
+fn a_part_cannot_capture_a_scope_input_by_declaring_it_again() {
+    let d = diagnostics(&mistaken("m11_part"));
     let message = d
         .messages()
         .iter()
@@ -673,7 +664,7 @@ fn c1_18_a_part_cannot_capture_a_scope_input_by_declaring_it_again() {
 }
 
 #[test]
-fn c1_18_unsupported_attributes_name_their_destination_and_statement() {
+fn unsupported_attributes_name_their_destination_and_statement() {
     for (source, expected) in [
         (
             "client C { base \"https://a.test\"; #[allow(dead_code)] part p() {} GET f(..p); }",
@@ -695,7 +686,7 @@ fn c1_18_unsupported_attributes_name_their_destination_and_statement() {
 }
 
 #[test]
-fn c1_18_ancestor_placeholders_and_bases_name_the_owning_scope() {
+fn ancestor_placeholders_and_bases_name_the_owning_scope() {
     for (source, expected) in [
         (
             "client C { base \"https://a.test\"; scope x(id: String) { GET f() { path \"{id}\"; } } }",
@@ -713,7 +704,7 @@ fn c1_18_ancestor_placeholders_and_bases_name_the_owning_scope() {
 }
 
 #[test]
-fn c1_18_reserved_input_help_lists_three_placements_or_none() {
+fn reserved_input_help_lists_three_placements_or_none() {
     for (source, expected) in [
         (
             "client C { base \"https://a.test\"; POST f(send?: String) { headers { \"x-send\" = send; } query { send; } body writer(send); } }",
@@ -869,7 +860,7 @@ fn rename_scope(source: &str, old: &str) -> String {
     rewrite(source.parse().unwrap(), &mut edit).to_string()
 }
 
-/// C1.18, message 7: following the help leads to a description that compiles and sends the
+/// Message 7: following the help leads to a description that compiles and sends the
 /// same requests, wherever the input is used: a short entry in a query, in headers or in a
 /// body of entries, several of them, an entry at a node that spreads the part declaring
 /// the input, a path, an expression, a qualified reference; a proposed name that would
@@ -877,7 +868,7 @@ fn rename_scope(source: &str, old: &str) -> String {
 /// the same description with the scope renamed instead, where the input keeps its name.
 /// Both are compiled, and their requests compared as built: method, URL, headers, body.
 #[test]
-fn c1_18_following_message_seven_sends_the_same_requests() {
+fn following_message_seven_sends_the_same_requests() {
     // A description, and the calls to compare, with `SCOPE` for the scope's method and
     // `INPUT` for the input's setter.
     let cases: [(&str, &[&str]); 11] = [

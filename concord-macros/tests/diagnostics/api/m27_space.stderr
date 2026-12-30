@@ -1,7 +1,0 @@
-error: forbidden character in fixed path text
-       label: this character is not allowed in fixed text
-       help: move the forbidden fixed text into an input placeholder at this position; keep the other path text and placeholders
-  --> tests/diagnostics/api/m27_space.rs:53:18
-   |
-53 |             path "lol/status/v4/platform data";
-   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

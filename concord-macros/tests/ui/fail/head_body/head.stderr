@@ -1,0 +1,7 @@
+error: a HEAD response has no readable body
+       label: this arm binds `body`
+       help: remove the `body` binding and update this arm's expression so it no longer uses the response body
+ --> tests/ui/fail/head_body/head.rs:2:104
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; HEAD fetch() -> bool { status { 2xx { body } => true } } }
+  |                                                                                                        ^^^^

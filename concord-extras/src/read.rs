@@ -302,7 +302,7 @@ mod tests {
 
     #[cfg(feature = "json")]
     #[tokio::test]
-    async fn c5_3_json_arm_failures_keep_the_refusal_with_each_reader_setting() {
+    async fn json_arm_failures_keep_the_refusal_with_each_reader_setting() {
         use concord_core::error::{Kept, Kind};
         use concord_core::transport::TryInfo;
         for reader in [Json, Json.strict(), Json.limit(1)] {
@@ -329,7 +329,7 @@ mod tests {
 
     #[cfg(feature = "json")]
     #[tokio::test]
-    async fn c5_2_empty_json_omits_a_label_sentence_when_no_label_arrived() {
+    async fn empty_json_omits_a_label_sentence_when_no_label_arrived() {
         use concord_core::transport::TryInfo;
         let error: concord_core::Error = concord_core::__private::read_body::<u32, _, _>(
             &Json,

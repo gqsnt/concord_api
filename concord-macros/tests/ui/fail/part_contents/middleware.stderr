@@ -1,0 +1,7 @@
+error: a part cannot contain `middleware`
+       label: `middleware` is declared on the client
+       help: construct this middleware in the client block using required client inputs; qualify or move the values it needs
+ --> tests/ui/fail/part_contents/middleware.rs:2:84
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; part fragment() { middleware Layer; } GET fetch(..fragment); }
+  |                                                                                    ^^^^^^^^^^

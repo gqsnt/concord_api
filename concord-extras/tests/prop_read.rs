@@ -1,4 +1,4 @@
-//! C5 readers over arbitrary bytes, chunk boundaries, heads and announced lengths.
+//! Readers over arbitrary bytes, chunk boundaries, heads and announced lengths.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 use concord_core::{
     __private::{no_arm, read_body, refused_plain},
@@ -88,8 +88,7 @@ fn classify<T: std::fmt::Debug>(
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
-    /// Also proves C5.11, C6.1.
-    fn c5_2_all_readers_preserve_bytes_or_classify_without_disclosure(
+    fn all_readers_preserve_bytes_or_classify_without_disclosure(
         chunks in proptest::collection::vec(proptest::collection::vec(any::<u8>(),0..256),0..12),
         announced in prop::option::of(prop_oneof![0u64..4096,Just(u64::MAX)]),
         limit in 0usize..2048,status in 100u16..1000,
@@ -197,7 +196,7 @@ proptest! {
     }
 
     #[test]
-    fn c6_1_answer_errors_never_print_the_body(payload in ".{0,128}",status in 100u16..1000){
+    fn answer_errors_never_print_the_body(payload in ".{0,128}",status in 100u16..1000){
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_time()
             .build()
@@ -264,7 +263,7 @@ proptest! {
 
 // Headers are independent of the arbitrary payload; this also checks opaque header values.
 #[test]
-fn c5_11_empty_announced_excess_has_no_kept_body() {
+fn empty_announced_excess_has_no_kept_body() {
     let mut h = HeaderMap::new();
     h.insert("content-length", HeaderValue::from_static("99"));
     let rt = tokio::runtime::Builder::new_current_thread()

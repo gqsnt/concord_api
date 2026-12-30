@@ -595,7 +595,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c4_3_each_retry_wait_uses_a_draw_from_a_fixed_source() {
+    async fn each_retry_wait_uses_a_draw_from_a_fixed_source() {
         let sent = Arc::new(Mutex::new(Vec::new()));
         let times = sent.clone();
         let core = Core::<()>::default()
@@ -640,7 +640,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_6_total_wins_a_body_idle_tie() {
+    async fn total_wins_a_body_idle_tie() {
         for description in [false, true] {
             let length = Duration::from_secs(5);
             let core = Core::<()>::default()
@@ -658,7 +658,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_6_total_wins_a_head_idle_tie() {
+    async fn total_wins_a_head_idle_tie() {
         struct Silent;
         impl Transport for Silent {
             async fn send(
@@ -697,7 +697,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_1_total_wins_a_connect_timeout_tie_without_a_socket() {
+    async fn total_wins_a_connect_timeout_tie_without_a_socket() {
         struct PendingResolver;
         impl reqwest::dns::Resolve for PendingResolver {
             fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
@@ -733,7 +733,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c4_3_a_retry_wait_tied_with_total_cannot_start_another_try() {
+    async fn a_retry_wait_tied_with_total_cannot_start_another_try() {
         let length = Duration::from_secs(5);
         let core = Core::<()>::default()
             .with_timeout(length)
@@ -772,7 +772,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c10_10_preparation_selects_description_idle_without_restarting_total() {
+    async fn preparation_selects_description_idle_without_restarting_total() {
         let core = Core::<()>::default()
             .with_timeout(Duration::from_secs(2))
             .with_transport(crate::fake(|_| Ok(crate::reply(200, "ready"))));
@@ -815,7 +815,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_6_only_total_bounds_a_readers_own_wait() {
+    async fn only_total_bounds_a_readers_own_wait() {
         let core = Core::<()>::default()
             .with_timeout(Duration::from_secs(50))
             .with_idle_timeout(Duration::from_secs(1))
@@ -847,7 +847,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_6_no_arm_survives_total_cancellation_with_progressive_evidence() {
+    async fn no_arm_survives_total_cancellation_with_progressive_evidence() {
         let core = Core::<()>::default()
             .with_timeout(Duration::from_secs(2))
             .with_idle_timeout(Duration::from_secs(100))
@@ -967,7 +967,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c7_7_drop_stops_at_every_await_boundary() {
+    async fn drop_stops_at_every_await_boundary() {
         use futures_util::FutureExt;
         for stage in [
             Stage::Before,
@@ -1044,7 +1044,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c10_6_retry_events_have_only_contract_fields_and_whole_millisecond_waits() {
+    async fn retry_events_have_only_contract_fields_and_whole_millisecond_waits() {
         use std::collections::BTreeMap;
         use tracing::{
             field::{Field, Visit},
@@ -1217,7 +1217,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c4_3_a_retry_wait_has_one_deadline_even_with_a_slow_log_sink() {
+    async fn a_retry_wait_has_one_deadline_even_with_a_slow_log_sink() {
         for raw in [false, true] {
             for delay in [
                 Duration::ZERO,
@@ -1294,7 +1294,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c4_3_a_started_wait_cut_by_timeout_keeps_the_last_outcome_for_both_readers() {
+    async fn a_started_wait_cut_by_timeout_keeps_the_last_outcome_for_both_readers() {
         for raw in [false, true] {
             let core = Core::<()>::default()
                 .with_timeout(Duration::from_secs(1))

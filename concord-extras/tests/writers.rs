@@ -120,7 +120,7 @@ fn build_failure(error: &concord::Error, script: &Script) {
 }
 
 #[test]
-fn c12_1_pairs_preserve_nested_order_indices_and_renamed_variants() {
+fn pairs_preserve_nested_order_indices_and_renamed_variants() {
     assert_eq!(
         concord::bracket_pairs(nested()).unwrap(),
         vec![
@@ -145,7 +145,7 @@ fn c12_1_pairs_preserve_nested_order_indices_and_renamed_variants() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_1_entries_and_secrets_use_the_shipped_writer_directly() {
+async fn entries_and_secrets_use_the_shipped_writer_directly() {
     let script = Script::new();
     script.answer(204);
     script.answer(204);
@@ -168,7 +168,7 @@ async fn c12_1_entries_and_secrets_use_the_shipped_writer_directly() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_1_runtime_query_pairs_append_once_without_reencoding() {
+async fn runtime_query_pairs_append_once_without_reencoding() {
     let script = Script::new();
     script.answer(204);
     let pairs = concord::bracket_pairs(nested()).unwrap();
@@ -184,7 +184,7 @@ async fn c12_1_runtime_query_pairs_append_once_without_reencoding() {
 }
 
 #[test]
-fn c12_1_unsupported_roots_keys_and_payload_variants_keep_a_typed_shape() {
+fn unsupported_roots_keys_and_payload_variants_keep_a_typed_shape() {
     for result in [
         concord::bracket_pairs(7),
         concord::bracket_pairs(vec![1]),
@@ -210,7 +210,7 @@ fn c12_1_unsupported_roots_keys_and_payload_variants_keep_a_typed_shape() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_1_depth_failures_name_only_the_description_entry() {
+async fn depth_failures_name_only_the_description_entry() {
     let script = Script::new();
     let error = client(&script).depth(Deep(129)).await.unwrap_err();
     build_failure(&error, &script);
@@ -220,7 +220,7 @@ async fn c12_1_depth_failures_name_only_the_description_entry() {
 }
 
 #[test]
-fn c12_1_bracket_writers_accept_128_levels_and_refuse_129() {
+fn bracket_writers_accept_128_levels_and_refuse_129() {
     // The map entry adds one level to Deep's nested options. Callers can use
     // the whole documented nesting budget with either bracket writer.
     let at_bound = BTreeMap::from([("x", Deep(127))]);
@@ -246,7 +246,7 @@ fn c12_1_bracket_writers_accept_128_levels_and_refuse_129() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_1_shape_failures_are_refused_before_send_without_printing_values() {
+async fn shape_failures_are_refused_before_send_without_printing_values() {
     let script = Script::new();
     let error = client(&script).shape(Bad::Newtype(173)).await.unwrap_err();
     build_failure(&error, &script);
@@ -271,7 +271,7 @@ async fn c12_1_shape_failures_are_refused_before_send_without_printing_values() 
 }
 
 #[test]
-fn c12_1_scalar_tuple_byte_and_transparent_shapes_follow_serde() {
+fn scalar_tuple_byte_and_transparent_shapes_follow_serde() {
     #[derive(Serialize)]
     struct Wrapped<T>(T);
     #[derive(Serialize)]
@@ -310,7 +310,7 @@ fn c12_1_scalar_tuple_byte_and_transparent_shapes_follow_serde() {
 }
 
 #[test]
-fn c12_1_booleans_and_floats_use_display_and_percent_escapes_are_uppercase() {
+fn booleans_and_floats_use_display_and_percent_escapes_are_uppercase() {
     #[derive(Serialize)]
     struct Scalars {
         yes: bool,
@@ -389,7 +389,7 @@ fn mime_bytes(boundary: &str) -> Vec<u8> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_3_mime_writes_exact_framing_raw_headers_and_root_type() {
+async fn mime_writes_exact_framing_raw_headers_and_root_type() {
     let script = Script::new();
     script.answer(204);
     script.answer(204);
@@ -420,7 +420,7 @@ async fn c12_3_mime_writes_exact_framing_raw_headers_and_root_type() {
 }
 
 #[test]
-fn c12_3_boundary_search_passes_128_collisions_in_payload_and_headers() {
+fn boundary_search_passes_128_collisions_in_payload_and_headers() {
     let payload: String = (0..140).map(|n| format!("concord-{n:032x}| ")).collect();
     let mut headers = mime_headers("text/plain");
     headers.insert(
@@ -434,7 +434,7 @@ fn c12_3_boundary_search_passes_128_collisions_in_payload_and_headers() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_3_missing_duplicate_and_malformed_content_types_name_the_part() {
+async fn missing_duplicate_and_malformed_content_types_name_the_part() {
     let mut duplicate = mime_headers("text/plain");
     duplicate.append("content-type", HeaderValue::from_static("application/json"));
     for headers in [
@@ -492,7 +492,7 @@ fn source_stream(polls: Arc<AtomicUsize>, drops: Arc<AtomicUsize>) -> Body {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_3_first_invalid_part_wins_over_later_validation_errors() {
+async fn first_invalid_part_wins_over_later_validation_errors() {
     for related in [false, true] {
         for stream_first in [false, true] {
             let polls = Arc::new(AtomicUsize::new(0));
@@ -534,7 +534,7 @@ async fn c12_3_first_invalid_part_wins_over_later_validation_errors() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_3_stream_refusal_names_the_part_without_claiming_or_polling() {
+async fn stream_refusal_names_the_part_without_claiming_or_polling() {
     for related in [false, true] {
         let polls = Arc::new(AtomicUsize::new(0));
         let drops = Arc::new(AtomicUsize::new(0));
@@ -563,7 +563,7 @@ async fn c12_3_stream_refusal_names_the_part_without_claiming_or_polling() {
 
 #[cfg(feature = "gzip-body")]
 #[tokio::test(start_paused = true)]
-async fn c12_2_gzip_decodes_exactly_is_deterministic_and_keeps_the_media_type() {
+async fn gzip_decodes_exactly_is_deterministic_and_keeps_the_media_type() {
     use std::io::Read;
     for input in [
         vec![],
@@ -608,7 +608,7 @@ async fn c12_2_gzip_decodes_exactly_is_deterministic_and_keeps_the_media_type() 
 
 #[cfg(feature = "gzip-body")]
 #[tokio::test(start_paused = true)]
-async fn c12_2_gzip_preserves_an_absent_content_type() {
+async fn gzip_preserves_an_absent_content_type() {
     let input = Body::from("payload");
     let encoded = concord::gzip(&input).unwrap();
     assert_eq!(encoded.__content_type(), None);
@@ -624,7 +624,7 @@ async fn c12_2_gzip_preserves_an_absent_content_type() {
 
 #[cfg(feature = "gzip-body")]
 #[tokio::test(start_paused = true)]
-async fn c12_2_gzip_alone_sets_no_content_encoding() {
+async fn gzip_alone_sets_no_content_encoding() {
     let script = Script::new();
     script.answer(204);
     client(&script)
@@ -643,7 +643,7 @@ async fn c12_2_gzip_alone_sets_no_content_encoding() {
 
 #[cfg(feature = "gzip-body")]
 #[tokio::test(start_paused = true)]
-async fn c12_5_writers_start_no_task_on_success_or_failure() {
+async fn writers_start_no_task_on_success_or_failure() {
     let metrics = tokio::runtime::Handle::current().metrics();
     let before = metrics.num_alive_tasks();
     assert!(concord::bracket_pairs(nested()).is_ok());
@@ -684,7 +684,7 @@ async fn c12_5_writers_start_no_task_on_success_or_failure() {
 
 #[cfg(feature = "gzip-body")]
 #[tokio::test(start_paused = true)]
-async fn c12_2_gzip_refuses_streams_without_claiming_polling_or_leaving_work() {
+async fn gzip_refuses_streams_without_claiming_polling_or_leaving_work() {
     let polls = Arc::new(AtomicUsize::new(0));
     let drops = Arc::new(AtomicUsize::new(0));
     let source = source_stream(polls.clone(), drops.clone());
@@ -702,7 +702,7 @@ async fn c12_2_gzip_refuses_streams_without_claiming_polling_or_leaving_work() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_4_json_lines_has_a_final_lf_and_description_media_type_wins() {
+async fn json_lines_has_a_final_lf_and_description_media_type_wins() {
     let values = vec![
         serde_json::json!({"index": {"_id":"42"}}),
         serde_json::json!({"title":"a\nb"}),
@@ -739,7 +739,7 @@ async fn c12_4_json_lines_has_a_final_lf_and_description_media_type_wins() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_4_the_total_bound_includes_lf_and_rejects_one_more_byte_before_send() {
+async fn the_total_bound_includes_lf_and_rejects_one_more_byte_before_send() {
     for (records, max) in [
         (vec![serde_json::json!(1)], 0),
         (vec![serde_json::json!(1)], 1),
@@ -772,7 +772,7 @@ async fn c12_4_the_total_bound_includes_lf_and_rejects_one_more_byte_before_send
 }
 
 #[test]
-fn c12_4_serialization_errors_keep_their_position_and_original_format_cause() {
+fn serialization_errors_keep_their_position_and_original_format_cause() {
     #[derive(Serialize)]
     #[serde(untagged)]
     enum Record {
@@ -804,7 +804,7 @@ fn c12_4_serialization_errors_keep_their_position_and_original_format_cause() {
 }
 
 #[test]
-fn c12_4_first_failing_record_wins_and_the_iterator_stops_there() {
+fn first_failing_record_wins_and_the_iterator_stops_there() {
     struct Record<'a> {
         value: Option<u8>,
         serialized: &'a AtomicUsize,
@@ -848,7 +848,7 @@ fn c12_4_first_failing_record_wins_and_the_iterator_stops_there() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_5_script_records_use_the_documented_request_type() {
+async fn script_records_use_the_documented_request_type() {
     let script = Script::new();
     script.answer(204);
     client(&script)
@@ -865,7 +865,7 @@ async fn c12_5_script_records_use_the_documented_request_type() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_5_serialization_errors_are_build_errors_with_zero_attempts_and_safe_text() {
+async fn serialization_errors_are_build_errors_with_zero_attempts_and_safe_text() {
     let script = Script::new();
     let form = client(&script).invalid(Invalid).await.unwrap_err();
     build_failure(&form, &script);
@@ -899,7 +899,7 @@ async fn c12_5_serialization_errors_are_build_errors_with_zero_attempts_and_safe
 
 #[cfg(feature = "gzip-body")]
 #[tokio::test(start_paused = true)]
-async fn c12_5_only_the_engine_retries_identical_buffered_writer_bodies() {
+async fn only_the_engine_retries_identical_buffered_writer_bodies() {
     let script = Script::new();
     for _ in 0..5 {
         script.answer(503);
@@ -926,7 +926,7 @@ async fn c12_5_only_the_engine_retries_identical_buffered_writer_bodies() {
 }
 
 #[test]
-fn c12_5_errors_find_wrapped_causes_without_printing_or_losing_them() {
+fn errors_find_wrapped_causes_without_printing_or_losing_them() {
     let shape = concord::bracket_form(7).unwrap_err();
     assert!(concord::BracketFormError::find(&shape).is_some());
     #[derive(Debug)]
@@ -952,7 +952,7 @@ fn c12_5_errors_find_wrapped_causes_without_printing_or_losing_them() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c12_5_dropping_an_unsent_call_leaves_no_source_or_attempt() {
+async fn dropping_an_unsent_call_leaves_no_source_or_attempt() {
     let polls = Arc::new(AtomicUsize::new(0));
     let drops = Arc::new(AtomicUsize::new(0));
     let script = Script::new();
@@ -965,7 +965,7 @@ async fn c12_5_dropping_an_unsent_call_leaves_no_source_or_attempt() {
 }
 
 #[test]
-fn c12_4_a_size_failure_drops_its_lazy_iterator_without_consuming_the_rest() {
+fn a_size_failure_drops_its_lazy_iterator_without_consuming_the_rest() {
     struct Records {
         pulls: Arc<AtomicUsize>,
         drops: Arc<AtomicUsize>,

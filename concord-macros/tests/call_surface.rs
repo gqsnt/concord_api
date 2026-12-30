@@ -113,7 +113,7 @@ fn stderr(output: &Output) -> String {
 }
 
 #[test]
-fn c1_11_only_a_factory_returns_a_call() -> io::Result<()> {
+fn only_a_factory_returns_a_call() -> io::Result<()> {
     let compiler = Compiler::new("endpoint")?;
     compiler.reject_in_both_contexts(
         "construct_endpoint_type",
@@ -132,7 +132,7 @@ fn c1_11_only_a_factory_returns_a_call() -> io::Result<()> {
 }
 
 #[test]
-fn c1_11_c8_6_c8_8_c10_10_only_the_description_grants_call_capabilities() -> io::Result<()> {
+fn only_the_description_grants_call_capabilities() -> io::Result<()> {
     let compiler = Compiler::new("capabilities")?;
     let probes = [
         (
@@ -297,7 +297,7 @@ fn without_impl_location(text: &str) -> String {
 }
 
 #[test]
-fn c1_18_rule_diagnostics_name_the_call_and_the_bound_at_the_call_site() -> io::Result<()> {
+fn rule_diagnostics_name_the_call_and_the_bound_at_the_call_site() -> io::Result<()> {
     let compiler = Compiler::new("rule_diagnostics")?;
     let mut violations = Vec::new();
     for (name, code, required) in [
@@ -391,7 +391,7 @@ fn c1_18_rule_diagnostics_name_the_call_and_the_bound_at_the_call_site() -> io::
 }
 
 #[test]
-fn c8_8_discarded_calls_give_the_text_for_each_operation() -> io::Result<()> {
+fn discarded_calls_give_the_text_for_each_operation() -> io::Result<()> {
     const GENERAL: &str = "a call does nothing until sent or awaited";
     const PAGED: &str = "await `.send()` for one page, or use `.pages()` for all pages";
     let compiler = Compiler::new("must_use")?;
@@ -491,7 +491,7 @@ concord::api! {
 "#;
 
 #[test]
-fn c1_12_each_deprecated_entry_point_warns() -> io::Result<()> {
+fn each_deprecated_entry_point_warns() -> io::Result<()> {
     let compiler = Compiler::new("deprecated")?;
     let mut failures = Vec::new();
     for (name, code, kind, member) in [
@@ -528,7 +528,7 @@ fn public_pages(path: &Path) -> io::Result<Vec<(PathBuf, String)>> {
 }
 
 #[test]
-fn c1_12_hidden_endpoint_has_no_public_pages_or_signatures() -> io::Result<()> {
+fn hidden_endpoint_has_no_public_pages_or_signatures() -> io::Result<()> {
     let compiler = Compiler::new("hidden_endpoint")?;
     let page = compiler.document("hidden_endpoint", ATTRIBUTES, &[])?;
     assert!(page.join("attributed/enum.Visible.html").is_file());
@@ -546,7 +546,7 @@ fn c1_12_hidden_endpoint_has_no_public_pages_or_signatures() -> io::Result<()> {
 }
 
 #[test]
-fn c1_12_cfg_removes_the_endpoint_type_factory_and_setters() -> io::Result<()> {
+fn cfg_removes_the_endpoint_type_factory_and_setters() -> io::Result<()> {
     let compiler = Compiler::new("cfg_endpoint")?;
     let output = compiler.compile(
         "feature_off",
@@ -619,7 +619,7 @@ concord::api! {
 "#;
 
 #[test]
-fn c10_4_the_endpoint_page_labels_the_call_type() -> io::Result<()> {
+fn the_endpoint_page_labels_the_call_type() -> io::Result<()> {
     let compiler = Compiler::new("doc_call_type")?;
     let docs = compiler.document("doc_call_type", RIOT_DOCS, &[])?;
     let page = fs::read_to_string(docs.join("riot/champion_mastery/enum.Top.html")).unwrap();
@@ -636,7 +636,7 @@ fn c10_4_the_endpoint_page_labels_the_call_type() -> io::Result<()> {
 }
 
 #[test]
-fn c1_6_c10_4_rustdoc_setter_shows_the_call_parameter_and_authored_type() -> io::Result<()> {
+fn rustdoc_setter_shows_the_call_parameter_and_authored_type() -> io::Result<()> {
     let compiler = Compiler::new("doc_setter_type")?;
     let docs = compiler.document("doc_setter_type", RIOT_DOCS, &[])?;
     let call = fs::read_to_string(docs.join("riot/struct.Call.html"))?;

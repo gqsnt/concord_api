@@ -1,7 +1,0 @@
-error: `idempotent` requires an endpoint
-       label: `idempotent` cannot be declared on a client
-       help: move `idempotent` to an endpoint, and combine it with any `idempotent` declared there or supplied by a part
- --> tests/diagnostics/rules/18_idempotent_client.rs:2:23
-  |
-2 |     client Workshop { idempotent; }
-  |                       ^^^^^^^^^^

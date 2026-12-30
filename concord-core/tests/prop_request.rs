@@ -1,4 +1,4 @@
-//! C2 request placement and Base round trips; no transport or socket is involved.
+//! Request placement and `Base` round trips; no transport or socket is involved.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -132,15 +132,14 @@ const HEADERS: [&str; 5] = ["x-one", "X-TWO", "x-one", "x-empty", "X-Two"];
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
-    fn c2_2_any_accepted_base_has_the_written_components(written in base_text()) {
+    fn any_accepted_base_has_the_written_components(written in base_text()) {
         if let Ok(base) = written.parse::<Base>() {
             check_base(&written, &base);
         }
     }
 
     #[test]
-    /// Also proves C2.3, C2.5, C2.7.
-    fn c2_1_accepted_request_round_trips_every_placement(
+    fn accepted_request_round_trips_every_placement(
         scheme in prop::sample::select(vec!["http", "https"]),
         prefix in prop::sample::select(vec!["", "/v1", "/café/%FF", "/v1/"]),
         host in "[a-zA-Z][a-zA-Z0-9-]{0,20}[a-zA-Z0-9]",
@@ -260,7 +259,7 @@ proptest! {
     }
 
     #[test]
-    fn c2_1_any_draft_is_a_request_or_build_error_never_a_panic(
+    fn any_draft_is_a_request_or_build_error_never_a_panic(
         base in base_text(), host in text(), path in text(), splat in text(), value in text(),
         header in prop::sample::select(vec!["", "host", "x-ok", "\r\nx", "é", "content-length", "content-type"]),
         use_host in any::<bool>(),
@@ -285,7 +284,7 @@ proptest! {
     }
 
     #[test]
-    fn c2_1_host_hole_stays_in_one_host_label(host in text()) {
+    fn host_hole_stays_in_one_host_label(host in text()) {
         let mut d = Draft::new(Method::GET);
         d.base(&[
             Piece::Lit("https://"),
@@ -319,8 +318,7 @@ fn diagnostics(error: &(dyn std::error::Error + 'static)) -> String {
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
-    /// Also proves C10.7.
-    fn c6_1_secrets_are_redacted_and_placements_are_marked(raw in text()) {
+    fn secrets_are_redacted_and_placements_are_marked(raw in text()) {
         // Delimit the payload: even an empty payload or "e" is distinguishable from diagnostic prose.
         let raw = format!("SECRET_BEGIN{raw}SECRET_END");
         let secret = Secret::new(raw.clone());
@@ -405,7 +403,7 @@ proptest! {
 }
 
 #[test]
-fn c2_7_header_names_are_case_insensitive() {
+fn header_names_are_case_insensitive() {
     let mut d = Draft::new(Method::GET);
     d.base(&[Piece::Lit("https://example.test")]);
     d.header("X-A", &[Piece::Lit("old")]);
@@ -420,7 +418,7 @@ fn c2_7_header_names_are_case_insensitive() {
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
-    fn c4_1_one_shot_body_is_never_repeated(bytes in proptest::collection::vec(any::<u8>(),0..1024), tries in 2u32..100, status in prop::sample::select(vec![408u16,429,502,503,504])) {
+    fn one_shot_body_is_never_repeated(bytes in proptest::collection::vec(any::<u8>(),0..1024), tries in 2u32..100, status in prop::sample::select(vec![408u16,429,502,503,504])) {
         use std::sync::{
             atomic::{AtomicUsize, Ordering},
             Arc,
@@ -465,8 +463,7 @@ proptest! {
     }
 
     #[test]
-    /// Also proves C8.4.
-    fn c2_7_secret_marks_cover_each_accepted_placement(raw in "[a-z][a-z0-9]{0,20}"){
+    fn secret_marks_cover_each_accepted_placement(raw in "[a-z][a-z0-9]{0,20}"){
         let secret = Secret::new(raw.clone());
         let optional = ValueRef(Some(secret));
         let adapted = (&optional).adapt();
@@ -527,7 +524,7 @@ proptest! {
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
-    fn c2_5_arbitrary_query_names_preserve_pairs_and_override_positions(
+    fn arbitrary_query_names_preserve_pairs_and_override_positions(
         entries in proptest::collection::vec((text(),proptest::collection::vec(text(),0..4)),0..12),
     ) {
         let mut d = Draft::new(Method::GET);
@@ -563,7 +560,7 @@ proptest! {
         prop_assert_eq!(r.url().host_str(), Some("example.test"));
     }
     #[test]
-    fn c2_7_arbitrary_header_names_are_checked_without_changing_values(
+    fn arbitrary_header_names_are_checked_without_changing_values(
         key in prop_oneof![text(),"[A-Za-z][A-Za-z0-9!#$%&'*+.^_`|~-]{0,32}"],
         values in proptest::collection::vec(prop_oneof![text(),"[ -~\\t]{0,40}"],0..5),
     ) {

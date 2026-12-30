@@ -1064,7 +1064,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[tokio::test(start_paused = true)]
-    async fn c11_3_renewed_cache_retains_only_the_current_generation() {
+    async fn renewed_cache_retains_only_the_current_generation() {
         let base: Base = "https://data.test".parse().unwrap();
         let renewals = Arc::new(AtomicUsize::new(0));
         let auth = Renewed::new(&base, {
@@ -1117,7 +1117,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_3_renewed_cache_does_not_own_a_dropped_renewal_future() {
+    async fn renewed_cache_does_not_own_a_dropped_renewal_future() {
         let base: Base = "https://data.test".parse().unwrap();
         let renewals = Arc::new(AtomicUsize::new(0));
         let auth = Renewed::new(&base, {
@@ -1159,7 +1159,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_3_retired_entries_drop_after_unlock() {
+    async fn retired_entries_drop_after_unlock() {
         use concord_core::transport::Transport;
         use std::sync::{OnceLock, Weak};
 
@@ -1276,7 +1276,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_3_callback_captures_drop_after_unlock() {
+    async fn callback_captures_drop_after_unlock() {
         struct Probe {
             inner: std::sync::Weak<Inner>,
             unlocked: Arc<Mutex<Vec<bool>>>,

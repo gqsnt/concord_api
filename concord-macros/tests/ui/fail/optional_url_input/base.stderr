@@ -1,0 +1,13 @@
+error: a URL input cannot be optional
+       label: an optional input cannot supply the base
+       help: declare `server: Base`, without `?`
+ --> tests/ui/fail/optional_url_input/base.rs:2:98
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch(server?: Base) { base server; } }
+  |                                                                                                  ^^^^^^
+
+error: this input is marked optional here
+ --> tests/ui/fail/optional_url_input/base.rs:2:82
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch(server?: Base) { base server; } }
+  |                                                                                  ^

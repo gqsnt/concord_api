@@ -1,0 +1,7 @@
+error: `idempotent` requires an endpoint
+       label: `idempotent` cannot be declared on a scope
+       help: move `idempotent` to an endpoint, and combine it with any `idempotent` declared there or supplied by a part
+ --> tests/ui/fail/requires_endpoint/idempotent_scope.rs:2:40
+  |
+2 |     client Workshop { scope fragment { idempotent; } }
+  |                                        ^^^^^^^^^^

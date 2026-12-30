@@ -1,0 +1,7 @@
+error: `middleware` is allowed only on the client
+       label: middleware is declared on the client
+       help: move `middleware Layer;` into the client block
+ --> tests/ui/fail/placement/middleware_endpoint.rs:2:80
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch() { middleware Layer; } }
+  |                                                                                ^^^^^^^^^^

@@ -166,7 +166,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_2_basic_is_the_header_value_of_the_rfc() {
+    fn basic_is_the_header_value_of_the_rfc() {
         // RFC 7617, section 2
         let value = super::basic("Aladdin", "open sesame");
         assert_eq!(&*value.expose(), "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==");

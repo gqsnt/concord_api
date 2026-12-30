@@ -1,4 +1,4 @@
-//! C4.1, C4.4 and C7.1: what `concord::Http` puts on the wire when an HTTP/2 server refuses a
+//! What `concord::Http` puts on the wire when an HTTP/2 server refuses a
 //! request, read from the frames that a local server received.
 //!
 //! `Http::new()` negotiates HTTP/2 only through TLS, so these tests build the client with
@@ -296,7 +296,7 @@ fn http() -> Http {
     Http::with(|builder| builder.no_proxy().http2_prior_knowledge()).unwrap()
 }
 
-/// Repeats at once, as often as `tries` allows, whatever the failure; C4.1 still decides
+/// Repeats at once, as often as `tries` allows, whatever the failure; the engine still decides
 /// whether the request may be repeated.
 fn at_once(tries: u32) -> Retry<()> {
     Retry::none().tries(tries).when(|_| Some(Duration::ZERO))
@@ -352,7 +352,7 @@ fn assert_transport_failure(error: &Error, tries: u32) {
 }
 
 #[test]
-fn c4_1_reqwest_resends_a_refused_post_and_http_does_not() {
+fn reqwest_resends_a_refused_post_and_http_does_not() {
     for refusal in [Refusal::Stream, Refusal::GoAway] {
         // reqwest's default client puts the same POST on the wire again, on its own.
         let peer = Peer::start(refusal, 1);
@@ -397,7 +397,7 @@ fn c4_1_reqwest_resends_a_refused_post_and_http_does_not() {
 }
 
 #[test]
-fn c4_4_a_refused_get_is_repeated_only_by_the_engine_and_counted() {
+fn a_refused_get_is_repeated_only_by_the_engine_and_counted() {
     for refusal in [Refusal::Stream, Refusal::GoAway] {
         // reqwest's default client sends the GET again, below any count of attempts.
         let peer = Peer::start(refusal, 1);
@@ -449,7 +449,7 @@ fn c4_4_a_refused_get_is_repeated_only_by_the_engine_and_counted() {
 }
 
 #[test]
-fn c4_1_an_idempotent_post_is_repeated_only_by_the_engine() {
+fn an_idempotent_post_is_repeated_only_by_the_engine() {
     for refusal in [Refusal::Stream, Refusal::GoAway] {
         let peer = Peer::start(refusal, 1);
         let url = peer.url();
@@ -474,7 +474,7 @@ fn c4_1_an_idempotent_post_is_repeated_only_by_the_engine() {
 }
 
 #[test]
-fn c7_1_a_retry_policy_set_in_with_is_replaced() {
+fn a_retry_policy_set_in_with_is_replaced() {
     // `Http::with` applies Concord's rule after the closure, as it does for redirects.
     let peer = Peer::start(Refusal::Stream, 1);
     let url = peer.url();

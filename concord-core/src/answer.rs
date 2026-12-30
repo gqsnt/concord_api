@@ -247,7 +247,7 @@ mod c5_tests {
     use crate::{__private::arm, error::Kind, transport::TryInfo};
 
     #[test]
-    fn c5_8_require_is_case_insensitive_and_missing_or_nontext_is_a_mismatch() {
+    fn require_is_case_insensitive_and_missing_or_nontext_is_a_mismatch() {
         let mut map = http::HeaderMap::new();
         map.insert("location", "/next".parse().unwrap());
         map.insert("x-binary", http::HeaderValue::from_bytes(b"\xff").unwrap());
@@ -291,7 +291,7 @@ mod c5_tests {
     }
 
     #[test]
-    fn c4_3_headers_read_retry_after_against_the_supplied_clock() {
+    fn headers_read_retry_after_against_the_supplied_clock() {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(784111777);
         for (text, expected) in [
             ("12", Some(12)),

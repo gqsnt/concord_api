@@ -1,7 +1,0 @@
-error: no inherited query pair `mode` to override
-       label: no inherited value for this key
-       help: write `"mode" = 2;`
- --> tests/diagnostics/rules/22_after_removal.rs:2:145
-  |
-2 | ...; } scope s { query { remove "mode"; } GET fetch() { query { override "mode" = 2; } } } }
-  |                                                                 ^^^^^^^^

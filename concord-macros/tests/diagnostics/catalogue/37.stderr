@@ -1,7 +1,0 @@
-error: a part cannot contain `path`
-       label: `path` is declared on the client, a scope, or an endpoint
-       help: move `path` to the node that needs it, and combine it with any `path` already there
- --> tests/diagnostics/catalogue/37.rs:2:64
-  |
-2 | client Tasks { base "https://a.example"; part v(limit?: u32) { path "v1"; query { limit; } } scope s(..v) { GET list(); } }
-  |                                                                ^^^^

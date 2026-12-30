@@ -1,7 +1,0 @@
-error: `override` and `remove` cannot be used on `base`
-       label: edit keyword on a whole statement
-       help: declare `base` with the intended value, without `override` or `remove`; change ancestor declarations if needed
-   --> tests/diagnostics/api/m24_base.rs:196:25
-    |
-196 |                         override base "https://uploads.github.com";
-    |                         ^^^^^^^^

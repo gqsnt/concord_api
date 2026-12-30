@@ -30,7 +30,7 @@ fn replace(source: &str, bad: &str, good: &str) -> String {
 }
 
 #[test]
-fn c1_18_remove_idempotent_help_preserves_nonrepeatability() {
+fn remove_idempotent_help_preserves_nonrepeatability() {
     let source = "client C { base \"https://a.test\"; POST create() { remove idempotent; } }";
     let d = diagnostics(source);
     assert_eq!(help(&d, 24), "declare `idempotent` with the intended value, without `override` or `remove`; change ancestor declarations if needed");
@@ -39,7 +39,7 @@ fn c1_18_remove_idempotent_help_preserves_nonrepeatability() {
     assert!(flat.contains("idempotent false"));
 }
 #[test]
-fn c1_18_helps_check_their_context() {
+fn helps_check_their_context() {
     for (source,number,forbidden) in [
         ("client C { base \"https://a.test\"; GET get() { path \"items?tag=a&tag=b\"; } }",28,"write `path"),
         ("client C { base \"https://a.test\"; GET get() -> u64 { status {2xx { bodi } => bodi} } }",34,"write `2xx"),
@@ -93,7 +93,7 @@ fn c1_18_helps_check_their_context() {
     }
 }
 #[test]
-fn c1_16_self_is_refused_in_every_authored_expression() {
+fn self_is_refused_in_every_authored_expression() {
     for line in [
         "query {\"e\"=Self::__ENDPOINT;}",
         "headers {\"e\"=stringify!(Self);}",
@@ -115,11 +115,11 @@ fn c1_16_self_is_refused_in_every_authored_expression() {
     }
 }
 #[test]
-fn c1_20_unit_problem_is_a_complete_statement() {
+fn unit_problem_is_a_complete_statement() {
     accepted("client C {base \"https://a.test\"; read Json; problem (); GET get();}");
 }
 #[test]
-fn c1_18_a_bad_reference_does_not_prove_an_unused_input_or_bad_header() {
+fn a_bad_reference_does_not_prove_an_unused_input_or_bad_header() {
     let d =
         diagnostics("client C {base \"https://a.test\"; GET get(id:String) {path \"{idd}\";} }");
     assert_eq!(d.numbers(), [11]);
@@ -131,7 +131,7 @@ fn c1_18_a_bad_reference_does_not_prove_an_unused_input_or_bad_header() {
     assert_eq!(d.numbers(), [12]);
 }
 #[test]
-fn c1_20_flat_chains_are_not_nesting() {
+fn flat_chains_are_not_nesting() {
     for expr in [
         format!("s{}", ".replace(\"a\",\"b\")".repeat(100)),
         vec!["true"; 70].join(" || "),
@@ -151,7 +151,7 @@ fn c1_20_flat_chains_are_not_nesting() {
 }
 
 #[test]
-fn c1_18_other_text_repairs_preserve_lexical_reach_and_all_part_uses() {
+fn other_text_repairs_preserve_lexical_reach_and_all_part_uses() {
     for (source, number, unsafe_text) in [
         (
             r#"client C {base "https://a.test"; scope s(key:u32) {middleware Layer::new(key); GET get();}}"#,

@@ -293,7 +293,7 @@ mod tests {
         Ok(bytes)
     }
     #[test]
-    fn c2_16_rfc_7578_bytes_and_quoted_names() {
+    fn rfc_7578_bytes_and_quoted_names() {
         let body = multipart()
             .text("chat\"id", "7")
             .file("photo", "a\".jpg", "image/jpeg", vec![0, 1, 255])
@@ -470,7 +470,7 @@ mod tests {
     }
 
     #[test]
-    fn c2_16_every_control_is_rejected_in_field_and_file_names() {
+    fn every_control_is_rejected_in_field_and_file_names() {
         for control in (0u8..=31).chain(std::iter::once(127)) {
             let name = format!("before{}after", char::from(control));
             assert!(

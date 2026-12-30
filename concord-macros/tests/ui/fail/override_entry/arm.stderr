@@ -1,0 +1,7 @@
+error: no inherited status arm `410` to override
+       label: no inherited arm matches this key
+       help: write `410 =>()`
+ --> tests/ui/fail/override_entry/arm.rs:2:89
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch() { status { override 410 => () } } }
+  |                                                                                         ^^^^^^^^

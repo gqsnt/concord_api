@@ -225,8 +225,7 @@ mod tests {
     use std::sync::Arc;
 
     #[tokio::test(start_paused = true)]
-    /// Also proves C10.10.
-    async fn c5_12_conditional_fallback_does_not_read_and_respects_claimed_304_arms() {
+    async fn conditional_fallback_does_not_read_and_respects_claimed_304_arms() {
         for arm in 0..4 {
             let polled = Arc::new(AtomicUsize::new(0));
             let count = polled.clone();

@@ -179,7 +179,7 @@ pub(crate) fn tokens(value: &impl ToTokens) -> String {
     value.to_token_stream().to_string()
 }
 
-/// Status keys have exactly the lexical spelling required by C1.20.
+/// Status keys have exactly the lexical spelling of the grammar: three digits, or a class such as `4xx`.
 pub(crate) fn status(key: &proc_macro2::TokenTree) -> Option<(u16, bool)> {
     let text = key.to_string();
     let bytes = text.as_bytes();

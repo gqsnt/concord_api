@@ -659,7 +659,7 @@ mod tests {
         }
     }
     #[test]
-    fn c2_4_scalar_serde_names_newtypes_options_and_integer_limits() {
+    fn scalar_serde_names_newtypes_options_and_integer_limits() {
         #[derive(serde::Serialize)]
         enum Enum {
             #[serde(rename = "wire-name")]
@@ -694,7 +694,7 @@ mod tests {
         );
     }
     #[test]
-    fn c2_4_float_spelling_matches_json_including_exact_decimal_ties() {
+    fn float_spelling_matches_json_including_exact_decimal_ties() {
         for (value, expected) in [
             (1.0f64, "1.0"),
             (-0.0, "-0.0"),
@@ -733,7 +733,7 @@ mod tests {
         }
     }
     #[test]
-    fn c2_4_nontext_shapes_and_nothing_inside_lists_are_rejected() {
+    fn nontext_shapes_and_nothing_inside_lists_are_rejected() {
         #[derive(serde::Serialize)]
         struct Record {
             n: u8,
@@ -771,7 +771,7 @@ mod tests {
         }
     }
     #[test]
-    fn c2_4_serializer_errors_do_not_format_author_messages() {
+    fn serializer_errors_do_not_format_author_messages() {
         struct Message;
         impl fmt::Display for Message {
             fn fmt(&self, _: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -787,7 +787,7 @@ mod tests {
         assert!(matches!(written(&Fails).0, Err(WriteFailure::Shape)));
     }
     #[test]
-    fn c2_4_secret_adapter_handles_borrowed_optional_nested_and_absent_values() {
+    fn secret_adapter_handles_borrowed_optional_nested_and_absent_values() {
         let secret = Secret::new("key");
         assert_eq!(text(&&secret), "key");
         let value = ValueRef(&secret);
@@ -810,7 +810,7 @@ mod tests {
         assert!(!written(&adapted).1);
     }
     #[test]
-    fn c2_4_collect_str_handles_a_formatting_error_without_panicking() {
+    fn collect_str_handles_a_formatting_error_without_panicking() {
         struct Fails;
         impl fmt::Display for Fails {
             fn fmt(&self, _: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -826,7 +826,7 @@ mod tests {
     }
 
     #[test]
-    fn c2_5_nested_lists_stop_before_recursing_at_every_depth() {
+    fn nested_lists_stop_before_recursing_at_every_depth() {
         use std::cell::Cell;
         struct Nested<'a> {
             depth: usize,

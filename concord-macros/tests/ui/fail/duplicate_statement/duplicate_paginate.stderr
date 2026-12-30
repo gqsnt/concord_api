@@ -1,0 +1,13 @@
+error: duplicate `paginate` statement
+       label: this node already declares `paginate`
+       help: keep one `paginate` declaration with its intended value
+ --> tests/ui/fail/duplicate_statement/duplicate_paginate.rs:2:53
+  |
+2 |     client Workshop { GET fetch() { paginate pager; paginate pager; } }
+  |                                                     ^^^^^^^^
+
+error: the first `paginate` statement is here
+ --> tests/ui/fail/duplicate_statement/duplicate_paginate.rs:2:37
+  |
+2 |     client Workshop { GET fetch() { paginate pager; paginate pager; } }
+  |                                     ^^^^^^^^

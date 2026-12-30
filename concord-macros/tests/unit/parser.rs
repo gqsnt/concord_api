@@ -1,8 +1,5 @@
-//! Parser trees, diagnostic catalogue, documentation, and malformed input checks.
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+//! The written tree, the errors of the parser, and damaged input.
+use std::{fs, path::PathBuf};
 
 use proc_macro2::{TokenStream, TokenTree};
 use quote::ToTokens;
@@ -31,11 +28,8 @@ fn package() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-#[path = "message_catalogue.rs"]
-mod messages_page;
-
 #[test]
-fn c1_7_optional_mark_is_retained_without_reading_the_type() {
+fn optional_mark_is_retained_without_reading_the_type() {
     let node = root("client C(count?: u32, required: Option<u32>) { GET g(tags?: Vec<String>, milestone?: Option<u64>) { body json { tags; milestone; } } }");
     let inputs = &node.signature.unwrap().entries;
     let Parameter::Input(optional) = &inputs[0] else {
@@ -58,7 +52,7 @@ fn c1_7_optional_mark_is_retained_without_reading_the_type() {
 }
 
 #[test]
-fn c1_3_all_twelve_statements_and_part_base_keep_the_written_order() {
+fn all_twelve_statements_and_part_base_keep_the_written_order() {
     let node = root(
         r#"client C {
         base "https://api.example.com"; path "v1/";
@@ -100,7 +94,7 @@ fn c1_3_all_twelve_statements_and_part_base_keep_the_written_order() {
 }
 
 #[test]
-fn c1_21_body_entries_and_expression_are_distinct() {
+fn body_entries_and_expression_are_distinct() {
     let node = root(
         r#"client C {
         part p(a: A) { body crate::make::<T> { a; "k" = "{a}"; } }
@@ -138,7 +132,7 @@ fn c1_21_body_entries_and_expression_are_distinct() {
 }
 
 #[test]
-fn c1_21_body_function_paths_include_qualified_rust_paths() {
+fn body_function_paths_include_qualified_rust_paths() {
     let node = root("client C { POST g() { body <Codec as crate::Encode>::make::<T> { a; } } }");
     let StatementKind::Body(Body::Entries { function, entries }) =
         &node.children[0].statements[0].kind
@@ -150,7 +144,7 @@ fn c1_21_body_function_paths_include_qualified_rust_paths() {
 }
 
 #[test]
-fn c1_20_entry_value_classifies_only_a_whole_bare_string_as_template() {
+fn entry_value_classifies_only_a_whole_bare_string_as_template() {
     let node = root(
         r#"client C { query { "a" = "{x}"; "b" = "{".to_owned(); "c" = ("{"); "d" = f::<A, B>(|a, b| (a, b)); } }"#,
     );
@@ -166,7 +160,7 @@ fn c1_20_entry_value_classifies_only_a_whole_bare_string_as_template() {
 }
 
 #[test]
-fn c1_20_templates_decode_rust_escapes_raw_strings_and_escaped_braces() {
+fn templates_decode_rust_escapes_raw_strings_and_escaped_braces() {
     let node = root(
         r##"client C { path r#"{{literal}}/{x}/{*owner.path}"#; base "https://\u{7b}region\u{7d}.example.com"; }"##,
     );
@@ -205,7 +199,7 @@ fn c1_20_templates_decode_rust_escapes_raw_strings_and_escaped_braces() {
 }
 
 #[test]
-fn c1_20_star_hole_placement_and_other_checks_await_step_4() {
+fn star_hole_placement_and_other_checks_await_step_4() {
     // Parsing preserves these forms for messages 29, 34, 45 and 14, rather than
     // performing semantic validation in the parser.
     let node = root(
@@ -215,7 +209,7 @@ fn c1_20_star_hole_placement_and_other_checks_await_step_4() {
 }
 
 #[test]
-fn c1_18_forms_named_by_later_diagnostics_remain_in_the_written_tree() {
+fn forms_named_by_later_diagnostics_remain_in_the_written_tree() {
     // These are deliberately invalid descriptions. Parsing must preserve the
     // offending tokens so resolve/check can give their assigned messages,
     // rather than replacing those messages with an early generic parse error.
@@ -252,7 +246,7 @@ fn c1_18_forms_named_by_later_diagnostics_remain_in_the_written_tree() {
 }
 
 #[test]
-fn c1_20_signature_spreads_are_last_and_lists_have_no_stray_commas() {
+fn signature_spreads_are_last_and_lists_have_no_stray_commas() {
     let node =
         root("client C { part p() {} part q() {} scope s(x: X, ..p, ..q,) { GET e(..p, ..q,); } }");
     let signature = node.children[0].signature.as_ref().unwrap();
@@ -271,7 +265,7 @@ fn c1_20_signature_spreads_are_last_and_lists_have_no_stray_commas() {
 }
 
 #[test]
-fn c1_13_entries_and_arms_retain_edits_bindings_and_rust_expressions() {
+fn entries_and_arms_retain_edits_bindings_and_rust_expressions() {
     let node = root(
         r#"client C { GET g(remove: X, query: X) -> Reply { query { remove; query; override "k" = f(); remove "gone"; } status { override 200 { body: task, headers, status: code, } => make::<A, B>(task, |a, b| (a,b)), remove 4xx, 500 => { fail() }, } } }"#,
     );
@@ -305,7 +299,7 @@ fn c1_13_entries_and_arms_retain_edits_bindings_and_rust_expressions() {
 }
 
 #[test]
-fn c1_19_attributes_docs_and_all_rust_syntax_are_retained() {
+fn attributes_docs_and_all_rust_syntax_are_retained() {
     let node = root(
         r#"/// Client docs.
         #[cfg(feature = "x")] pub(crate) client C(/// Key docs.
@@ -365,7 +359,7 @@ fn diagnostic_spans(tokens: TokenStream, found: &mut Vec<(String, usize, usize)>
 }
 
 #[test]
-fn c1_18_messages_point_at_the_specified_tokens() {
+fn messages_point_at_the_specified_tokens() {
     for (source, message, line, column) in [
         ("client C {\n    list();\n}", "method before", 2, 4),
         (
@@ -425,7 +419,7 @@ fn c1_18_messages_point_at_the_specified_tokens() {
 }
 
 #[test]
-fn c1_2_custom_methods_are_http_tokens_including_punctuation() {
+fn custom_methods_are_http_tokens_including_punctuation() {
     for method in ["PURGE", "VERSION-CONTROL", "a!#$%&'*+-.^_`|~09"] {
         let node = root(&format!("client C {{ METHOD {:?} purge(); }}", method));
         let NodeKind::Endpoint(method) = &node.children[0].kind else {
@@ -440,7 +434,7 @@ fn c1_2_custom_methods_are_http_tokens_including_punctuation() {
 }
 
 #[test]
-fn c1_18_structure_messages_are_raised_together_and_sound_siblings_survive() {
+fn structure_messages_are_raised_together_and_sound_siblings_survive() {
     let result = parsed(
         r#"client C {
         scope s {
@@ -481,7 +475,7 @@ fn c1_18_structure_messages_are_raised_together_and_sound_siblings_survive() {
 }
 
 #[test]
-fn c1_3_every_singleton_statement_uses_its_own_name_in_message_17() {
+fn every_singleton_statement_is_named_when_it_is_repeated() {
     for (word, statement) in [
         ("base", "base b;"),
         ("path", "path \"x\";"),
@@ -515,7 +509,7 @@ fn c1_3_every_singleton_statement_uses_its_own_name_in_message_17() {
 }
 
 #[test]
-fn c1_18_structure_messages_name_actual_words_and_node_kinds() {
+fn structure_messages_name_actual_words_and_node_kinds() {
     for (word, statement) in [
         ("body", "body f();"),
         ("paginate", "paginate p;"),
@@ -550,7 +544,7 @@ fn c1_18_structure_messages_name_actual_words_and_node_kinds() {
 }
 
 #[test]
-fn c1_18_entry_and_arm_errors_preserve_other_entries_arms_and_endpoints() {
+fn entry_and_arm_errors_preserve_other_entries_arms_and_endpoints() {
     let result = parsed(
         r#"client C {
         GET broken() {
@@ -583,7 +577,7 @@ fn c1_18_entry_and_arm_errors_preserve_other_entries_arms_and_endpoints() {
 }
 
 #[test]
-fn c1_18_an_endpoint_without_a_base_reports_message_43() {
+fn an_endpoint_without_a_base_is_refused() {
     let text = crate::expand("client C { GET g(); }".parse().unwrap()).to_string();
     assert_eq!(text.matches("compile_error").count(), 1);
     assert!(text.contains("no `base` applies to this endpoint"));
@@ -625,104 +619,35 @@ fn fixture(source: &str) -> parse::Parsed {
     }
 }
 
-fn rs_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<_> = fs::read_dir(dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "rs"))
-        .collect();
-    files.sort();
-    files
-}
-
-#[test]
-fn c1_20_complete_parser_descriptions_parse() {
-    let files = rs_files(&package().join("tests/parser/descriptions"));
-    let mut count = 0;
-    for path in files {
-        if path
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .starts_with("schematic_")
-        {
-            continue;
+/// The damaged descriptions of `tests/descriptions/malformed.txt`, with their names.
+pub(crate) fn malformed() -> Vec<(&'static str, String)> {
+    let text = include_str!("../descriptions/malformed.txt");
+    let mut cases: Vec<(&str, String)> = Vec::new();
+    for line in text.lines().skip(1) {
+        match line.strip_prefix("# ") {
+            Some(name) => cases.push((name, String::new())),
+            None => {
+                let (_, source) = cases.last_mut().unwrap();
+                source.push_str(line);
+                source.push('\n');
+            }
         }
-        let result = fixture(&fs::read_to_string(&path).unwrap());
-        assert!(
-            result.diagnostics.is_empty(),
-            "{}: {}",
-            path.display(),
-            result.diagnostics.into_tokens()
-        );
-        count += 1;
     }
-    assert_eq!(count, 41);
-}
-
-#[path = "../support/examples/context.rs"]
-mod example_context;
-
-#[test]
-fn c1_20_regression_descriptions_parse_and_validate() {
-    let files = rs_files(&package().join("tests/parser/regressions"));
-    assert_eq!(files.len(), 57);
-    for path in files {
-        let stem = path.file_stem().unwrap().to_str().unwrap();
-        let source = fs::read_to_string(&path).unwrap();
-        let contextual = example_context::source(stem, &source);
-        let mut result = fixture(&contextual);
-        if let Some(client) = &result.client {
-            crate::name::check(client, &mut result.diagnostics);
-            let flat = crate::resolve::resolve(client, &mut result.diagnostics);
-            crate::check::check(client, &flat, &mut result.diagnostics);
-        }
-        assert!(
-            result.diagnostics.is_empty(),
-            "{}: {}",
-            path.display(),
-            result.diagnostics.into_tokens()
-        );
-    }
+    cases
 }
 
 #[test]
-fn c1_20_generic_scopes_are_rejected() {
+fn generic_scopes_are_rejected() {
     let source =
-        fs::read_to_string(package().join("tests/parser/unsupported/generic_scope.rs")).unwrap();
-    assert!(!fixture(&source).diagnostics.is_empty());
+        r#"scope custom<T: Resource>(space: String) { path "{space}"; GET list() -> List<T>; }"#;
+    assert!(!fixture(source).diagnostics.is_empty());
 }
 
 #[test]
-fn c1_20_schematic_fragments_are_explicitly_not_descriptions() {
-    let files = rs_files(&package().join("tests/parser/descriptions"));
-    let mut count = 0;
-    for path in files {
-        if !path
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .starts_with("schematic_")
-        {
-            continue;
-        }
-        let source = fs::read_to_string(path).unwrap();
-        let fails = match source.parse::<TokenStream>() {
-            Err(_) => true,
-            Ok(_) => !fixture(&source).diagnostics.is_empty(),
-        };
-        assert!(fails, "schematic fragment accepted: {source}");
-        count += 1;
-    }
-    assert_eq!(count, 8);
-}
-
-#[test]
-fn c1_20_all_180_malformed_inputs_return_a_tree_or_errors_without_panicking() {
-    let files = rs_files(&package().join("tests/parser/malformed"));
-    assert_eq!(files.len(), 180);
-    for path in files {
-        let source = fs::read_to_string(&path).unwrap();
+fn damaged_descriptions_return_a_tree_or_errors_without_panicking() {
+    let cases = malformed();
+    assert!(cases.len() >= 180);
+    for (name, source) in cases {
         let result = std::panic::catch_unwind(|| {
             if source.parse::<TokenStream>().is_ok() {
                 let result = fixture(&source);
@@ -730,7 +655,7 @@ fn c1_20_all_180_malformed_inputs_return_a_tree_or_errors_without_panicking() {
                 let _ = result.diagnostics.into_tokens();
             }
         });
-        assert!(result.is_ok(), "panic on {}", path.display());
+        assert!(result.is_ok(), "panic on {name}");
     }
 }
 

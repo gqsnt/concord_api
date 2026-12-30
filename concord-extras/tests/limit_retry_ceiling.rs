@@ -1,4 +1,4 @@
-//! Contracts for the retry ceiling that can be set, with and without a limit, on virtual time.
+//! The retry ceiling that can be set, with and without a limit, on virtual time.
 #![cfg(feature = "limit")]
 // Test fixtures intentionally fail on invalid URLs, headers or error types.
 #![allow(clippy::unwrap_used)]
@@ -38,7 +38,7 @@ fn ceiling() -> Retry {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c4_3_by_default_a_server_that_asks_120_seconds_gets_its_429() {
+async fn by_default_a_server_that_asks_120_seconds_gets_its_429() {
     let script = two_minutes();
     let api = Data::new()
         .with_transport(script.clone())
@@ -53,7 +53,7 @@ async fn c4_3_by_default_a_server_that_asks_120_seconds_gets_its_429() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c4_3_a_raised_ceiling_waits_and_retries() {
+async fn a_raised_ceiling_waits_and_retries() {
     let script = two_minutes();
     let api = Data::new()
         .with_transport(script.clone())
@@ -73,7 +73,7 @@ async fn c4_3_a_raised_ceiling_waits_and_retries() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c4_3_a_raised_ceiling_ends_the_retries_before_the_call_timeout() {
+async fn a_raised_ceiling_ends_the_retries_before_the_call_timeout() {
     let script = two_minutes();
     let api = Data::new()
         .with_transport(script.clone())
@@ -98,7 +98,7 @@ async fn c4_3_a_raised_ceiling_ends_the_retries_before_the_call_timeout() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_a_raised_ceiling_meets_the_limit_and_its_max_hold_on_each_try() {
+async fn a_raised_ceiling_meets_the_limit_and_its_max_hold_on_each_try() {
     // The 429 holds the limit for 120 s; the retry's wait covers it, so the second try
     // passes the limit as soon as it is made.
     let script = two_minutes();
@@ -134,7 +134,7 @@ async fn c11_7_a_raised_ceiling_meets_the_limit_and_its_max_hold_on_each_try() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c4_3_a_caller_that_cancels_during_the_long_wait_sends_nothing_more() {
+async fn a_caller_that_cancels_during_the_long_wait_sends_nothing_more() {
     let script = two_minutes();
     let api = Data::new()
         .with_transport(script.clone())
@@ -149,7 +149,7 @@ async fn c4_3_a_caller_that_cancels_during_the_long_wait_sends_nothing_more() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c4_3_a_zero_ceiling_retries_an_asked_wait_of_zero_and_no_positive_one() {
+async fn a_zero_ceiling_retries_an_asked_wait_of_zero_and_no_positive_one() {
     // A rule asks for no wait: that is retried, after the random part alone.
     let script = Script::new();
     script.answer(418);
@@ -183,7 +183,7 @@ async fn c4_3_a_zero_ceiling_retries_an_asked_wait_of_zero_and_no_positive_one()
 }
 
 #[tokio::test(start_paused = true)]
-async fn c4_3_a_wait_the_timer_cannot_represent_ends_the_retries_whatever_the_ceiling() {
+async fn a_wait_the_timer_cannot_represent_ends_the_retries_whatever_the_ceiling() {
     let script = Script::new();
     script
         .answer(429)
@@ -202,7 +202,7 @@ async fn c4_3_a_wait_the_timer_cannot_represent_ends_the_retries_whatever_the_ce
 }
 
 #[tokio::test(start_paused = true)]
-async fn c4_3_a_wait_beyond_the_timer_s_milliseconds_ends_the_retries() {
+async fn a_wait_beyond_the_timer_s_milliseconds_ends_the_retries() {
     use futures_util::FutureExt;
     // It fits an Instant, but not the timer's 64-bit count of milliseconds.
     let wait = sec(u64::MAX / 1000 + 1);
@@ -231,7 +231,7 @@ async fn c4_3_a_wait_beyond_the_timer_s_milliseconds_ends_the_retries() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c4_3_a_deadline_past_the_timer_s_range_ends_the_retries_instead_of_firing_early() {
+async fn a_deadline_past_the_timer_s_range_ends_the_retries_instead_of_firing_early() {
     use futures_util::FutureExt;
     // At this age of the runtime, even 120 s more is past the last millisecond the timer counts.
     tokio::time::advance(sec(u64::MAX / 1000 + 3)).await;
@@ -258,7 +258,7 @@ async fn c4_3_a_deadline_past_the_timer_s_range_ends_the_retries_instead_of_firi
 }
 
 #[tokio::test(start_paused = true)]
-async fn c4_3_a_wait_longer_than_the_runtime_s_longest_sleep_ends_the_retries() {
+async fn a_wait_longer_than_the_runtime_s_longest_sleep_ends_the_retries() {
     use futures_util::FutureExt;
     // A runtime one second old; a wait that 64 bits of milliseconds hold, but far longer than
     // the longest sleep the runtime documents (68,719,476,734 ms, about 2.2 years).

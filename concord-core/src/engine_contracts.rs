@@ -44,7 +44,7 @@ fn broken(status: u16) -> reqwest::Response {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c5_3_a_failed_non_2xx_body_binding_is_refused_with_bounded_evidence() {
+async fn a_failed_non_2xx_body_binding_is_refused_with_bounded_evidence() {
     for (status, body) in [
         (302, "".to_owned()),
         (429, "bad".to_owned()),
@@ -85,7 +85,7 @@ async fn c5_3_a_failed_non_2xx_body_binding_is_refused_with_bounded_evidence() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c5_3_a_reader_that_declines_before_reading_still_keeps_refusal_evidence() {
+async fn a_reader_that_declines_before_reading_still_keeps_refusal_evidence() {
     struct Strict;
     impl Reader<Bytes> for Strict {
         async fn read(&self, _: Incoming) -> Result<Bytes, ReadError> {
@@ -107,7 +107,7 @@ async fn c5_3_a_reader_that_declines_before_reading_still_keeps_refusal_evidence
 }
 
 #[tokio::test(start_paused = true)]
-async fn c5_3_successful_bindings_and_explicit_arm_failures_keep_their_meaning() {
+async fn successful_bindings_and_explicit_arm_failures_keep_their_meaning() {
     let value: Result<_, Error<String>> =
         read_body(&Binary(100), crate::reply(429, "valid"), &info()).await;
     assert_eq!(value.unwrap(), "valid");
@@ -135,7 +135,7 @@ async fn c5_3_successful_bindings_and_explicit_arm_failures_keep_their_meaning()
 }
 
 #[tokio::test(start_paused = true)]
-async fn c4_2_standard_retry_retries_429_whatever_its_body() {
+async fn standard_retry_retries_429_whatever_its_body() {
     for mode in 0..5 {
         let tries = Arc::new(AtomicUsize::new(0));
         let count = tries.clone();
@@ -185,7 +185,7 @@ async fn c4_2_standard_retry_retries_429_whatever_its_body() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c5_7_a_bound_refusal_survives_total_clock_cancellation() {
+async fn a_bound_refusal_survives_total_clock_cancellation() {
     let core = Core::<()>::default()
         .with_timeout(Duration::from_secs(1))
         .with_transport(crate::fake(|_| {
@@ -225,7 +225,7 @@ async fn c5_7_a_bound_refusal_survives_total_clock_cancellation() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c5_10_stream_error_converts_with_question_mark_for_every_problem_type() {
+async fn stream_error_converts_with_question_mark_for_every_problem_type() {
     async fn consume<P>(mut stream: ByteStream) -> Result<(), Error<P>> {
         while stream.try_next().await?.is_some() {}
         Ok(())
@@ -270,7 +270,7 @@ impl Transport for Silent {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c7_6_idle_text_names_the_phase_and_the_winning_setting() {
+async fn idle_text_names_the_phase_and_the_winning_setting() {
     for (client, description, call, seconds, hint) in [
         (None, None, None, 30, "with_idle_timeout changes it"),
         (Some(4), None, None, 4, "with_idle_timeout changes it"),
@@ -356,7 +356,7 @@ async fn c7_6_idle_text_names_the_phase_and_the_winning_setting() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c5_4_an_announced_excess_keeps_no_body_or_state_and_never_polls() {
+async fn an_announced_excess_keeps_no_body_or_state_and_never_polls() {
     let polls = Arc::new(AtomicUsize::new(0));
     let count = polls.clone();
     let response = crate::reply_with(
@@ -375,7 +375,7 @@ async fn c5_4_an_announced_excess_keeps_no_body_or_state_and_never_polls() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c6_3_details_print_the_complete_cut_and_interrupted_body_in_words() {
+async fn details_print_the_complete_cut_and_interrupted_body_in_words() {
     for (body, kept, text) in [
         (vec![b'x'; 18], Kept::Complete, "body (complete, 18 bytes)"),
         (vec![b'x'; 64 * KIB], Kept::Cut, "body (cut at 64 KiB)"),
@@ -399,7 +399,7 @@ async fn c6_3_details_print_the_complete_cut_and_interrupted_body_in_words() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c5_2_empty_decode_names_emptiness_and_only_a_present_wrong_label() {
+async fn empty_decode_names_emptiness_and_only_a_present_wrong_label() {
     for (body, label, note) in [
         ("", None, "the body is empty"),
         (
@@ -429,7 +429,7 @@ async fn c5_2_empty_decode_names_emptiness_and_only_a_present_wrong_label() {
 }
 
 #[test]
-fn c2_10_an_invalid_replacement_base_names_with_base_only_on_that_failure() {
+fn an_invalid_replacement_base_names_with_base_only_on_that_failure() {
     let core = Core::<()>::default().with_base("not a base");
     let error = draft()
         .finish(&core, &Options::default(), "client.get")

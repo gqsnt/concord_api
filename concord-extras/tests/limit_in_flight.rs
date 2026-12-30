@@ -1,4 +1,4 @@
-//! Contracts for calls in flight for each key of a bucket, using scripted HTTP and virtual time.
+//! Calls in flight for each key of a bucket, using scripted HTTP and virtual time.
 #![cfg(feature = "limit")]
 // Test fixtures intentionally fail on invalid URLs, headers or error types.
 #![allow(clippy::unwrap_used)]
@@ -67,7 +67,7 @@ fn times(script: &Script, start: Instant, expected: &[u64]) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_a_full_key_waits_and_holds_nothing_in_another_bucket() {
+async fn a_full_key_waits_and_holds_nothing_in_another_bucket() {
     let script = Script::new();
     script.answer(200).body("held").stall();
     for _ in 0..2 {
@@ -92,7 +92,7 @@ async fn c11_7_a_full_key_waits_and_holds_nothing_in_another_bucket() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_a_place_is_released_when_the_body_ends_fails_or_is_dropped() {
+async fn a_place_is_released_when_the_body_ends_fails_or_is_dropped() {
     // Read to the end.
     let script = Script::new();
     script.answer(200).body("first");
@@ -140,7 +140,7 @@ async fn c11_7_a_place_is_released_when_the_body_ends_fails_or_is_dropped() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_a_place_is_released_by_a_failed_send_and_a_dropped_call() {
+async fn a_place_is_released_by_a_failed_send_and_a_dropped_call() {
     let script = Script::new();
     script.fail(TransportError::connect()).after(sec(1));
     script.never();
@@ -171,7 +171,7 @@ async fn c11_7_a_place_is_released_by_a_failed_send_and_a_dropped_call() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_a_full_key_fails_at_max_hold_with_the_existing_error() {
+async fn a_full_key_fails_at_max_hold_with_the_existing_error() {
     let script = Script::new();
     script.answer(200).body("held").stall();
     script.answer(200);
@@ -205,7 +205,7 @@ async fn c11_7_a_full_key_fails_at_max_hold_with_the_existing_error() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_a_bucket_with_only_a_cap_admits_up_to_its_cap_at_once() {
+async fn a_bucket_with_only_a_cap_admits_up_to_its_cap_at_once() {
     let script = Script::new();
     for _ in 0..4 {
         script.answer(200).after(sec(5));
@@ -225,7 +225,7 @@ async fn c11_7_a_bucket_with_only_a_cap_admits_up_to_its_cap_at_once() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_bucket_that_learns_still_waits_for_its_first_head_under_a_cap() {
+async fn a_bucket_that_learns_still_waits_for_its_first_head_under_a_cap() {
     let script = Script::new();
     for _ in 0..3 {
         script.answer(200).after(sec(5));
@@ -250,7 +250,7 @@ async fn c11_5_a_bucket_that_learns_still_waits_for_its_first_head_under_a_cap()
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_a_zero_cap_is_refused_for_the_whole_policy_before_any_callback() {
+async fn a_zero_cap_is_refused_for_the_whole_policy_before_any_callback() {
     let script = Script::new();
     script.answer(200);
     let keys = Arc::new(AtomicUsize::new(0));
@@ -275,7 +275,7 @@ async fn c11_7_a_zero_cap_is_refused_for_the_whole_policy_before_any_callback() 
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_6_keys_with_calls_in_flight_refuse_the_next_new_key_at_once() {
+async fn keys_with_calls_in_flight_refuse_the_next_new_key_at_once() {
     let script = Script::new();
     for _ in 0..1024 {
         script.answer(200).body("held").stall();
@@ -298,7 +298,7 @@ async fn c11_6_keys_with_calls_in_flight_refuse_the_next_new_key_at_once() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_4_a_retried_attempt_takes_a_new_place_and_nothing_is_sent_twice() {
+async fn a_retried_attempt_takes_a_new_place_and_nothing_is_sent_twice() {
     let script = Script::new();
     script.answer(503).body("busy");
     script.answer(200).body("held").stall();
@@ -333,7 +333,7 @@ async fn c11_4_a_retried_attempt_takes_a_new_place_and_nothing_is_sent_twice() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_7_a_call_in_two_capped_buckets_gives_back_both_places() {
+async fn a_call_in_two_capped_buckets_gives_back_both_places() {
     let script = Script::new();
     script.answer(200).body("first").stall();
     script.answer(200).body("next");

@@ -1,4 +1,4 @@
-//! C5.6/C5.11 buffering budgets and early termination, with lazy chunk allocation.
+//! Buffering budgets and early termination, with lazy chunk allocation.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 use concord_core::{
     __private::read_body,
@@ -24,8 +24,7 @@ impl Reader<Bytes> for Buffered {
 proptest! {
     #![proptest_config(ProptestConfig{failure_persistence:None,..Default::default()})]
     #[test]
-    /// Also proves C5.11.
-    fn c5_6_buffering_stops_at_limit_and_keeps_bounded_capacity(
+    fn buffering_stops_at_limit_and_keeps_bounded_capacity(
         lengths in proptest::collection::vec(prop_oneof![0usize..8192,Just(65537)],0..20),
         limit in 0usize..131073,announced in prop::option::of(0u64..262144),
     ){
@@ -131,7 +130,7 @@ proptest! {
 use futures_util::StreamExt as _;
 
 #[tokio::test]
-async fn c5_4_a_single_frame_is_returned_without_copying() {
+async fn a_single_frame_is_returned_without_copying() {
     let frame = Bytes::from(vec![b'x'; 1024 * 1024]);
     let pointer = frame.as_ptr();
     for announced in [None, Some(frame.len())] {
@@ -152,7 +151,7 @@ async fn c5_4_a_single_frame_is_returned_without_copying() {
 }
 
 #[tokio::test]
-async fn c5_4_joining_reserves_the_announced_size_within_the_64_kib_floor() {
+async fn joining_reserves_the_announced_size_within_the_64_kib_floor() {
     let source =
         stream::iter((0..3).map(|_| Ok::<_, std::io::Error>(Bytes::from(vec![b'x'; 1000]))));
     let mut response = http::Response::new(concord_core::reqwest::Body::wrap_stream(source));
@@ -165,7 +164,7 @@ async fn c5_4_joining_reserves_the_announced_size_within_the_64_kib_floor() {
 }
 
 #[tokio::test]
-async fn c5_4_an_unrepresentable_announced_allocation_remains_a_body_error() {
+async fn an_unrepresentable_announced_allocation_remains_a_body_error() {
     let source = stream::iter([
         Ok::<_, std::io::Error>(Bytes::from_static(b"a")),
         Ok(Bytes::from_static(b"b")),

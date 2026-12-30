@@ -1,0 +1,13 @@
+error: `read` is declared in both parts `one` and `two`
+       label: the statements of a part count as this node's own
+       help: combine the conflicting declarations of these parts, keeping the intended values and input placements, or use compatible parts
+ --> tests/ui/fail/part_conflict/read_parts.rs:2:138
+  |
+2 | ... { read Reader; } part two() { read Reader; } GET fetch(..one,..two); }
+  |                                                                  ^^^^^
+
+error: part `one` declares it here
+ --> tests/ui/fail/part_conflict/read_parts.rs:2:79
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; part one() { read Reader; } part two() { read Reader; } GET fetch(.....
+  |                                                                               ^^^^

@@ -1,4 +1,4 @@
-//! C11.8–C11.10 and C11.13: framing and ending a typed stream are independent of chunk boundaries.
+//! Framing and ending a typed stream are independent of chunk boundaries.
 
 // PANIC-SAFETY: Generated indices and test helpers belong to a test executable; failures report a case.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
@@ -620,7 +620,7 @@ fn body(format: Format) -> impl Strategy<Value = Vec<u8>> {
 }
 
 #[test]
-fn c11_13_typed_records_follow_their_framing_and_ending() {
+fn typed_records_follow_their_framing_and_ending() {
     let mut runner = TestRunner::new(ProptestConfig {
         cases: 512,
         failure_persistence: None,
@@ -662,7 +662,7 @@ fn c11_13_typed_records_follow_their_framing_and_ending() {
 }
 
 #[test]
-fn c11_13_each_ending_survives_every_two_chunk_split() -> TestCaseResult {
+fn each_ending_survives_every_two_chunk_split() -> TestCaseResult {
     let runtime = runtime();
     for (format, prefix) in [
         (Format::Lines, "\r\nskip\né\r\n"),
@@ -798,7 +798,7 @@ async fn check_marker(records: &mut Records, format: Format) -> TestCaseResult {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_10_final_frame_releases_the_place_before_buffered_records_are_read() {
+async fn final_frame_releases_the_place_before_buffered_records_are_read() {
     for format in [Format::Lines, Format::Events] {
         let script = Script::new();
         let body: Vec<u8> = ["one", "two", "three"]
@@ -829,7 +829,7 @@ async fn c11_10_final_frame_releases_the_place_before_buffered_records_are_read(
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_8_zero_bound_admits_only_the_empty_crlf_record() {
+async fn zero_bound_admits_only_the_empty_crlf_record() {
     for (limit, wire) in [(0, "\r"), (1, "x\r\n")] {
         let mut raw: RecordStream<()> = JsonLines::new(limit)
             .read(Incoming::new(concord::reply(200, wire)))

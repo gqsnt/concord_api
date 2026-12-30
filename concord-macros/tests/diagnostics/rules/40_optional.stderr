@@ -1,7 +1,0 @@
-error: middleware cannot use the optional client input `rate`
-       label: middleware is constructed in `new`, before optional inputs are set
-       help: declare `rate: u16`, without `?`
- --> tests/diagnostics/rules/40_optional.rs:2:82
-  |
-2 |     client Workshop(rate?: u16) { base "https://workshop.test"; middleware Quota(rate); GET fetch(); }
-  |                                                                                  ^^^^

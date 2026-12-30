@@ -1,7 +1,0 @@
-error: a short entry in `headers` cannot use a name with `_`
-       label: this entry would send a header named `trace_id`
-       help: write `"trace-id" = trace_id;`
- --> tests/diagnostics/rules/41_short_header.rs:2:106
-  |
-2 |     client Workshop { base "https://workshop.test"; read Reader; GET fetch(trace_id: String) { headers { trace_id; } } }
-  |                                                                                                          ^^^^^^^^

@@ -1,4 +1,4 @@
-//! C2.4 Serde's data model at every text placement, including recursive values.
+//! Serde's data model at every text placement, including recursive values.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 use concord_core::{
     __private::{Core, Draft, Options, Piece},
@@ -310,7 +310,7 @@ fn failure(expected: &Shape, place: u8) -> Option<String> {
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
-    fn c2_4_nested_serde_values_are_accepted_or_the_right_build_error(value in data()) {
+    fn nested_serde_values_are_accepted_or_the_right_build_error(value in data()) {
         let mut expected = shape(&value, true);
         if matches!(expected, Shape::One(_) | Shape::List(_)) {
             let reference = request(&value, 4).unwrap();
@@ -366,7 +366,7 @@ impl Serialize for Deep {
     }
 }
 #[test]
-fn c2_4_depth_child() {
+fn depth_child() {
     if let Ok(depth) = std::env::var("CONCORD_PROP_DEPTH") {
         let depth: usize = depth.parse().unwrap();
         let mut d = Draft::new(Method::GET);
@@ -389,7 +389,7 @@ fn probe(depth: usize) -> bool {
     std::process::Command::new("bash")
         .args(["-c", "ulimit -c 0\nexec \"$@\"", "props-depth"])
         .arg(std::env::current_exe().unwrap())
-        .args(["--exact", "c2_4_depth_child", "--nocapture"])
+        .args(["--exact", "depth_child", "--nocapture"])
         .env("CONCORD_PROP_DEPTH", depth.to_string())
         .env("RUST_BACKTRACE", "0")
         .current_dir(std::env::current_exe().unwrap().parent().unwrap())
@@ -402,7 +402,7 @@ proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
 
-    fn c2_4_serde_option_depth_never_overflows(depth in 0usize..131073){
+    fn serde_option_depth_never_overflows(depth in 0usize..131073){
         prop_assert!(
             probe(depth),
             "Some nesting depth {} overflows the engine stack",
@@ -413,7 +413,7 @@ proptest! {
 
 #[test]
 
-fn c2_4_regression_deep_some_stack_overflow() {
+fn deep_some_stack_overflow() {
     // 16294 was the smallest observed shrink; the threshold varies with the
     // feature build and thread stack layout. Keep a stable larger witness too.
     for depth in [16_294, 32_768] {
@@ -423,13 +423,13 @@ fn c2_4_regression_deep_some_stack_overflow() {
 proptest! {
     #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
     #[test]
-    fn c2_4_bounded_option_depth_never_panics(depth in 0usize..1025){
+    fn bounded_option_depth_never_panics(depth in 0usize..1025){
         assert!(probe(depth));
     }
 }
 
 #[test]
-fn c2_4_the_depth_limit_applies_at_every_text_placement_and_in_lists() {
+fn the_depth_limit_applies_at_every_text_placement_and_in_lists() {
     #[derive(serde::Serialize)]
     struct Newtype<T>(T);
     for depth in [127, 128, 129, 32_768] {

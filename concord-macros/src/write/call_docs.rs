@@ -139,17 +139,17 @@ mod tests {
     fn authored_type_names_render_as_public_signatures() -> Result<(), Box<dyn std::error::Error>> {
         let package = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let repo = package.parent().ok_or("missing workspace directory")?;
-        let work = repo.join("target/call-hygiene-doc");
+        let work = repo.join("target/authored-type-names");
         fs::create_dir_all(work.join("src"))?;
         fs::copy(
-            package.join("tests/accepted/authored_type_names.rs"),
+            package.join("tests/ui/pass/authored_type_names.rs"),
             work.join("src/lib.rs"),
         )?;
         fs::write(
             work.join("Cargo.toml"),
             format!(
                 r#"[package]
-name = "call_hygiene_doc"
+name = "authored_type_names"
 version = "0.0.0"
 edition = "2021"
 [dependencies]
@@ -172,8 +172,9 @@ concord = {{ package = "concord-api", path = {:?} }}
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        let page =
-            fs::read_to_string(work.join("target/doc/call_hygiene_doc/hygiene/struct.Call.html"))?;
+        let page = fs::read_to_string(
+            work.join("target/doc/authored_type_names/hygiene/struct.Call.html"),
+        )?;
         for (method, text) in [
             ("send", "send(self) -> Sending<E::Value, String>"),
             (

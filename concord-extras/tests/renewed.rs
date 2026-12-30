@@ -97,7 +97,7 @@ fn assert_attempts(script: &Script, attempts: &[u32]) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_2_after_401_does_not_retry_other_client_errors() {
+async fn after_401_does_not_retry_other_client_errors() {
     for status in [403, 404, 429] {
         let tokens = Script::new();
         let api = Script::new();
@@ -135,7 +135,7 @@ fn assert_redacted(error: &(dyn std::error::Error + 'static), secret: &str) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_shares_one_bounded_flight_beyond_resource_idle_timeout() {
+async fn renewed_shares_one_bounded_flight_beyond_resource_idle_timeout() {
     let tokens = Script::new();
     mint(&tokens, 3);
     let api = Script::new();
@@ -157,7 +157,7 @@ async fn c11_3_renewed_shares_one_bounded_flight_beyond_resource_idle_timeout() 
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_expires_on_virtual_time_and_early_margin() {
+async fn renewed_expires_on_virtual_time_and_early_margin() {
     let tokens = Script::new();
     mint(&tokens, 1);
     let api = Script::new();
@@ -180,7 +180,7 @@ async fn c11_3_renewed_expires_on_virtual_time_and_early_margin() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_2_renewed_stale_401_keeps_new_generation() {
+async fn renewed_stale_401_keeps_new_generation() {
     let tokens = Script::new();
     mint(&tokens, 2);
     let api = Script::new();
@@ -208,7 +208,7 @@ async fn c11_2_renewed_stale_401_keeps_new_generation() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_2_renewed_returns_401_unchanged_without_middleware_resend() {
+async fn renewed_returns_401_unchanged_without_middleware_resend() {
     let tokens = Script::new();
     let api = Script::new();
     api.answer(401)
@@ -235,7 +235,7 @@ async fn c11_2_renewed_returns_401_unchanged_without_middleware_resend() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_2_renewed_retries_only_through_engine_and_stops_after_second_401() {
+async fn renewed_retries_only_through_engine_and_stops_after_second_401() {
     let tokens = Script::new();
     mint(&tokens, 0);
     let api = Script::new();
@@ -256,7 +256,7 @@ async fn c11_2_renewed_retries_only_through_engine_and_stops_after_second_401() 
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_2_renewed_after_401_composes_with_policy_budget_and_veto() {
+async fn renewed_after_401_composes_with_policy_budget_and_veto() {
     for (statuses, policy, expected) in [
         (
             vec![401, 503, 200],
@@ -302,7 +302,7 @@ async fn c11_2_renewed_after_401_composes_with_policy_budget_and_veto() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_2_renewed_post_requires_marking_or_not_applied_on() {
+async fn renewed_post_requires_marking_or_not_applied_on() {
     for mode in 0..3 {
         let tokens = Script::new();
         mint(&tokens, 0);
@@ -348,7 +348,7 @@ async fn c11_2_renewed_post_requires_marking_or_not_applied_on() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_2_renewed_one_shot_body_is_never_resent() {
+async fn renewed_one_shot_body_is_never_resent() {
     let tokens = Script::new();
     let api = Script::new();
     api.answer(401).read_upload();
@@ -371,7 +371,7 @@ async fn c11_2_renewed_one_shot_body_is_never_resent() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_failure_shares_and_preserves_token_endpoint_cause_then_tries_again() {
+async fn renewed_failure_shares_and_preserves_token_endpoint_cause_then_tries_again() {
     let tokens = Script::new();
     tokens
         .answer(500)
@@ -409,7 +409,7 @@ async fn c11_3_renewed_failure_shares_and_preserves_token_endpoint_cause_then_tr
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_timeout_is_shared_and_next_call_starts_another() {
+async fn renewed_timeout_is_shared_and_next_call_starts_another() {
     let tokens = Script::new();
     tokens.never();
     mint(&tokens, 0);
@@ -447,7 +447,7 @@ impl Drop for Dropped {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_last_drop_ends_renewal_and_next_call_starts_another() {
+async fn renewed_last_drop_ends_renewal_and_next_call_starts_another() {
     let tokens = Script::new();
     mint(&tokens, 3);
     mint(&tokens, 3);
@@ -485,7 +485,7 @@ async fn c11_3_renewed_last_drop_ends_renewal_and_next_call_starts_another() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_drop_leaves_other_waiters_and_no_parked_work() {
+async fn renewed_drop_leaves_other_waiters_and_no_parked_work() {
     let tokens = Script::new();
     mint(&tokens, 3);
     mint(&tokens, 3);
@@ -523,7 +523,7 @@ async fn c11_3_renewed_drop_leaves_other_waiters_and_no_parked_work() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_call_timeout_spans_401_renewal_and_second_transport_wait() {
+async fn renewed_call_timeout_spans_401_renewal_and_second_transport_wait() {
     let tokens = Script::new();
     mint(&tokens, 1);
     let api = Script::new();
@@ -558,7 +558,7 @@ async fn c11_3_renewed_call_timeout_spans_401_renewal_and_second_transport_wait(
 }
 
 #[test]
-fn c11_1_renewed_debug_is_the_literal_redacted_name() {
+fn renewed_debug_is_the_literal_redacted_name() {
     let tokens = Script::new();
     let auth = renewed(&tokens)
         .with_token(initial("PRIVATE_ACCESS_TOKEN", 100))
@@ -568,7 +568,7 @@ fn c11_1_renewed_debug_is_the_literal_redacted_name() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_renews_at_exactly_the_early_margin() {
+async fn renewed_renews_at_exactly_the_early_margin() {
     let tokens = Script::new();
     mint(&tokens, 0);
     let api = Script::new();
@@ -584,7 +584,7 @@ async fn c11_3_renewed_renews_at_exactly_the_early_margin() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_resource_idle_timeout_starts_after_renewal() {
+async fn renewed_resource_idle_timeout_starts_after_renewal() {
     let tokens = Script::new();
     mint(&tokens, 3);
     let api = Script::new();
@@ -604,7 +604,7 @@ async fn c11_3_renewed_resource_idle_timeout_starts_after_renewal() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_1_renewed_rejects_other_origin_before_renewal() {
+async fn renewed_rejects_other_origin_before_renewal() {
     for origin in [
         "http://data.test",
         "https://other.test",
@@ -623,7 +623,7 @@ async fn c11_1_renewed_rejects_other_origin_before_renewal() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_1_renewed_base_prefix_scopes_only_origin_including_default_port() {
+async fn renewed_base_prefix_scopes_only_origin_including_default_port() {
     let tokens = Script::new();
     mint(&tokens, 0);
     let api = Script::new();
@@ -657,7 +657,7 @@ async fn c11_1_renewed_base_prefix_scopes_only_origin_including_default_port() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_1_renewed_custom_header_is_sensitive_and_seed_rechecks_final_configuration() {
+async fn renewed_custom_header_is_sensitive_and_seed_rechecks_final_configuration() {
     let tokens = Script::new();
     let api = Script::new();
     api.answer(200).body("ok");
@@ -676,7 +676,7 @@ async fn c11_1_renewed_custom_header_is_sensitive_and_seed_rechecks_final_config
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_1_renewed_snapshots_secret_aliases_and_notification_input() {
+async fn renewed_snapshots_secret_aliases_and_notification_input() {
     let secret = Secret::new("old-secret");
     let alias = secret.clone();
     let tokens = Script::new();
@@ -711,7 +711,7 @@ async fn c11_1_renewed_snapshots_secret_aliases_and_notification_input() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_notification_precedes_publication_once_and_seed_never_notifies() {
+async fn renewed_notification_precedes_publication_once_and_seed_never_notifies() {
     let tokens = Script::new();
     mint(&tokens, 2);
     let api = Script::new();
@@ -757,7 +757,7 @@ async fn c11_3_renewed_notification_precedes_publication_once_and_seed_never_not
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_panics_fail_all_waiters_without_hanging_and_can_try_again() {
+async fn renewed_panics_fail_all_waiters_without_hanging_and_can_try_again() {
     // Exercise panic both when the callback is invoked and when its future is polled.
     for synchronous in [false, true] {
         let calls = Arc::new(AtomicUsize::new(0));
@@ -808,7 +808,7 @@ async fn c11_3_renewed_panics_fail_all_waiters_without_hanging_and_can_try_again
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_1_renewed_never_prints_secrets_on_header_decoder_and_notification_failures() {
+async fn renewed_never_prints_secrets_on_header_decoder_and_notification_failures() {
     for (body, expected) in [
         (
             r#"{"access_token":"bad\nprivate-credential","expires_in":100}"#,
@@ -887,7 +887,7 @@ async fn c11_1_renewed_never_prints_secrets_on_header_decoder_and_notification_f
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_validates_seeds_timeout_and_checked_deadlines() {
+async fn renewed_validates_seeds_timeout_and_checked_deadlines() {
     assert!(matches!(
         AccessToken::expires_in("zero", Duration::ZERO),
         Err(RenewalError::Expired)
@@ -937,7 +937,7 @@ async fn c11_3_renewed_validates_seeds_timeout_and_checked_deadlines() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_retains_only_current_token_and_one_flight() {
+async fn renewed_retains_only_current_token_and_one_flight() {
     struct Live(Arc<AtomicUsize>);
     impl Drop for Live {
         fn drop(&mut self) {
@@ -1031,7 +1031,7 @@ async fn c11_3_renewed_retains_only_current_token_and_one_flight() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_direct_recursive_wait_is_refused_before_sending() {
+async fn renewed_direct_recursive_wait_is_refused_before_sending() {
     let holder = Arc::new(OnceLock::<DataApi>::new());
     let weak = Arc::downgrade(&holder);
     let auth = Renewed::new(&base(), move || {
@@ -1058,7 +1058,7 @@ async fn c11_3_renewed_direct_recursive_wait_is_refused_before_sending() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_default_timeout_is_thirty_seconds_and_drops_work() {
+async fn renewed_default_timeout_is_thirty_seconds_and_drops_work() {
     let calls = Arc::new(AtomicUsize::new(0));
     let drops = Arc::new(AtomicUsize::new(0));
     let auth = Renewed::new(&base(), {
@@ -1096,7 +1096,7 @@ async fn c11_3_renewed_default_timeout_is_thirty_seconds_and_drops_work() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_clones_share_seed_and_configuration() {
+async fn renewed_clones_share_seed_and_configuration() {
     let tokens = Script::new();
     let auth = renewed(&tokens);
     let configured = auth
@@ -1116,7 +1116,7 @@ async fn c11_3_renewed_clones_share_seed_and_configuration() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_1_renewed_invalid_final_header_configuration_preserves_safe_cause() {
+async fn renewed_invalid_final_header_configuration_preserves_safe_cause() {
     let tokens = Script::new();
     let api = Script::new();
     let auth = renewed(&tokens)
@@ -1138,7 +1138,7 @@ async fn c11_1_renewed_invalid_final_header_configuration_preserves_safe_cause()
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_1_renewed_full_header_map_fails_without_panicking_or_sending() {
+async fn renewed_full_header_map_fails_without_panicking_or_sending() {
     let tokens = Script::new();
     let api = Script::new();
     let auth = renewed(&tokens)
@@ -1173,7 +1173,7 @@ async fn c11_1_renewed_full_header_map_fails_without_panicking_or_sending() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_accepts_seeds_inside_margin_in_either_builder_order() {
+async fn renewed_accepts_seeds_inside_margin_in_either_builder_order() {
     for margin_first in [false, true] {
         for margin in [seconds(10), seconds(20)] {
             let tokens = Script::new();
@@ -1206,7 +1206,7 @@ async fn c11_3_renewed_accepts_seeds_inside_margin_in_either_builder_order() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_seed_acceptance_defers_header_and_policy_checks_in_either_order() {
+async fn renewed_seed_acceptance_defers_header_and_policy_checks_in_either_order() {
     for configure_first in [false, true] {
         for invalid_header in [false, true] {
             let tokens = Script::new();
@@ -1247,7 +1247,7 @@ async fn c11_3_renewed_seed_acceptance_defers_header_and_policy_checks_in_either
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_expired_seeds_are_refused_regardless_of_builder_order() {
+async fn renewed_expired_seeds_are_refused_regardless_of_builder_order() {
     for configure_first in [false, true] {
         let tokens = Script::new();
         let expired = initial("seed-secret", 1);
@@ -1267,7 +1267,7 @@ async fn c11_3_renewed_expired_seeds_are_refused_regardless_of_builder_order() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_short_renewal_tokens_fail_all_waiters_and_allow_another_renewal() {
+async fn renewed_short_renewal_tokens_fail_all_waiters_and_allow_another_renewal() {
     for lifetime in [9, 10] {
         let tokens = Script::new();
         tokens.answer(200).after(seconds(2)).body(format!(
@@ -1302,7 +1302,7 @@ async fn c11_3_renewed_short_renewal_tokens_fail_all_waiters_and_allow_another_r
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_late_waiter_renews_before_sending_an_expired_token() {
+async fn late_waiter_renews_before_sending_an_expired_token() {
     let tokens = Script::new();
     tokens
         .answer(200)
@@ -1328,7 +1328,7 @@ async fn c11_3_late_waiter_renews_before_sending_an_expired_token() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_elapsed_deadline_wins_over_ready_renewal_work() {
+async fn elapsed_deadline_wins_over_ready_renewal_work() {
     let tokens = Script::new();
     mint(&tokens, 2);
     mint(&tokens, 0);
@@ -1363,7 +1363,7 @@ async fn c11_3_elapsed_deadline_wins_over_ready_renewal_work() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_2_late_waiter_does_not_reuse_a_rejected_shared_token() {
+async fn late_waiter_does_not_reuse_a_rejected_shared_token() {
     let tokens = Script::new();
     mint(&tokens, 1);
     tokens
@@ -1388,7 +1388,7 @@ async fn c11_2_late_waiter_does_not_reuse_a_rejected_shared_token() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_late_waiter_rechecks_the_early_margin() {
+async fn late_waiter_rechecks_the_early_margin() {
     let tokens = Script::new();
     tokens
         .answer(200)
@@ -1413,7 +1413,7 @@ async fn c11_3_late_waiter_rechecks_the_early_margin() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_deadline_is_rechecked_after_author_callbacks() {
+async fn deadline_is_rechecked_after_author_callbacks() {
     for in_formatter in [false, true] {
         let tokens = Script::new();
         mint(&tokens, 0);
@@ -1461,7 +1461,7 @@ async fn c11_3_deadline_is_rechecked_after_author_callbacks() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_deadline_wins_at_the_exact_boundary() {
+async fn deadline_wins_at_the_exact_boundary() {
     let tokens = Script::new();
     mint(&tokens, 1);
     let api = Script::new();
@@ -1482,7 +1482,7 @@ async fn c11_3_deadline_wins_at_the_exact_boundary() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewal_error_find_reaches_the_typed_error_and_its_cause() {
+async fn renewal_error_find_reaches_the_typed_error_and_its_cause() {
     struct Wrapped(concord::Error<()>);
     impl std::fmt::Debug for Wrapped {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1523,7 +1523,7 @@ async fn c11_3_renewal_error_find_reaches_the_typed_error_and_its_cause() {
 }
 
 #[test]
-fn c11_1_renewal_errors_display_sentences_without_values() {
+fn renewal_errors_display_sentences_without_values() {
     for (error, message) in [
         (
             RenewalError::failed(std::io::Error::other("private-cause")),
@@ -1563,7 +1563,7 @@ fn c11_1_renewal_errors_display_sentences_without_values() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_header_retirement_rechecks_lifetime_before_sending() {
+async fn header_retirement_rechecks_lifetime_before_sending() {
     use concord::reqwest::{Request, Response};
     use concord::transport::{Transport, TransportError, TryInfo};
 
@@ -1661,7 +1661,7 @@ async fn c11_3_header_retirement_rechecks_lifetime_before_sending() {
 }
 
 #[test]
-fn c11_3_renewal_error_find_stops_at_a_self_cycle() {
+fn renewal_error_find_stops_at_a_self_cycle() {
     #[derive(Debug)]
     struct Cycle(std::cell::Cell<usize>);
     impl std::fmt::Display for Cycle {
@@ -1684,7 +1684,7 @@ fn c11_3_renewal_error_find_stops_at_a_self_cycle() {
 }
 
 #[test]
-fn c11_3_renewal_error_find_stops_at_a_longer_cycle() {
+fn renewal_error_find_stops_at_a_longer_cycle() {
     #[derive(Debug)]
     struct Cycle {
         next: OnceLock<Arc<Cycle>>,
@@ -1726,7 +1726,7 @@ fn c11_3_renewal_error_find_stops_at_a_longer_cycle() {
 }
 
 #[test]
-fn c11_3_renewal_error_find_finds_a_renewal_error_within_a_source_cycle() {
+fn renewal_error_find_finds_a_renewal_error_within_a_source_cycle() {
     #[derive(Debug)]
     struct Link(OnceLock<Arc<dyn std::error::Error + Send + Sync>>);
     impl std::fmt::Display for Link {
@@ -1753,7 +1753,7 @@ fn c11_3_renewal_error_find_finds_a_renewal_error_within_a_source_cycle() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_3_renewed_treats_a_renewal_not_sent_as_a_failure_and_tries_again() {
+async fn renewed_treats_a_renewal_not_sent_as_a_failure_and_tries_again() {
     let tokens = Script::new();
     tokens.fail(concord::transport::TransportError::blocked());
     mint(&tokens, 0);
@@ -1785,7 +1785,7 @@ fn rejected(seen: &concord_extras::auth::Seen<'_>) -> bool {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_2_renewed_rejection_inside_a_200_renews_the_next_call_without_resending() {
+async fn renewed_rejection_inside_a_200_renews_the_next_call_without_resending() {
     let tokens = Script::new();
     mint(&tokens, 0);
     let api = Script::new();
@@ -1807,7 +1807,7 @@ async fn c11_2_renewed_rejection_inside_a_200_renews_the_next_call_without_resen
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_2_renewed_late_rejection_inside_a_200_keeps_the_newer_token() {
+async fn renewed_late_rejection_inside_a_200_keeps_the_newer_token() {
     let tokens = Script::new();
     mint(&tokens, 0);
     let api = Script::new();
@@ -1924,7 +1924,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_watching_keeps_the_frames_size_and_url_of_a_raw_response() {
+    async fn watching_keeps_the_frames_size_and_url_of_a_raw_response() {
         let polls = Arc::new(AtomicUsize::new(0));
         let calls = Arc::new(AtomicUsize::new(0));
         let transport = concord::fake({
@@ -1955,7 +1955,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_an_empty_watched_response_holds_no_limit_permit() {
+    async fn an_empty_watched_response_holds_no_limit_permit() {
         let api = Script::new();
         api.answer(200);
         api.answer(200).body("next");
@@ -1978,7 +1978,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_a_bounded_reader_refuses_a_watched_body_before_polling_it() {
+    async fn a_bounded_reader_refuses_a_watched_body_before_polling_it() {
         let polls = Arc::new(AtomicUsize::new(0));
         let transport = concord::fake({
             let polls = polls.clone();
@@ -1998,7 +1998,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_a_body_shorter_or_longer_than_announced_rejects_nothing() {
+    async fn a_body_shorter_or_longer_than_announced_rejects_nothing() {
         // A declared length of eight, or only an exact hint of eight, then one byte and a
         // clean end; then a declared length of one and two bytes.
         for (length, hint, bytes) in [
@@ -2045,7 +2045,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_watching_holds_no_more_than_64_kib_of_the_body() {
+    async fn watching_holds_no_more_than_64_kib_of_the_body() {
         let live = Arc::new(AtomicUsize::new(0));
         let transport = concord::fake({
             let live = live.clone();
@@ -2094,7 +2094,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_a_response_from_another_origin_rejects_nothing() {
+    async fn a_response_from_another_origin_rejects_nothing() {
         let renewals = Arc::new(AtomicUsize::new(0));
         let calls = Arc::new(AtomicUsize::new(0));
         let auth = Renewed::new(&base(), {
@@ -2136,7 +2136,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_a_complete_response_without_a_body_is_shown_with_its_headers() {
+    async fn a_complete_response_without_a_body_is_shown_with_its_headers() {
         // A `HEAD` and a `304` announce the length of the representation and carry no
         // body; a `204` carries none either.
         for (head, status, length) in [
@@ -2204,7 +2204,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_a_record_stream_whose_body_has_ended_has_been_shown() {
+    async fn a_record_stream_whose_body_has_ended_has_been_shown() {
         let api = Script::new();
         api.answer(200)
             .header("content-type", "application/x-ndjson")
@@ -2223,7 +2223,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_a_retry_rule_sends_a_rejected_call_again_with_the_renewed_token() {
+    async fn a_retry_rule_sends_a_rejected_call_again_with_the_renewed_token() {
         let api = Script::new();
         api.answer(503).body("rejected");
         api.answer(200).body("ok");
@@ -2265,7 +2265,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_a_head_sent_by_a_lower_layer_is_judged_as_the_request_this_layer_sent() {
+    async fn a_head_sent_by_a_lower_layer_is_judged_as_the_request_this_layer_sent() {
         let sent = Arc::new(AtomicUsize::new(0));
         let transport = concord::fake({
             let sent = sent.clone();
@@ -2320,8 +2320,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_a_successful_connect_with_a_length_and_a_one_byte_205_are_judged_by_their_bytes()
-    {
+    async fn a_successful_connect_with_a_length_and_a_one_byte_205_are_judged_by_their_bytes() {
         // A tunnel's `Content-Length` frames nothing; a `205` never carries a body.
         for (connect, status, length, body, shown) in [
             (true, 201, "8", "", 1),
@@ -2367,7 +2366,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_a_head_that_gives_a_byte_is_not_shown() {
+    async fn a_head_that_gives_a_byte_is_not_shown() {
         let transport = concord::fake(|_| {
             Ok(http::Response::builder()
                 .header("content-length", "1")
@@ -2389,7 +2388,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_a_record_stream_body_can_signal_its_end_only_on_a_later_poll() {
+    async fn a_record_stream_body_can_signal_its_end_only_on_a_later_poll() {
         for read_the_end in [false, true] {
             let transport = concord::fake(|_| {
                 let frames = futures_util::stream::iter([Ok::<_, std::io::Error>(
@@ -2418,7 +2417,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_two_rejections_renew_once_when_the_next_call_needs_the_token() {
+    async fn two_rejections_renew_once_when_the_next_call_needs_the_token() {
         let renewals = Arc::new(AtomicUsize::new(0));
         let auth = Renewed::new(&base(), {
             let renewals = renewals.clone();
@@ -2448,7 +2447,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_a_head_or_304_whose_hint_is_the_representation_length_is_shown() {
+    async fn a_head_or_304_whose_hint_is_the_representation_length_is_shown() {
         // Over HTTP/2, the exact size hint of these responses is the length of the
         // representation, larger than 64 KiB, while no byte comes.
         for (head, status) in [(true, 200), (false, 304)] {
@@ -2492,7 +2491,7 @@ mod watched {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn c11_2_a_body_that_ends_cleanly_before_its_announced_length_is_not_shown() {
+    async fn a_body_that_ends_cleanly_before_its_announced_length_is_not_shown() {
         // As an HTTP/2 stream reset with no error before any data: a clean end, no byte,
         // and a length of eight announced.
         let polls = Arc::new(AtomicUsize::new(0));

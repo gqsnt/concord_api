@@ -1,0 +1,7 @@
+error: `with_budget` is reserved by Concord
+       label: reserved for generated methods
+       help: rename this child to `budget_item`
+ --> tests/ui/fail/reserved_name/prefix_child.rs:2:70
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; GET with_budget(); }
+  |                                                                      ^^^^^^^^^^^

@@ -1,0 +1,13 @@
+error: duplicate `headers` statement
+       label: this node already declares `headers`
+       help: merge these blocks into one, keeping every intended entry or arm and resolving repeated keys
+ --> tests/ui/fail/duplicate_statement/duplicate_headers.rs:2:60
+  |
+2 |     client Workshop { GET fetch() { headers { "x-q" = 1; } headers { "x-q" = 1; } } }
+  |                                                            ^^^^^^^
+
+error: the first `headers` statement is here
+ --> tests/ui/fail/duplicate_statement/duplicate_headers.rs:2:37
+  |
+2 |     client Workshop { GET fetch() { headers { "x-q" = 1; } headers { "x-q" = 1; } } }
+  |                                     ^^^^^^^

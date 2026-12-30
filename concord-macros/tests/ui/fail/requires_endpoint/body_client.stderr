@@ -1,0 +1,7 @@
+error: `body` requires an endpoint
+       label: `body` cannot be declared on a client
+       help: move `body` to an endpoint, and combine it with any `body` declared there or supplied by a part
+ --> tests/ui/fail/requires_endpoint/body_client.rs:2:23
+  |
+2 |     client Workshop { body make(); }
+  |                       ^^^^

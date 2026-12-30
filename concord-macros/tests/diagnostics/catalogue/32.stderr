@@ -1,7 +1,0 @@
-error: a HEAD endpoint with a return type requires a success status arm
-       label: no arm matches a 2xx status
-       help: add a `status` block with a success arm that returns the declared type without binding `body`
- --> tests/diagnostics/catalogue/32.rs:2:56
-  |
-2 | client Tasks { base "https://a.example"; HEAD exists() -> bool; }
-  |                                                        ^^^^^^^

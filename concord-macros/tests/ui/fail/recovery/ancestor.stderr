@@ -1,0 +1,13 @@
+error: duplicate `read` statement
+       label: this node already declares `read`
+       help: keep one `read` declaration with its intended value
+ --> tests/ui/fail/recovery/ancestor.rs:4:9
+  |
+4 |         read Second;
+  |         ^^^^
+
+error: the first `read` statement is here
+ --> tests/ui/fail/recovery/ancestor.rs:3:9
+  |
+3 |         read First;
+  |         ^^^^

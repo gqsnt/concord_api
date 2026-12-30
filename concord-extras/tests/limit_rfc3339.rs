@@ -1,4 +1,4 @@
-//! Contracts for resets given as RFC 3339 dates, using scripted HTTP and virtual time.
+//! Resets given as RFC 3339 dates, using scripted HTTP and virtual time.
 #![cfg(feature = "limit")]
 // Test fixtures intentionally fail on invalid URLs, headers or error types, and index fixed tables.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
@@ -97,7 +97,7 @@ fn recorder() -> (Limit, Arc<Mutex<Vec<Option<Duration>>>>) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_rfc3339_reset_counts_from_a_valid_date_whatever_the_local_clock() {
+async fn rfc3339_reset_counts_from_a_valid_date_whatever_the_local_clock() {
     let local = local_now();
     let script = Script::new();
     // Server clocks behind this one by ten minutes, ahead by ten minutes, and years ahead.
@@ -134,7 +134,7 @@ async fn c11_5_rfc3339_reset_counts_from_a_valid_date_whatever_the_local_clock()
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_rfc3339_without_one_valid_date_counts_from_the_local_clock() {
+async fn rfc3339_without_one_valid_date_counts_from_the_local_clock() {
     let local = local_now();
     let reset = rfc3339(local + 3600);
     let script = Script::new();
@@ -168,7 +168,7 @@ async fn c11_5_rfc3339_without_one_valid_date_counts_from_the_local_clock() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_learned_dated_reset_holds_the_next_call_until_it() {
+async fn a_learned_dated_reset_holds_the_next_call_until_it() {
     let script = Script::new();
     script
         .answer(200)
@@ -185,7 +185,7 @@ async fn c11_5_a_learned_dated_reset_holds_the_next_call_until_it() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_wrong_local_clock_without_date_costs_in_each_direction() {
+async fn a_wrong_local_clock_without_date_costs_in_each_direction() {
     let local = local_now();
     // This clock is ten minutes fast: the server's reset looks past and teaches nothing,
     // so the next call is not held (the server would refuse it with a 429).
@@ -242,7 +242,7 @@ async fn c11_5_a_wrong_local_clock_without_date_costs_in_each_direction() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_past_or_unreadable_dated_reset_teaches_nothing() {
+async fn a_past_or_unreadable_dated_reset_teaches_nothing() {
     let script = Script::new();
     for (limit, left, reset) in [
         ("1", "0", rfc3339(T - 1)),
@@ -270,7 +270,7 @@ async fn c11_5_a_past_or_unreadable_dated_reset_teaches_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_late_head_naming_the_same_reset_grants_no_second_refill() {
+async fn a_late_head_naming_the_same_reset_grants_no_second_refill() {
     let script = Script::new();
     let answer = |after: Duration, date: u64, left: &str, reset: u64| {
         script
@@ -315,7 +315,7 @@ async fn c11_5_a_late_head_naming_the_same_reset_grants_no_second_refill() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_lower_balance_with_a_newer_dated_reset_is_honoured_at_once() {
+async fn a_lower_balance_with_a_newer_dated_reset_is_honoured_at_once() {
     // Two units left until T + 10; then none left until T + 11, three seconds after that
     // response's own Date: on this clock, its reset comes before the one already known.
     let script = Script::new();
@@ -338,7 +338,7 @@ async fn c11_5_a_lower_balance_with_a_newer_dated_reset_is_honoured_at_once() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_lower_balance_with_a_later_dated_reset_waits_for_the_later_deadline() {
+async fn a_lower_balance_with_a_later_dated_reset_waits_for_the_later_deadline() {
     // Two units left until T + 10; then none left until T + 20, nineteen seconds after that
     // response's own Date: the window does not refill at the earlier reset.
     let script = Script::new();
@@ -360,7 +360,7 @@ async fn c11_5_a_lower_balance_with_a_later_dated_reset_waits_for_the_later_dead
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_remaining_in_unix_seconds_honours_a_lower_balance_on_its_one_clock() {
+async fn remaining_in_unix_seconds_honours_a_lower_balance_on_its_one_clock() {
     // The reader of Unix seconds counts every reset from this process's clock, so a reset
     // that is the same or later never comes earlier: its zero is honoured at once.
     let local = local_now();
@@ -389,7 +389,7 @@ async fn c11_5_remaining_in_unix_seconds_honours_a_lower_balance_on_its_one_cloc
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_reset_already_consumed_grants_no_refill_when_learning_resumes() {
+async fn a_reset_already_consumed_grants_no_refill_when_learning_resumes() {
     let script = Script::new();
     let old = || {
         script
@@ -424,7 +424,7 @@ async fn c11_5_a_reset_already_consumed_grants_no_refill_when_learning_resumes()
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_the_date_header_is_read_in_the_three_http_forms_and_bounded() {
+async fn the_date_header_is_read_in_the_three_http_forms_and_bounded() {
     let long_date = format!("{}{}", http_date(T), " ".repeat(4097));
     let script = Script::new();
     let (limit, seen) = recorder();
@@ -500,7 +500,7 @@ async fn c11_5_the_date_header_is_read_in_the_three_http_forms_and_bounded() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_remaining_in_unix_seconds_learns_a_reset_fifty_years_ahead() {
+async fn remaining_in_unix_seconds_learns_a_reset_fifty_years_ahead() {
     // The reader of Unix seconds has no such bound: it learns the window, and the next call,
     // which would wait sixty years, fails at once.
     let script = Script::new();
@@ -574,7 +574,7 @@ async fn widths(short: u8) -> Vec<Duration> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_consumed_reset_survives_a_change_in_the_number_of_windows() {
+async fn a_consumed_reset_survives_a_change_in_the_number_of_windows() {
     let expected = [sec(0), sec(2), sec(2), sec(2), sec(2), sec(2), sec(12)];
     assert_eq!(widths(8).await, expected);
     // Seven windows for one response, then eight again: the eighth still knows its reset.
@@ -582,7 +582,7 @@ async fn c11_5_a_consumed_reset_survives_a_change_in_the_number_of_windows() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_consumed_reset_survives_a_window_without_a_date() {
+async fn a_consumed_reset_survives_a_window_without_a_date() {
     let script = Script::new();
     let dated = remaining_rfc3339("x-limit", "x-remaining", "x-reset");
     let limit =
@@ -674,7 +674,7 @@ async fn through_an_undated_window(replay: Option<u64>) -> Vec<Duration> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_consumed_reset_named_again_leaves_a_live_undated_window_alone() {
+async fn a_consumed_reset_named_again_leaves_a_live_undated_window_alone() {
     let expected = [sec(0), sec(2), sec(2), sec(10), sec(10), sec(16), sec(22)];
     assert_eq!(through_an_undated_window(None).await, expected);
     // An older reset, and the reset already consumed: the window of two stays a window of two.
@@ -771,14 +771,14 @@ async fn resized(
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_consumed_reset_stays_paid_when_a_key_grows_its_windows() {
+async fn a_consumed_reset_stays_paid_when_a_key_grows_its_windows() {
     let expected = [sec(10), sec(10), sec(16), sec(22)];
     assert_eq!(resized(1, false, 2, 0, false).await, expected);
     assert_eq!(resized(1, false, 2, 0, true).await, expected);
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_consumed_reset_stays_paid_when_a_position_is_removed_and_restored() {
+async fn a_consumed_reset_stays_paid_when_a_position_is_removed_and_restored() {
     let expected = [sec(11), sec(11), sec(17), sec(23)];
     assert_eq!(resized(8, true, 8, 7, false).await, expected);
     assert_eq!(resized(8, true, 8, 7, true).await, expected);
@@ -843,7 +843,7 @@ async fn declared(replay: bool) -> Vec<Duration> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_declared_dated_window_pays_its_reset_once() {
+async fn a_declared_dated_window_pays_its_reset_once() {
     assert_eq!(declared(false).await, [sec(4), sec(4)]);
     // Its reset named again by a head after the refill gives nothing more.
     assert_eq!(declared(true).await, [sec(4), sec(4)]);
@@ -888,7 +888,7 @@ async fn straddling(replay: bool) -> Vec<Duration> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_5_a_first_head_learned_after_its_reset_pays_it_once() {
+async fn a_first_head_learned_after_its_reset_pays_it_once() {
     let expected = [sec(0), sec(4), sec(4), sec(9)];
     assert_eq!(straddling(false).await, expected);
     assert_eq!(straddling(true).await, expected);

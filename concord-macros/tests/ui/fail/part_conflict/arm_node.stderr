@@ -1,0 +1,13 @@
+error: status arm `410` is declared both in part `one` and in this node
+       label: the statements of a part count as this node's own
+       help: keep one declaration with the intended value or body function and every input placement; use compatible parts, or remove inputs that become unused
+ --> tests/ui/fail/part_conflict/arm_node.rs:2:130
+  |
+2 | ...art one() { status { 410 => () } } GET fetch(..one) { status { 410 => () } } }
+  |                                                                   ^^^
+
+error: part `one` declares `410` here
+ --> tests/ui/fail/part_conflict/arm_node.rs:2:88
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; part one() { status { 410 => () } } GET fetch(..one) { status { 410 ...
+  |                                                                                        ^^^

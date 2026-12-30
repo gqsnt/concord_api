@@ -1,0 +1,13 @@
+error: `body` is declared in both parts `one` and `two`
+       label: the statements of a part count as this node's own
+       help: combine the conflicting declarations of these parts, keeping the intended values and input placements, or use compatible parts
+ --> tests/ui/fail/part_conflict/body_parts.rs:2:138
+  |
+2 | ... { body make(); } part two() { body make(); } GET fetch(..one,..two); }
+  |                                                                  ^^^^^
+
+error: part `one` declares it here
+ --> tests/ui/fail/part_conflict/body_parts.rs:2:79
+  |
+2 |     client Workshop { base "https://workshop.test"; read Reader; part one() { body make(); } part two() { body make(); } GET fetch(.....
+  |                                                                               ^^^^

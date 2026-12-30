@@ -111,7 +111,7 @@ fn refused(url: &str, expected: &str) -> TransferError {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_12_nothing_of_api_client_travels() {
+async fn nothing_of_api_client_travels() {
     let api_script = Script::new();
     api_script.answer(200).body(
         serde_json::json!({
@@ -174,7 +174,7 @@ async fn c11_12_nothing_of_api_client_travels() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_11_signed_target_is_exact_for_every_preserved_query_class() {
+async fn signed_target_is_exact_for_every_preserved_query_class() {
     for (origin, url, target) in [
         (ORIGIN, SIGNED, "/bucket/a%2Fb/c%2fd?sig=%2F%2B+=~%2f%2b%7e%7E&empty=&repeat=one&repeat=two&bare&eq=a=b=="),
         (ORIGIN, "https://storage.test/p?&key=1&&key=2&", "/p?&key=1&&key=2&"),
@@ -206,7 +206,7 @@ async fn c11_11_signed_target_is_exact_for_every_preserved_query_class() {
 }
 
 #[test]
-fn c11_11_every_rewriting_class_is_refused_without_sending() {
+fn every_rewriting_class_is_refused_without_sending() {
     for (url, expected) in [
         // Relative, path, query, fragment, empty and authority references.
         ("next", "NotAbsolute"),
@@ -279,7 +279,7 @@ fn c11_11_every_rewriting_class_is_refused_without_sending() {
 }
 
 #[test]
-fn c11_11_scheme_separators_after_fragment_markers_or_backslashes_are_not_absolute() {
+fn scheme_separators_after_fragment_markers_or_backslashes_are_not_absolute() {
     for url in [
         "#next=https://storage.test/p",
         r"folder\name://storage.test/p",
@@ -289,7 +289,7 @@ fn c11_11_scheme_separators_after_fragment_markers_or_backslashes_are_not_absolu
 }
 
 #[test]
-fn c11_11_documented_precedence_selects_one_reachable_variant() {
+fn documented_precedence_selects_one_reachable_variant() {
     // Every variant is reachable. Inputs with several refusal reasons pin the
     // first failing check, so callers can distinguish the documented cases.
     for (url, expected) in [
@@ -309,7 +309,7 @@ fn c11_11_documented_precedence_selects_one_reachable_variant() {
 }
 
 #[test]
-fn c11_11_invalid_uri_is_reachable_with_a_canonical_url() {
+fn invalid_uri_is_reachable_with_a_canonical_url() {
     let url = "https://sto`rage.test/p";
     let parsed = concord::reqwest::Url::parse(url).unwrap();
     assert_eq!(parsed.as_str().as_bytes(), url.as_bytes());
@@ -329,7 +329,7 @@ fn c11_11_invalid_uri_is_reachable_with_a_canonical_url() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_11_url_length_bound_is_exact() {
+async fn url_length_bound_is_exact() {
     let prefix = "https://storage.test/";
     let url = format!("{prefix}{}", "a".repeat(65_534 - prefix.len()));
     let script = Script::new();
@@ -347,7 +347,7 @@ async fn c11_11_url_length_bound_is_exact() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_12_other_origin_is_refused_before_edits_or_sending() {
+async fn other_origin_is_refused_before_edits_or_sending() {
     for url in [
         "http://storage.test/p?sig=secret",
         "https://other.test/p?sig=secret",
@@ -400,7 +400,7 @@ async fn c11_12_other_origin_is_refused_before_edits_or_sending() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_11_no_secret_query_preserves_bytes_even_with_a_secret_header() {
+async fn no_secret_query_preserves_bytes_even_with_a_secret_header() {
     let url = "https://storage.test/p%2Fq?&sig=%2f+~&token=returned&to%6ben=alias&&bare&";
     let reattached = "https://storage.test/p%2Fq?&sig=%2f+~&&bare&&token=api%2Fkey%2B~";
     let script = Script::new();
@@ -431,7 +431,7 @@ async fn c11_11_no_secret_query_preserves_bytes_even_with_a_secret_header() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_11_opaque_secret_queries_are_a_documented_boundary() {
+async fn opaque_secret_queries_are_a_documented_boundary() {
     // Deliberately violate the separate-description recipe. at cannot inspect
     // these inherited secrets; the engine replaces decoded aliases and appends.
     for (url, expected) in [
@@ -466,7 +466,7 @@ async fn c11_11_opaque_secret_queries_are_a_documented_boundary() {
 }
 
 #[test]
-fn c11_12_header_map_extend_replaces_names_and_preserves_all_values() {
+fn header_map_extend_replaces_names_and_preserves_all_values() {
     let mut original = HeaderMap::new();
     original.append("x-replace", HeaderValue::from_static("old-first"));
     original.append("x-replace", HeaderValue::from_static("old-second"));
@@ -505,7 +505,7 @@ fn c11_12_header_map_extend_replaces_names_and_preserves_all_values() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_11_errors_and_generated_calls_never_print_values() {
+async fn errors_and_generated_calls_never_print_values() {
     let urls = [
         ("https://[SECRET]/p?sig=SECRET", "InvalidUrl"),
         ("https://secret`host.test/p?sig=SECRET", "InvalidUri"),
@@ -565,7 +565,7 @@ async fn c11_11_errors_and_generated_calls_never_print_values() {
 }
 
 #[test]
-fn c11_11_preserves_value_free_parser_causes() {
+fn preserves_value_free_parser_causes() {
     let url = refused("https://[invalid]/secret", "InvalidUrl");
     let TransferError::InvalidUrl(stored) = &url else {
         panic!("URL cause missing")
@@ -598,7 +598,7 @@ fn retry() -> Retry {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_12_redirect_response_is_returned_without_another_send() {
+async fn redirect_response_is_returned_without_another_send() {
     let script = Script::new();
     script
         .answer(302)
@@ -616,7 +616,7 @@ async fn c11_12_redirect_response_is_returned_without_another_send() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_12_target_changing_edits_are_a_documented_boundary() {
+async fn target_changing_edits_are_a_documented_boundary() {
     // Raw edits run after origin checking. at retains them, including edits
     // already installed when it receives the otherwise opaque generated call.
     let script = Script::new();
@@ -634,7 +634,7 @@ async fn c11_12_target_changing_edits_are_a_documented_boundary() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_12_retry_idempotence_reader_and_transport_are_retained() {
+async fn retry_idempotence_reader_and_transport_are_retained() {
     for (method, marked, expected) in [
         (Method::PUT, false, 2),
         (Method::POST, false, 1),
@@ -708,7 +708,7 @@ fn one_shot(dropped: &Arc<AtomicUsize>) -> Body {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_12_stream_body_validation_never_claims_and_sends_once() {
+async fn stream_body_validation_never_claims_and_sends_once() {
     let script = Script::new();
     script.answer(503).read_upload();
     script.answer(200).read_upload();
@@ -737,7 +737,7 @@ async fn c11_12_stream_body_validation_never_claims_and_sends_once() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_12_timeouts_and_stream_handoff_keep_engine_clocks() {
+async fn timeouts_and_stream_handoff_keep_engine_clocks() {
     for total in [false, true] {
         let script = Script::new();
         script.never();
@@ -785,7 +785,7 @@ async fn c11_12_timeouts_and_stream_handoff_keep_engine_clocks() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_12_drop_releases_body_and_cancels_retry_wait() {
+async fn drop_releases_body_and_cancels_retry_wait() {
     let script = Script::new();
     let dropped = Arc::new(AtomicUsize::new(0));
     let checked = at(uploads(&script).put(one_shot(&dropped)), SIGNED).unwrap();
@@ -834,7 +834,7 @@ concord::api! {
 struct StorageProblem {}
 
 #[test]
-fn c11_11_at_call_keeps_the_generated_name_and_the_validator_source() {
+fn at_call_keeps_the_generated_name_and_the_validator_source() {
     use concord::transfer::at_call;
 
     let script = Script::new();
@@ -881,7 +881,7 @@ fn c11_11_at_call_keeps_the_generated_name_and_the_validator_source() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn c11_11_at_call_keeps_the_query_and_leaves_the_origin_check_to_the_call() {
+async fn at_call_keeps_the_query_and_leaves_the_origin_check_to_the_call() {
     use concord::transfer::at_call;
 
     let script = Script::new();
@@ -905,7 +905,7 @@ async fn c11_11_at_call_keeps_the_query_and_leaves_the_origin_check_to_the_call(
 }
 
 #[test]
-fn c11_11_handwritten_calls_keep_at_and_generated_calls_supply_their_name() {
+fn handwritten_calls_keep_at_and_generated_calls_supply_their_name() {
     use concord::page::{Call, NamedCall};
 
     #[derive(Clone)]

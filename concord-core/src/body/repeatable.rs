@@ -709,7 +709,7 @@ pub(crate) fn declared_length(
 mod tests {
     use super::*;
     #[tokio::test(start_paused = true)]
-    async fn c12_13_taking_the_failure_does_not_reopen_the_failed_materialization() {
+    async fn taking_the_failure_does_not_reopen_the_failed_materialization() {
         let control = Control::default();
         let _ = control.record(Box::new(io::Error::other("original")));
         assert!(control.take_failure().is_some());
@@ -725,7 +725,7 @@ mod tests {
         assert_eq!(opens.load(Ordering::SeqCst), 0);
     }
     #[test]
-    fn c12_12_nested_maps_progress_with_more_layers_than_the_private_poll_budget() {
+    fn nested_maps_progress_with_more_layers_than_the_private_poll_budget() {
         let layers = Budget::new().0.load(Ordering::Relaxed) * 2 + 1;
         let opens = Arc::new(AtomicUsize::new(0));
         let opened = opens.clone();

@@ -480,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_offset_moves_by_what_came_and_ends_on_an_empty_page() {
+    fn by_offset_moves_by_what_came_and_ends_on_an_empty_page() {
         let mut pager = by_offset(Start);
         let second = pager
             .next_call(list(), &answer(&[1, 2, 3], None, None))
@@ -499,7 +499,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_an_offset_that_cannot_grow_is_an_error_and_not_a_wrap() {
+    fn an_offset_that_cannot_grow_is_an_error_and_not_a_wrap() {
         let mut pager = by_offset(Start);
         let at_the_end = List {
             start: Some(u32::MAX - 1),
@@ -511,7 +511,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_offset_limit_also_ends_on_a_short_page() {
+    fn by_offset_limit_also_ends_on_a_short_page() {
         let mut pager = by_offset_limit(Start, Count);
         let first = List {
             count: Some(3),
@@ -534,7 +534,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_cursor_never_looks_at_the_length() {
+    fn by_cursor_never_looks_at_the_length() {
         let mut pager = by_cursor(After, Page::next);
         let second = pager
             .next_call(list(), &answer(&[], Some("c2"), None))
@@ -548,7 +548,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_next_url_sends_the_same_call_elsewhere() {
+    fn by_next_url_sends_the_same_call_elsewhere() {
         let mut pager = by_next_url(Page::next);
         let first = List {
             count: Some(50),
@@ -565,7 +565,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_link_follows_rel_next_only() {
+    fn by_link_follows_rel_next_only() {
         let mut pager = by_link();
         let github = r#"<https://api.github.com/repos?page=3>; rel="next", <https://api.github.com/repos?page=9>; rel="last""#;
         assert_eq!(
@@ -589,7 +589,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_link_accepts_browser_url_targets() {
+    fn by_link_accepts_browser_url_targets() {
         for (target, field) in [
             ("/a|b", "</a|b>; rel=\"next\""),
             ("/bad%GG", "</bad%GG>; rel=\"next\""),
@@ -608,7 +608,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_link_reads_next_in_a_second_header_field() {
+    fn by_link_reads_next_in_a_second_header_field() {
         let mut headers = HeaderMap::new();
         headers.append(
             "link",
@@ -638,7 +638,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_link_keeps_quoted_semicolons_and_commas_inside_their_parameter() {
+    fn by_link_keeps_quoted_semicolons_and_commas_inside_their_parameter() {
         let mut pager = by_link();
         assert!(pager
             .next_call(
@@ -672,7 +672,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_link_handles_quoted_pairs_and_delimiters_in_targets() {
+    fn by_link_handles_quoted_pairs_and_delimiters_in_targets() {
         for header in [
             r#"</prev>; title="a\"; rel=next, </fake>"; rel=prev, </a>; rel=next"#,
             r#"</prev>; title="a\\"; rel=prev, </a>; rel="n\ext""#,
@@ -695,7 +695,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_link_uses_only_the_first_rel_parameter() {
+    fn by_link_uses_only_the_first_rel_parameter() {
         assert_eq!(
             next_link(r#"</prev>; rel=prev; rel=next, </a>; rel=next"#.as_bytes()).unwrap(),
             Some("/a")
@@ -707,7 +707,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_the_link_header_is_read_as_the_rfc_writes_it() {
+    fn the_link_header_is_read_as_the_rfc_writes_it() {
         assert_eq!(next_link(r#"<a>; rel=next"#.as_bytes()).unwrap(), Some("a")); // a token, not a quoted string
         assert_eq!(
             next_link(r#"<a>; title="x"; rel="prev next""#.as_bytes()).unwrap(),
@@ -722,7 +722,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_link_rejects_bad_quotes_instead_of_ending_pages() {
+    fn by_link_rejects_bad_quotes_instead_of_ending_pages() {
         for field in [
             r#"</a>; rel="next"#,
             r#"</a>; title="bad\"#,
@@ -750,7 +750,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_link_accepts_obs_text_in_quoted_parameters() {
+    fn by_link_accepts_obs_text_in_quoted_parameters() {
         let mut headers = HeaderMap::new();
         headers.insert(
             "link",
@@ -776,7 +776,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_link_ignores_anchors_even_after_rel() {
+    fn by_link_ignores_anchors_even_after_rel() {
         for field in [
             r#"</a>; rel=next; anchor="/elsewhere""#,
             r#"</a>; anchor="/"; rel=next"#,
@@ -789,7 +789,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_by_link_reads_utf8_quoted_text_as_bytes() {
+    fn by_link_reads_utf8_quoted_text_as_bytes() {
         let field = r#"</a>; title="café, 日本; \"next\""; rel=next"#;
         let mut headers = HeaderMap::new();
         headers.insert("link", HeaderValue::from_bytes(field.as_bytes()).unwrap());
@@ -813,7 +813,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_next_urls_drop_fragments() {
+    fn next_urls_drop_fragments() {
         assert_eq!(
             by_next_url(Page::next)
                 .next_call(list(), &answer(&[1], Some("/a?x=1#part"), None))
@@ -835,7 +835,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_numbered_pages_advance_the_number_that_was_answered() {
+    fn numbered_pages_advance_the_number_that_was_answered() {
         let mut pager = by_page(Start, 1);
         let next = pager
             .next_call(
@@ -852,7 +852,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_numbered_pages_use_first_when_no_number_was_given() {
+    fn numbered_pages_use_first_when_no_number_was_given() {
         let mut pager = by_page(Start, 3);
         assert_eq!(
             pager
@@ -865,7 +865,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_numbered_pages_end_on_an_empty_page() {
+    fn numbered_pages_end_on_an_empty_page() {
         let mut pager = by_page(Start, 1);
         assert!(pager
             .next_call(list(), &answer(&[], None, None))
@@ -884,7 +884,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_a_page_number_that_cannot_grow_is_a_mismatch() {
+    fn a_page_number_that_cannot_grow_is_a_mismatch() {
         let mut pager = by_page(Start, 1);
         let error = pager
             .next_call(
@@ -907,7 +907,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_an_unreadable_link_is_a_mismatch_also_on_a_short_page() {
+    fn an_unreadable_link_is_a_mismatch_also_on_a_short_page() {
         let mut pager = by_link().stop_on_short_page(Count, 10);
         let page = answer(&[1], None, Some(r#"</a>; rel="next"#));
         assert_eq!(
@@ -917,7 +917,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_a_failing_pager_of_your_own_fails_also_on_a_short_page() {
+    fn a_failing_pager_of_your_own_fails_also_on_a_short_page() {
         let mut pager = Paging::from_fn(|_: List, _: &Answer<Page>| {
             Err::<Option<List>, _>(mismatch("the pager of the author failed"))
         })
@@ -928,7 +928,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_two_inputs_that_choose_the_move_fail_also_on_a_short_page() {
+    fn two_inputs_that_choose_the_move_fail_also_on_a_short_page() {
         let mut pager = by_cursor(After, Page::next)
             .or_when_set(Start, by_offset(Start))
             .or_when_set(Count, by_page(Count, 1))
@@ -941,7 +941,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_a_statement_has_authority_over_the_count_of_by_offset_limit() {
+    fn a_statement_has_authority_over_the_count_of_by_offset_limit() {
         let mut pager = by_offset_limit(Start, Count).has_more(|_| true);
         let next = pager
             .next_call(short(5), &answer(&[1, 2], None, None))
@@ -957,7 +957,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_every_statement_is_read_once_also_after_a_disagreement() {
+    fn every_statement_is_read_once_also_after_a_disagreement() {
         let read = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let third = read.clone();
         let mut pager = by_cursor(After, Page::next)
@@ -1027,7 +1027,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_an_offset_that_is_not_set_is_zero_whatever_its_default() {
+    fn an_offset_that_is_not_set_is_zero_whatever_its_default() {
         let next = by_offset(At)
             .next_call(Positioned(None), &page(&[1, 2]))
             .unwrap()
@@ -1042,7 +1042,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_what_each_shipped_pager_returns_is_send_and_sync() {
+    fn what_each_shipped_pager_returns_is_send_and_sync() {
         fn send_and_sync<T: Send + Sync>(_: &T) {}
         send_and_sync(&by_offset(Start));
         send_and_sync(&by_offset_limit(Start, Count));
@@ -1063,7 +1063,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_a_fixed_page_size_ends_a_list_that_states_nothing() {
+    fn a_fixed_page_size_ends_a_list_that_states_nothing() {
         let mut pager = by_cursor(After, Page::next).stop_on_short_page_of(3);
         assert!(pager
             .next_call(list(), &answer(&[1, 2], Some("c2"), None))
@@ -1102,7 +1102,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_the_short_page_rule_is_read_after_the_move() {
+    fn the_short_page_rule_is_read_after_the_move() {
         let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let page = Answer::new(
             StatusCode::OK,
@@ -1150,7 +1150,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_the_short_page_rule_takes_nothing_from_the_call_but_the_size() {
+    fn the_short_page_rule_takes_nothing_from_the_call_but_the_size() {
         let clones = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let call = Owned {
             unique: std::sync::Arc::new(1),
@@ -1168,7 +1168,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_an_outer_no_more_skips_the_statements_of_a_converted_pager() {
+    fn an_outer_no_more_skips_the_statements_of_a_converted_pager() {
         let read = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let inner = read.clone();
         let converted = by_cursor(After, Page::next)
@@ -1186,7 +1186,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_an_outer_short_page_rule_ends_a_list_that_a_converted_pager_says_goes_on() {
+    fn an_outer_short_page_rule_ends_a_list_that_a_converted_pager_says_goes_on() {
         let converted = by_cursor(After, Page::next).has_more(|_| true).into_fn();
         let mut pager = Paging::from_fn(converted).stop_on_short_page_of(10);
         assert!(pager
@@ -1204,7 +1204,7 @@ mod tests {
     }
 
     #[test]
-    fn c8_6_a_pager_of_your_own_is_written_the_same_way() {
+    fn a_pager_of_your_own_is_written_the_same_way() {
         // by page number: the next page is one further, until a page comes back empty
         fn by_page<C: Call, S: Slot<C, Value = u32>>(
             page: S,

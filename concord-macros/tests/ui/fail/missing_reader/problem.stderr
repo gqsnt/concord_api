@@ -1,0 +1,7 @@
+error: no reader applies to this response body
+       label: no `read` on the client or in this `problem` declaration
+       help: declare a reader with `read` on the client, or after the problem type, before the semicolon
+ --> tests/ui/fail/missing_reader/problem.rs:2:61
+  |
+2 |     client Workshop { base "https://workshop.test"; problem Issue; GET fetch(); }
+  |                                                             ^^^^^

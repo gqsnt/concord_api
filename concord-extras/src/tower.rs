@@ -172,7 +172,7 @@ mod tests {
     }
 
     #[test]
-    fn c9_1_tower_waits_for_readiness_and_unlocks_before_awaiting_the_answer() {
+    fn tower_waits_for_readiness_and_unlocks_before_awaiting_the_answer() {
         let ready = Arc::new(AtomicBool::new(false));
         let calls = Arc::new(AtomicUsize::new(0));
         let transport = Tower::new(Stateful {
@@ -196,7 +196,7 @@ mod tests {
     }
 
     #[test]
-    fn c9_1_tower_cancelling_readiness_releases_the_service_for_the_next_send() {
+    fn tower_cancelling_readiness_releases_the_service_for_the_next_send() {
         let ready = Arc::new(AtomicBool::new(false));
         let transport = Tower::new(Stateful {
             ready: ready.clone(),
@@ -260,7 +260,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn c9_1_tower_classifies_both_readiness_and_call_errors() {
+    async fn tower_classifies_both_readiness_and_call_errors() {
         use std::error::Error as _;
         for before_call in [false, true] {
             for class in [Class::Connect, Class::Timeout, Class::Blocked, Class::Body] {
@@ -319,7 +319,7 @@ mod tests {
         let _ = |http: concord_core::reqwest::Client| super::Tower::new(http);
     }
     #[test]
-    fn c8_6_tower_attaches_the_request_url_to_a_plain_response_and_keeps_a_real_url() {
+    fn tower_attaches_the_request_url_to_a_plain_response_and_keeps_a_real_url() {
         use reqwest::ResponseBuilderExt;
         struct Replies(bool);
         impl tower_service::Service<reqwest::Request> for Replies {

@@ -1,0 +1,7 @@
+error: `new` is reserved by Concord
+       label: reserved for generated methods
+       help: rename this input to `new_value` and update its references in the existing `query` placements and expressions; keep the wire keys and fixed text that spell `new`
+ --> tests/ui/fail/reserved_name/reserved_client_new.rs:2:21
+  |
+2 |     client Workshop(new?: String) { base "https://names.test"; query { new; } GET fetch(); }
+  |                     ^^^

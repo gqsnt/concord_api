@@ -332,7 +332,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn c7_3_default_http_is_lazy_and_shared_by_all_clones() {
+    fn default_http_is_lazy_and_shared_by_all_clones() {
         let core = Core::<()>::default();
         let clone = core.clone();
         assert!(core.default_transport.get().is_none());
@@ -348,7 +348,7 @@ mod tests {
     }
 
     #[test]
-    fn c7_3_default_http_construction_failure_is_a_build_error_with_zero_tries() {
+    fn default_http_construction_failure_is_a_build_error_with_zero_tries() {
         let core = Core::<()>::default();
         let error = reqwest::Client::builder()
             .user_agent("\n")
@@ -379,8 +379,7 @@ mod tests {
         );
     }
     #[test]
-    /// Also proves C4.6.
-    fn c7_6_client_settings_and_call_precedence_survive_clone() {
+    fn client_settings_and_call_precedence_survive_clone() {
         let core = Core::<()>::default()
             .with_timeout(Duration::from_secs(60))
             .with_idle_timeout(Duration::from_secs(40));
