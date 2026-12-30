@@ -23,7 +23,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy,rustfmt
       - run: rustup default $RUST_VERSION
       - run: cargo fmt --all --check
@@ -35,7 +35,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal
       - run: rustup default $RUST_VERSION
       - run: cargo test --locked --workspace --all-features
@@ -48,7 +48,7 @@ jobs:
   msrv:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: rustup toolchain install 1.96 --profile minimal
       - run: cargo +1.96 check --locked --workspace --all-targets --all-features
       - run: cargo +1.96 test --locked -p concord-macros
@@ -56,7 +56,7 @@ jobs:
   features:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal
       - run: rustup default $RUST_VERSION
       - uses: taiki-e/install-action@cargo-hack
@@ -65,7 +65,7 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal
       - run: rustup default $RUST_VERSION
       - run: cargo package --locked -p concord-core -p concord-macros -p concord-extras -p concord-testkit -p concord-api
@@ -76,7 +76,7 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: rustup toolchain install 1.101.0 --profile minimal
       - run: rustup default 1.101.0
       - run: cargo check --locked -p concord-api --no-default-features

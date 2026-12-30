@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal --component clippy,rustfmt
       - run: rustup toolchain install 1.96 --profile minimal
       - run: rustup default $RUST_VERSION
@@ -54,7 +54,7 @@ jobs:
     timeout-minutes: 25
     environment: crates-io
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST_VERSION --profile minimal
       - run: rustup default $RUST_VERSION
       # Dependency order: exact `=x.y.z` pins require each crate to appear in the sparse index
