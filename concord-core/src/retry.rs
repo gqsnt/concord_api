@@ -323,7 +323,6 @@ impl Decision {
 /// Decide whether to start another chain attempt, without I/O or clock reads.
 /// `random` is a supplied uniform fraction in 0..=1; `time_left` is None without a deadline.
 #[doc(hidden)]
-// PANIC-SAFETY: The retry decision receives each independent contract input; no panic lint is relaxed.
 #[allow(clippy::too_many_arguments)]
 pub fn again<P>(
     policy: &Retry<P>,
@@ -388,7 +387,7 @@ pub fn again<P>(
         headers: outcome.headers,
     };
     // 5. Ask every unless, in order, even when one vetoes.
-    // PANIC-SAFETY: Every user rule must run; any() would short-circuit; no panic lint is relaxed.
+    // Every user rule must run; any() would short-circuit.
     #[allow(clippy::unnecessary_fold)] // Every rule must run; `any` would short-circuit.
     let veto = policy
         .unless

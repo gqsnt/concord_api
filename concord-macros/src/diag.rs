@@ -657,7 +657,7 @@ impl Diagnostics {
             None => self.errors = Some(error),
         }
     }
-    /// Raise a fully bound catalogue message and its context-specific second place.
+    /// Raise a message whose holes are all filled and its context-specific second place.
     pub(crate) fn raise(&mut self, span: Span, message: Message) {
         #[cfg(test)]
         self.numbers.push(message.number());

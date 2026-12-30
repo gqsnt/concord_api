@@ -4,7 +4,7 @@ use crate::error::Fail;
 use std::time::{Duration, SystemTime};
 
 // Share the retry package's parser without adding a format or a dependency.
-// PANIC-SAFETY: Both consumers compile the same private HTTP-date parser; no panic lint is relaxed.
+// Both consumers compile the same private HTTP-date parser.
 #[allow(clippy::duplicate_mod)] // The parser is private to retry; both consumers use the same source.
 #[path = "retry/http_date.rs"]
 mod http_date;

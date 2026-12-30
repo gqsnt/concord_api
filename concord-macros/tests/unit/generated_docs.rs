@@ -1,4 +1,4 @@
-//! Each rule in docs/internals/macro.md, "The generated documentation", is checked as a whole line.
+//! The documentation that the macro writes, checked as whole lines.
 use quote::ToTokens;
 use std::collections::BTreeMap;
 use syn::visit::{self, Visit};

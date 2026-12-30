@@ -6,11 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "The macro `concord::api!`: it reads a nested description of an HTTP API and writes a typed client. Depend on `concord-api` instead."
+description = "The macro `api!` of Concord. Applications depend on `concord-api`."
 readme = "README.md"
 keywords = ["http", "client", "api", "rest", "macro"]
 categories = ["web-programming::http-client"]
-include = ["/src/**", "/README.md", "/CHANGELOG.md", "/LICENSE*"]
+include = ["/src/**", "/README.md", "/LICENSE*"]
 
 # docs.rs builds the pages with every feature on: `cargo doc --all-features`.
 [package.metadata.docs.rs]
@@ -29,13 +29,11 @@ proc-macro2 = { version = "1", features = ["span-locations"] }
 
 [dev-dependencies]
 trybuild = "1"
-# `multipart`: the page of the language shows a multipart body, and its doc test checks the bytes.
 concord = { package = "concord-api", path = "../concord-api", features = ["multipart"] }
 prettyplease = "0.2"
-# `compiler-errors/problem-type/05_type_macro.rs`: a type macro that expands differently each time.
+# A type macro that expands differently each time, for one of the `ui` tests.
 type-macro = { path = "../tests/type-macro" }
-# The reference of the language (src/reference.md) is a page of doc tests: they run on Tokio
-# and read into `serde` types.
+# For the doc tests of the reference.
 tokio.workspace = true
 serde.workspace = true
 # Keep the probe's parser out of trybuild fixtures' `serde_json` namespace.

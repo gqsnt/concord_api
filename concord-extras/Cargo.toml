@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Concord's writers, bounded readers, pagers, credential renewal, shared limits and returned-URL checks. Depend on `concord-api` instead."
+description = "The formats, pagers and middleware that ship with Concord. Applications depend on `concord-api`."
 readme = "README.md"
 keywords = ["http", "json", "pagination", "multipart", "client"]
 categories = ["web-programming::http-client"]
@@ -16,10 +16,8 @@ include = [
     "/tests/support/paging_requests.rs",
     "/tests/fixtures/paging_requests.http",
     "/README.md",
-    "/CHANGELOG.md",
     "/LICENSE*",
 ]
-autobenches = false # The opt-in tools/measure package owns the allocator harness.
 
 # docs.rs builds the pages with every feature on, and `--cfg docsrs` marks each item with the feature it needs.
 [package.metadata.docs.rs]

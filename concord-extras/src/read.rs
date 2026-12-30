@@ -24,7 +24,7 @@ use concord_core::{ByteStream, MIB};
 mod json_decode;
 
 /// What a reader of a whole body takes at most, unless it is told another limit.
-// PANIC-SAFETY: The default 10 MiB limit fits usize on supported 32/64-bit targets.
+// The default 10 MiB limit fits usize on supported 32/64-bit targets.
 const LIMIT: usize = 10 * MIB;
 
 /// Reads JSON into any type that `serde` can deserialize: `read Json;`. At most 10 MiB.
@@ -52,7 +52,6 @@ impl std::fmt::Debug for Json {
 /// The `Json` reader as a value, for a description to name: `read Json.limit(50 * concord::MIB);`.
 #[cfg(feature = "json")]
 #[cfg_attr(docsrs, doc(cfg(feature = "json")))]
-// PANIC-SAFETY: The reader value intentionally shares its type name in the DSL; no panic lint is relaxed.
 #[allow(non_upper_case_globals)]
 pub const Json: Json = Json {
     limit: None,
@@ -172,7 +171,7 @@ impl Json {
         let json = json.as_ref();
         json_decode::decode(json, Some("application/json")).map_err(|error| {
             // An error keeps at most 64 KiB; one byte more tells it that the bytes were cut.
-            // PANIC-SAFETY: The constant byte count fits usize on supported 32/64-bit targets.
+            // The constant byte count fits usize on supported 32/64-bit targets.
             let kept = json.len().min(64 * concord_core::KIB + 1);
             not_json(
                 concord_core::bytes::Bytes::copy_from_slice(json.get(..kept).unwrap_or_default()),
@@ -223,7 +222,6 @@ impl std::fmt::Debug for Text {
 }
 
 /// The `Text` reader as a value, for a description to name: `read Text.limit(concord::MIB);`.
-// PANIC-SAFETY: The reader value intentionally shares its type name in the DSL; no panic lint is relaxed.
 #[allow(non_upper_case_globals)]
 pub const Text: Text = Text { limit: None };
 
@@ -263,7 +261,6 @@ impl std::fmt::Debug for Binary {
 }
 
 /// The `Binary` reader as a value, for a description to name: `read Binary.limit(100 * concord::MIB);`.
-// PANIC-SAFETY: The reader value intentionally shares its type name in the DSL; no panic lint is relaxed.
 #[allow(non_upper_case_globals)]
 pub const Binary: Binary = Binary { limit: None };
 

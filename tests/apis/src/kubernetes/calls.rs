@@ -107,7 +107,7 @@ pub async fn follow(
                         return Err(match e.into_problem() {
                             Ok(status) => format!("{:?}", status.reason).into(), // another `ERROR` line
                             Err(e) => e.into(), // a broken body, a line that does not decode
-                        })
+                        });
                     }
                 };
                 match &event {

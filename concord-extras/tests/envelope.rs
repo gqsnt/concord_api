@@ -34,7 +34,7 @@ struct Refusal {
 /// Counts by a name that the server chooses.
 #[derive(Debug, Deserialize)]
 struct Tally {
-    #[allow(dead_code)] // PANIC-SAFETY: Only decoded, to fail; no panic lint is relaxed.
+    #[allow(dead_code)]
     counts: HashMap<String, u32>,
 }
 
@@ -385,7 +385,7 @@ fn replayed<C: Call>() -> impl Fn(C, &Answer<C::Value>) -> Next<C> + Send + 'sta
 
 #[derive(Debug, Deserialize)]
 struct Count {
-    #[allow(dead_code)] // PANIC-SAFETY: Only decoded, to fail; no panic lint is relaxed.
+    #[allow(dead_code)]
     count: u32,
 }
 

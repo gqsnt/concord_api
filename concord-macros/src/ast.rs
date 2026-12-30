@@ -124,7 +124,7 @@ pub(crate) struct Output {
 pub(crate) struct Statement {
     /// The statement keyword and span.
     pub(crate) keyword: Ident,
-    /// A forbidden statement-level edit, retained for resolve's message 24.
+    /// A forbidden statement-level edit, reported by `resolve` (`diag::edit_path`).
     pub(crate) edit: Option<Ident>,
     /// Written attributes (docs are allowed on middleware).
     pub(crate) attrs: Vec<Attribute>,
@@ -210,7 +210,7 @@ pub(crate) struct Entry {
 /// Short, valued and removed entries are kept distinct.
 #[derive(Debug)]
 pub(crate) enum EntryKind {
-    /// A short entry; qualified references are retained for later message 12.
+    /// A short entry; qualified references are kept for `diag::ancestor_hole`.
     Short(Reference),
     /// A string key and its value.
     Value { key: LitStr, value: Value },
@@ -245,7 +245,7 @@ pub(crate) struct Arm {
     pub(crate) span: Span,
     /// An optional `override` or `remove` token.
     pub(crate) edit: Option<Ident>,
-    /// The key token, whose spelling is checked during validation (message 45).
+    /// The key token, whose spelling is checked by `check` (`diag::status_key`).
     pub(crate) key: proc_macro2::TokenTree,
     /// The fields, if braces were written.
     pub(crate) fields: Option<Fields>,
@@ -258,7 +258,7 @@ pub(crate) struct Arm {
 pub(crate) struct Fields {
     /// Delimiter spans.
     pub(crate) braces: syn::token::Brace,
-    /// Fields and aliases, unexamined (message 34 is checked during validation).
+    /// Fields and aliases, unexamined (`check` does: `diag::arm_field`).
     pub(crate) fields: Vec<Field>,
 }
 

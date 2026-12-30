@@ -1,6 +1,5 @@
 //! The complete requests of a page walk.
 
-// PANIC-SAFETY: Assertions and unwraps are confined to the test executable.
 #![allow(clippy::unwrap_used)]
 
 #[path = "support/paging_requests.rs"]

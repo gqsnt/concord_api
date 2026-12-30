@@ -419,7 +419,7 @@ impl Answer<'_> {
     ///
     /// Panics when the name or the value is not valid in a header, or when a `content-length`
     /// is not a number.
-    // PANIC-SAFETY: This test helper documents invalid fixture headers as programmer errors.
+    // This test helper documents invalid fixture headers as programmer errors.
     #[allow(clippy::panic)]
     pub fn header(mut self, name: &str, value: &str) -> Self {
         let name = match HeaderName::from_bytes(name.as_bytes()) {

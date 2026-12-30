@@ -1,5 +1,4 @@
 //! Fallible edits share the same decision as infallible edits.
-// PANIC-SAFETY: Unwraps make unexpected scripted outcomes fail the test.
 #![allow(clippy::unwrap_used)]
 
 use concord::error::Kind;

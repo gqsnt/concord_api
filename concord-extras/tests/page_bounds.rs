@@ -1,5 +1,4 @@
 //! A reported page number and last page are one statement.
-// PANIC-SAFETY: Unwraps make unexpected scripted outcomes fail the test.
 #![allow(clippy::unwrap_used)]
 
 use concord::page::IntoItems;

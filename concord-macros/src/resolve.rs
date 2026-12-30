@@ -1091,7 +1091,7 @@ pub(crate) fn has_status(node: &Node) -> bool {
         .any(|s| matches!(s.kind, StatementKind::Status(_)))
 }
 
-/// Dropping an invalid block edit must not drop entries or expose message 21.
+/// Dropping an invalid block edit must not drop entries or report a second mistake about them.
 fn edited_statement_repair(statement: &Statement, state: &State<'_>) -> Written {
     let (entries, inherited, header) = match &statement.kind {
         StatementKind::Query(entries) => (entries, &state.query, false),

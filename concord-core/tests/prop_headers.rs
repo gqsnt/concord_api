@@ -1,5 +1,5 @@
 //! The engine's readers of `Retry-After` and of `Content-Length`,
-//! against the grammar of their contracts, for every spelling of a number.
+//! against their grammars, for every spelling of a number.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use concord_core::{

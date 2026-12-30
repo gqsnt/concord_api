@@ -61,7 +61,6 @@ pub trait Call: crate::page::Call {
     /// Generated GET/HEAD calls also have a hidden inherent `__prepare_if_none_match`
     /// for conditional preparation, returning a `Prepared<Option<Self::Value>, Self::Problem>`.
     // Keep the generated-code interface's explicit associated value and problem types.
-    // PANIC-SAFETY: The closure preserves the call, answer and problem types without boxing; no panic lint is relaxed.
     #[allow(clippy::type_complexity)]
     fn prepare(self) -> Result<Prepared<Self::Value, Self::Problem>, Error<Self::Problem>>;
 
@@ -101,7 +100,6 @@ pub trait ConditionalCall: Call {
 }
 
 /// Prepare a conditional call, keeping its reader and response evidence.
-// PANIC-SAFETY: The return type spells the call's value and problem types; no panic lint is relaxed.
 #[allow(clippy::type_complexity)]
 pub fn prepare_conditional<C: ConditionalCall>(
     mut call: C,
@@ -242,7 +240,7 @@ mod tests {
                 ))
             }));
             let options = Options::default();
-            let run = Run::start(&core, &options, "contract.conditional");
+            let run = Run::start(&core, &options, "test.conditional");
             let mut draft = super::super::Draft::new(http::Method::GET);
             draft.base(&[super::super::Piece::Lit("https://example.invalid/")]);
             let prepared = draft

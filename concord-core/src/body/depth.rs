@@ -128,7 +128,7 @@ impl<'a, S: ser::Serializer> ser::Serializer for Writer<'a, S> {
     }
     fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<Self::Ok, Self::Error> {
         self.0
-            // PANIC-SAFETY: Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
+            // Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
             .serialize_some(&Value(value, self.1 + 1, self.2, self.3))
     }
     fn serialize_newtype_struct<T: Serialize + ?Sized>(
@@ -137,7 +137,7 @@ impl<'a, S: ser::Serializer> ser::Serializer for Writer<'a, S> {
         value: &T,
     ) -> Result<Self::Ok, Self::Error> {
         self.0
-            // PANIC-SAFETY: Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
+            // Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
             .serialize_newtype_struct(name, &Value(value, self.1 + 1, self.2, self.3))
     }
 
@@ -152,20 +152,20 @@ impl<'a, S: ser::Serializer> ser::Serializer for Writer<'a, S> {
             name,
             index,
             variant,
-            // PANIC-SAFETY: Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
+            // Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
             &Value(value, self.1 + 1, self.2, self.3),
         )
     }
     fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error> {
         self.0
             .serialize_seq(len)
-            // PANIC-SAFETY: Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
+            // Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
             .map(|inner| Compound(inner, self.1 + 1, self.2, self.3))
     }
     fn serialize_tuple(self, len: usize) -> Result<Self::SerializeTuple, Self::Error> {
         self.0
             .serialize_tuple(len)
-            // PANIC-SAFETY: Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
+            // Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
             .map(|inner| Compound(inner, self.1 + 1, self.2, self.3))
     }
     fn serialize_tuple_struct(
@@ -175,7 +175,7 @@ impl<'a, S: ser::Serializer> ser::Serializer for Writer<'a, S> {
     ) -> Result<Self::SerializeTupleStruct, Self::Error> {
         self.0
             .serialize_tuple_struct(name, len)
-            // PANIC-SAFETY: Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
+            // Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
             .map(|inner| Compound(inner, self.1 + 1, self.2, self.3))
     }
     fn serialize_tuple_variant(
@@ -187,13 +187,13 @@ impl<'a, S: ser::Serializer> ser::Serializer for Writer<'a, S> {
     ) -> Result<Self::SerializeTupleVariant, Self::Error> {
         self.0
             .serialize_tuple_variant(name, index, variant, len)
-            // PANIC-SAFETY: Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
+            // Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
             .map(|inner| Compound(inner, self.1 + 1, self.2, self.3))
     }
     fn serialize_map(self, len: Option<usize>) -> Result<Self::SerializeMap, Self::Error> {
         self.0
             .serialize_map(len)
-            // PANIC-SAFETY: Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
+            // Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
             .map(|inner| Compound(inner, self.1 + 1, self.2, self.3))
     }
     fn serialize_struct(
@@ -203,7 +203,7 @@ impl<'a, S: ser::Serializer> ser::Serializer for Writer<'a, S> {
     ) -> Result<Self::SerializeStruct, Self::Error> {
         self.0
             .serialize_struct(name, len)
-            // PANIC-SAFETY: Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
+            // Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
             .map(|inner| Compound(inner, self.1 + 1, self.2, self.3))
     }
     fn serialize_struct_variant(
@@ -215,7 +215,7 @@ impl<'a, S: ser::Serializer> ser::Serializer for Writer<'a, S> {
     ) -> Result<Self::SerializeStructVariant, Self::Error> {
         self.0
             .serialize_struct_variant(name, index, variant, len)
-            // PANIC-SAFETY: Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
+            // Value::serialize rejects depths above 128, so this private u16 increment is at most 129.
             .map(|inner| Compound(inner, self.1 + 1, self.2, self.3))
     }
 }

@@ -635,11 +635,11 @@ impl<E> Error<E> {
     /// Copy bounded evidence into its own allocation. An interrupted body stays interrupted.
     pub(crate) fn with_body(mut self, body: &[u8], kept: Kept) -> Self {
         let prefix = body
-            // PANIC-SAFETY: These constant byte limits fit usize on supported 32/64-bit targets.
+            // These constant byte limits fit usize on supported 32/64-bit targets.
             .get(..body.len().min(64 * crate::KIB))
             .unwrap_or_default();
         self.inner.body = Some(prefix.into());
-        // PANIC-SAFETY: These constant byte limits fit usize on supported 32/64-bit targets.
+        // These constant byte limits fit usize on supported 32/64-bit targets.
         self.inner.kept = Some(if body.len() > 64 * crate::KIB && kept == Kept::Complete {
             Kept::Cut
         } else {

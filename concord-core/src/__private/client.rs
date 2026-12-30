@@ -76,9 +76,9 @@ impl<P> Core<P> {
     /// `with_middleware` of a client: adds before the description's, in caller order.
     pub fn with_middleware(mut self, middleware: impl Middleware) -> Core<P> {
         self.middlewares
-            // PANIC-SAFETY: The caller count never exceeds the allocated middleware vector length; insertion precedes increment.
+            // The caller count never exceeds the allocated middleware vector length; insertion precedes increment.
             .insert(self.caller_middlewares, Arc::new(middleware));
-        // PANIC-SAFETY: The caller count never exceeds the allocated middleware vector length; insertion precedes increment.
+        // The caller count never exceeds the allocated middleware vector length; insertion precedes increment.
         self.caller_middlewares += 1;
         self
     }
@@ -339,10 +339,10 @@ mod tests {
         let custom = core
             .clone()
             .with_transport(crate::fake(|_| Ok(crate::reply(200, ""))));
-        custom.sending_next("contract.http").unwrap();
+        custom.sending_next("test.http").unwrap();
         assert!(core.default_transport.get().is_none());
-        let first = core.sending_next("contract.http").unwrap();
-        let second = clone.sending_next("contract.http").unwrap();
+        let first = core.sending_next("test.http").unwrap();
+        let second = clone.sending_next("test.http").unwrap();
         assert!(std::ptr::eq(first.transport, second.transport));
         assert!(core.default_transport.get().is_some());
     }
@@ -357,15 +357,15 @@ mod tests {
         core.default_transport
             .set(Err(Arc::new(error.without_url())))
             .unwrap();
-        let error = core.sending_next("contract.http").unwrap_err();
+        let error = core.sending_next("test.http").unwrap_err();
         assert_eq!(error.kind(), crate::error::Kind::Build);
         assert_eq!(error.tries(), 0);
         assert_eq!(
             error.to_string(),
-            "build error: the HTTP client could not be built, in contract.http"
+            "build error: the HTTP client could not be built, in test.http"
         );
         assert!(std::error::Error::source(&error).is_some());
-        assert!(core.clone().sending_next("contract.http").is_err());
+        assert!(core.clone().sending_next("test.http").is_err());
     }
 
     #[test]

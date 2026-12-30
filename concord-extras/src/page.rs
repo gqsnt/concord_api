@@ -61,7 +61,7 @@ where
 {
     let at = offset(start, &call)?;
     // counted in `u64`, with a check: an offset that cannot grow is an error, never a wrap
-    // PANIC-SAFETY: usize is at most 64 bits on supported targets; offset addition is checked.
+    // usize is at most 64 bits on supported targets; offset addition is checked.
     let sum = at.checked_add(got as u64);
     let next = sum
         .and_then(|next| S::Value::try_from(next).ok())
@@ -236,7 +236,7 @@ fn parameter_value(value: &[u8]) -> Result<Vec<u8>, ()> {
     while let Some(&byte) = value.get(index) {
         match byte {
             b'"' => {
-                // PANIC-SAFETY: The parser offsets come from byte iteration or a found ASCII delimiter, strictly below the slice length.
+                // The parser offsets come from byte iteration or a found ASCII delimiter, strictly below the slice length.
                 return if index + 1 == value.len() {
                     Ok(result)
                 } else {
@@ -244,7 +244,7 @@ fn parameter_value(value: &[u8]) -> Result<Vec<u8>, ()> {
                 };
             }
             b'\\' => {
-                // PANIC-SAFETY: The parser offsets come from byte iteration or a found ASCII delimiter, strictly below the slice length.
+                // The parser offsets come from byte iteration or a found ASCII delimiter, strictly below the slice length.
                 index += 1;
                 let escaped = *value.get(index).ok_or(())?;
                 if !(escaped == b'\t' || escaped >= 0x20 && escaped != 0x7f) {
@@ -259,7 +259,7 @@ fn parameter_value(value: &[u8]) -> Result<Vec<u8>, ()> {
                 result.push(byte);
             }
         }
-        // PANIC-SAFETY: The parser offsets come from byte iteration or a found ASCII delimiter, strictly below the slice length.
+        // The parser offsets come from byte iteration or a found ASCII delimiter, strictly below the slice length.
         index += 1;
     }
     Err(())
@@ -282,7 +282,7 @@ fn next_link(header: &[u8]) -> Result<Option<&str>, ()> {
         {
             return Err(());
         }
-        // PANIC-SAFETY: The parser offsets come from byte iteration or a found ASCII delimiter, strictly below the slice length.
+        // The parser offsets come from byte iteration or a found ASCII delimiter, strictly below the slice length.
         let mut parameters = split_link_parts(link.get(end + 1..).ok_or(())?, b';')?.into_iter();
         if !trim(parameters.next().unwrap_or(b"")).is_empty() {
             return Err(());
@@ -294,7 +294,7 @@ fn next_link(header: &[u8]) -> Result<Option<&str>, ()> {
             let (name, value) = match split {
                 Some(at) => (
                     parameter.get(..at).ok_or(())?,
-                    // PANIC-SAFETY: The parser offsets come from byte iteration or a found ASCII delimiter, strictly below the slice length.
+                    // The parser offsets come from byte iteration or a found ASCII delimiter, strictly below the slice length.
                     parameter.get(at + 1..).ok_or(())?,
                 ),
                 None => (parameter, b"".as_slice()),
@@ -354,7 +354,7 @@ fn split_link_parts(text: &[u8], delimiter: u8) -> Result<Vec<&[u8]>, ()> {
         }
         if byte == delimiter && !quoted && !target {
             parts.push(text.get(start..index).ok_or(())?);
-            // PANIC-SAFETY: The parser offsets come from byte iteration or a found ASCII delimiter, strictly below the slice length.
+            // The parser offsets come from byte iteration or a found ASCII delimiter, strictly below the slice length.
             start = index + 1;
         }
     }

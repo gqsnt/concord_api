@@ -1,6 +1,5 @@
 //! Framing and ending a typed stream are independent of chunk boundaries.
 
-// PANIC-SAFETY: Generated indices and test helpers belong to a test executable; failures report a case.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
 use concord::bytes::Bytes;

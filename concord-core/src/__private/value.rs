@@ -375,7 +375,7 @@ impl TextWriter {
             return Err(WriteFailure::Depth);
         }
         Ok(Self {
-            // PANIC-SAFETY: nested() rejects depth 128 before incrementing this private u8 counter.
+            // nested() rejects depth 128 before incrementing this private u8 counter.
             depth: self.depth + 1,
             ..self
         })
@@ -410,14 +410,14 @@ fn float_text(scientific: String, small: bool, binary: u64, binary_exp: i32) -> 
         .filter(|&c| c != '.')
         .collect();
     let coefficient: u64 = digits.parse().unwrap_or(0);
-    // PANIC-SAFETY: Finite IEEE shortest formatting has at most 17 digits and exponent -324..308; i32 is ample.
+    // Finite IEEE shortest formatting has at most 17 digits and exponent -324..308; i32 is ample.
     let scale = exponent + 1 - digits.len() as i32;
-    // PANIC-SAFETY: The divisor is the nonzero constant two.
+    // The divisor is the nonzero constant two.
     if coefficient % 2 == 1 && decimal_midpoint(coefficient, scale, binary, binary_exp) {
-        // PANIC-SAFETY: This branch requires an odd coefficient, hence at least one.
+        // This branch requires an odd coefficient, hence at least one.
         digits = (coefficient - 1).to_string();
     }
-    // PANIC-SAFETY: These are small constant signed range bounds.
+    // These are small constant signed range bounds.
     if !(if small { -6..=12 } else { -5..=15 }).contains(&exponent) {
         let mut chars = digits.chars();
         let first = chars.next().unwrap_or('0');
@@ -426,7 +426,7 @@ fn float_text(scientific: String, small: bool, binary: u64, binary_exp: i32) -> 
         return format!("{sign}{first}{dot}{tail}e{exponent:+}");
     }
     let mut text = String::from(sign);
-    // PANIC-SAFETY: Finite IEEE decimal exponents lie between -324 and 308.
+    // Finite IEEE decimal exponents lie between -324 and 308.
     let point = exponent + 1;
     if point <= 0 {
         text.push_str("0.");
@@ -450,16 +450,16 @@ fn decimal_midpoint(coefficient: u64, scale: i32, binary: u64, binary_exp: i32) 
         return false;
     }
     let zeros = binary.trailing_zeros();
-    // PANIC-SAFETY: binary == 0 returned earlier, so trailing_zeros is below the u64 width.
+    // binary == 0 returned earlier, so trailing_zeros is below the u64 width.
     let odd = binary >> zeros;
-    // PANIC-SAFETY: A nonzero finite decimal coefficient is at most 17 digits; doubling and subtracting one fit u64.
+    // A nonzero finite decimal coefficient is at most 17 digits; doubling and subtracting one fit u64.
     let mut midpoint = coefficient * 2 - 1;
     if scale < 0 {
         for _ in scale..0 {
             if !midpoint.is_multiple_of(5) {
                 return false;
             }
-            // PANIC-SAFETY: The divisor is the nonzero constant five.
+            // The divisor is the nonzero constant five.
             midpoint /= 5;
         }
     } else {
@@ -473,34 +473,34 @@ fn decimal_midpoint(coefficient: u64, scale: i32, binary: u64, binary_exp: i32) 
             }
         }
     }
-    // PANIC-SAFETY: Finite IEEE decimal exponents lie between -324 and 308.
+    // Finite IEEE decimal exponents lie between -324 and 308.
     midpoint == odd && scale - 1 == binary_exp + zeros as i32
 }
 fn float32(value: f32) -> String {
     let bits = value.to_bits();
-    // PANIC-SAFETY: The masked IEEE exponent is at most 2047, and the fixed shift is below the word width.
+    // The masked IEEE exponent is at most 2047, and the fixed shift is below the word width.
     let exp = ((bits >> 23) & 255) as i32;
-    // PANIC-SAFETY: The fixed IEEE significand shift is below the word width and fits its unsigned result.
+    // The fixed IEEE significand shift is below the word width and fits its unsigned result.
     let sig = u64::from(bits & 0x7fffff) | if exp == 0 { 0 } else { 1 << 23 };
     float_text(
         format!("{value:e}"),
         true,
         sig,
-        // PANIC-SAFETY: The masked IEEE exponent is 0..2047; subtracting at most 1075 fits i32.
+        // The masked IEEE exponent is 0..2047; subtracting at most 1075 fits i32.
         if exp == 0 { -149 } else { exp - 150 },
     )
 }
 fn float64(value: f64) -> String {
     let bits = value.to_bits();
-    // PANIC-SAFETY: The masked IEEE exponent is at most 2047, and the fixed shift is below the word width.
+    // The masked IEEE exponent is at most 2047, and the fixed shift is below the word width.
     let exp = ((bits >> 52) & 2047) as i32;
-    // PANIC-SAFETY: The fixed IEEE significand shift is below the word width and fits its unsigned result.
+    // The fixed IEEE significand shift is below the word width and fits its unsigned result.
     let sig = (bits & 0x000f_ffff_ffff_ffff) | if exp == 0 { 0 } else { 1 << 52 };
     float_text(
         format!("{value:e}"),
         false,
         sig,
-        // PANIC-SAFETY: The masked IEEE exponent is 0..2047; subtracting at most 1075 fits i32.
+        // The masked IEEE exponent is 0..2047; subtracting at most 1075 fits i32.
         if exp == 0 { -1074 } else { exp - 1075 },
     )
 }

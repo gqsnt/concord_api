@@ -130,7 +130,7 @@ struct Last {
 
 // The whole machine is already boxed. Keep its in-flight request in that one
 // allocation rather than allocating a second box on every page transition.
-// PANIC-SAFETY: Keeping page state inline avoids an allocation on every state transition; no panic lint is relaxed.
+// Keeping page state inline avoids an allocation on every state transition.
 #[allow(clippy::large_enum_variant)]
 enum State<C: Call> {
     Ready(C),

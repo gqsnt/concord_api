@@ -42,9 +42,9 @@ use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::SystemTime;
 
-// PANIC-SAFETY: 64 KiB fits usize on every supported target.
+// 64 KiB fits usize on every supported target.
 const HEAD_LIMIT: usize = 64 * 1024;
-// PANIC-SAFETY: 16 KiB fits usize on every supported target.
+// 16 KiB fits usize on every supported target.
 const FIELD_LIMIT: usize = 16 * 1024;
 
 /// Returns the body bytes, or empty bytes when the request has no body.
@@ -650,7 +650,6 @@ impl SigV4 {
             "x-amz-content-sha256",
             "x-amz-security-token",
         ] {
-            // PANIC-SAFETY: HeaderMap removal by a valid static name does not index a sequence.
             headers.remove(name);
         }
         put(&mut headers, "host", &authority(request.url())?, false)?;
@@ -733,7 +732,7 @@ impl Middleware for SigV4 {
 }
 
 async fn hash_payload(bytes: &[u8], mut update: impl FnMut(&[u8])) {
-    // PANIC-SAFETY: HEAD_LIMIT is the nonzero constant 65536.
+    // HEAD_LIMIT is the nonzero constant 65536.
     for chunk in bytes.chunks(HEAD_LIMIT) {
         update(chunk);
         yield_once().await;
@@ -850,7 +849,7 @@ fn decode(text: &str) -> Result<Vec<u8>, SignError> {
                 .next()
                 .and_then(|b| char::from(b).to_digit(16))
                 .ok_or(SignError::InvalidRequest)?;
-            // PANIC-SAFETY: both digits are at most 15; the result fits in u8.
+            // both digits are at most 15; the result fits in u8.
             out.push((high * 16 + low) as u8);
         } else {
             out.push(byte);
@@ -886,7 +885,6 @@ fn canonical_path(path: &str, convention: &CanonicalPath) -> Result<String, Sign
         CanonicalPath::Preserve => Ok(segments.join("/")),
         CanonicalPath::NormalizeAndEncode => {
             let mut result = format!("/{}", segments.join("/"));
-            // PANIC-SAFETY: This is an array literal, not indexing; its string iteration cannot panic.
             if ["/", "/.", "/.."]
                 .iter()
                 .any(|suffix| path.ends_with(suffix))
@@ -946,7 +944,6 @@ fn exclusions(headers: &HeaderMap) -> Result<BTreeSet<String>, SignError> {
                 return Err(SignError::InvalidRequest);
             }
             HeaderName::from_bytes(name.as_bytes()).map_err(|_| SignError::InvalidRequest)?;
-            // PANIC-SAFETY: BTreeSet insertion does not index a sequence.
             names.insert(name);
         }
     }

@@ -249,7 +249,6 @@ impl<'a> Next<'a> {
                             )));
                         }
                     }
-                    // PANIC-SAFETY: This is a dereference assignment, not integer multiplication.
                     *request.body_mut() = Some(bytes::Bytes::new().into());
                 }
                 if run.expired() {

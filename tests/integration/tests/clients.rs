@@ -1659,7 +1659,7 @@ async fn ordinary_pagers_run_cursor_link_and_at_url_calls() {
     assert_eq!(script.unused(), 0);
 }
 
-// The model of the guide and the client's `Retry` ------------
+// A shared function and the client's `Retry` ------------
 
 // The client's `Retry` names the problem
 // type, so a rule reads `tried.problem()` with no annotation.

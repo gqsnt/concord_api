@@ -1,10 +1,21 @@
 [workspace]
 resolver = "2"
-members = ["concord-api", "concord-core", "concord-extras", "concord-macros", "concord-testkit", "tests/integration", "tests/apis", "tests/type-macro"]
+members = [
+    "concord-api",
+    "concord-core",
+    "concord-extras",
+    "concord-macros",
+    "concord-testkit",
+    "examples",
+    "tests/apis",
+    "tests/integration",
+    "tests/type-macro",
+]
 
 [workspace.package]
 edition = "2021"
 version = "5.0.0"
+# Removed as part of the first release: see CONTRIBUTING.md.
 publish = false
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/gqsnt/concord_api"

@@ -148,7 +148,6 @@ impl<T, R: Reader<T>> Reader<T> for CheckedReader<T, R> {
 /// Reads a success body or an arm's bound body. A reader failure on a non-2xx
 /// is Refused with no typed problem; on a 2xx it keeps its ordinary kind.
 /// Failures returned by the arm expression itself still go through [`arm`].
-// PANIC-SAFETY: The explicit returned future states the hidden/public Send contract; no panic lint is relaxed.
 #[allow(clippy::manual_async_fn)] // The hidden interface explicitly promises Send.
 pub fn read_body<'a, T, P, R>(
     reader: &'a R,
@@ -187,7 +186,6 @@ where
 }
 
 /// The Refused error for a status that no arm takes. The problem is tried from the body with its reader.
-// PANIC-SAFETY: The explicit returned future states the hidden/public Send contract; no panic lint is relaxed.
 #[allow(clippy::manual_async_fn)] // The hidden interface explicitly promises Send.
 pub fn refused<'a, P, R>(
     problem: &'a R,
@@ -227,7 +225,6 @@ where
 }
 
 /// The Refused error of a client with no `problem` line.
-// PANIC-SAFETY: The explicit returned future states the hidden/public Send contract; no panic lint is relaxed.
 #[allow(clippy::manual_async_fn)] // The hidden interface explicitly promises Send.
 pub fn refused_plain<'a, P: Send + 'a>(
     response: impl Into<Incoming> + Send + 'a,
@@ -251,7 +248,6 @@ pub fn refused_plain<'a, P: Send + 'a>(
 
 /// A successful status that no arm takes, when the call has no simple success rule.
 /// Keeps status, headers and at most 64 KiB of the body in a Mismatch.
-// PANIC-SAFETY: The explicit returned future states the hidden/public Send contract; no panic lint is relaxed.
 #[allow(clippy::manual_async_fn)] // The hidden interface explicitly promises Send.
 pub fn no_arm<'a, P: Send + 'a>(
     response: impl Into<Incoming> + Send + 'a,
@@ -315,7 +311,7 @@ async fn evidence(
     let kept = loop {
         match stream.try_next().await {
             Ok(Some(piece)) => {
-                // PANIC-SAFETY: 64 KiB is representable on the supported 32/64-bit targets; subtraction is saturating.
+                // 64 KiB is representable on the supported 32/64-bit targets; subtraction is saturating.
                 let available = (64 * crate::KIB).saturating_sub(body.len());
                 body.extend_from_slice(piece.get(..piece.len().min(available)).unwrap_or_default());
                 if piece.len() > available {

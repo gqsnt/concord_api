@@ -147,3 +147,9 @@ include!("shapes.rs");
 /// clone::<concord::transport::TryInfo>();
 /// ```
 pub mod compile_time {}
+
+/// The program of the front page, and the one of the test kit's.
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+#[doc = include_str!("../../../concord-testkit/README.md")]
+pub mod readmes {}

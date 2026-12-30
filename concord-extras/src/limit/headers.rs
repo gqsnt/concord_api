@@ -110,9 +110,9 @@ pub(super) fn until(reset: SystemTime, base: SystemTime) -> Option<Duration> {
 
 fn at_nanos(nanos: i128) -> Option<SystemTime> {
     let size = nanos.unsigned_abs();
-    // PANIC-SAFETY: Division and remainder by a nonzero constant cannot overflow or panic.
+    // Division and remainder by a nonzero constant cannot overflow or panic.
     let seconds = u64::try_from(size / 1_000_000_000).ok()?;
-    // PANIC-SAFETY: Division and remainder by a nonzero constant cannot overflow or panic.
+    // Division and remainder by a nonzero constant cannot overflow or panic.
     let fraction = u32::try_from(size % 1_000_000_000).ok()?;
     let offset = Duration::new(seconds, fraction);
     if nanos < 0 {

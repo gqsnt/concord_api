@@ -316,7 +316,7 @@ impl Drop for Polling {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        // PANIC-SAFETY: Saturation is defensive; each admitted poll leaves exactly once.
+        // Saturation is defensive; each admitted poll leaves exactly once.
         state.active = state.active.saturating_sub(1);
         let closing = state.closing;
         drop(state);

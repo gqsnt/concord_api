@@ -1,5 +1,4 @@
 //! An author's trait can use the name of the generated body helper.
-// PANIC-SAFETY: Unwraps make unexpected request construction failures fail the tests.
 #![allow(clippy::unwrap_used)]
 
 #[allow(dead_code)]

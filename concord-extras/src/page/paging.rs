@@ -180,7 +180,6 @@ impl<C: Call> std::fmt::Debug for Paging<C> {
 const _: () = {
     fn send_and_sync<T: Send + Sync>() {}
     // The assertion is a function that type-checks and is never called.
-    // PANIC-SAFETY: Only an unused-code lint is relaxed, for a compile-time assertion; no panic lint is relaxed.
     #[allow(dead_code)]
     fn paging<C: Call>() {
         send_and_sync::<Paging<C>>();
@@ -320,7 +319,6 @@ impl<C: Call> Paging<C> {
     /// }
     /// ```
     // Keep the public pager signature's explicit call, answer and problem types.
-    // PANIC-SAFETY: The closure keeps the call, answer and problem types without boxing; no panic lint is relaxed.
     #[allow(clippy::type_complexity)]
     pub fn into_fn(
         mut self,
@@ -878,7 +876,6 @@ pub fn by_page_bounds<C, S, F>(page: S, bounds: F) -> Paging<C>
 where
     C: Call,
     S: Slot<C>,
-    // PANIC-SAFETY: The plus signs join trait bounds. The page advance uses checked addition.
     S::Value: Copy + Ord + TryFrom<u64> + TryInto<u64>,
     F: Fn(&C::Value) -> Option<(S::Value, S::Value)> + Send + 'static,
 {

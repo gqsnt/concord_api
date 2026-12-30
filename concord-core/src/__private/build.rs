@@ -365,7 +365,7 @@ impl Draft {
             marks.extend(
                 part.marks
                     .into_iter()
-                    // PANIC-SAFETY: Both offsets are lengths of allocated strings, each at most isize::MAX; their sum fits usize.
+                    // Both offsets are lengths of allocated strings, each at most isize::MAX; their sum fits usize.
                     .map(|r| r.start + offset..r.end + offset),
             );
             path.push_str(&part.text);
@@ -469,7 +469,7 @@ impl Draft {
                     .ok()
                     .filter(|text| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()))
                     .and_then(|text| text.parse::<u64>().ok())
-                    // PANIC-SAFETY: A body length is usize, at most 64 bits on reqwest-supported targets.
+                    // A body length is usize, at most 64 bits on reqwest-supported targets.
                     != Some(length as u64)
                 {
                     return Err(fail(BuildFailure::ContentLength));
@@ -527,7 +527,6 @@ impl Draft {
                     url_marks.path.clear();
                 }
             }
-            // PANIC-SAFETY: This is a dereference assignment, not integer multiplication.
             *request.url_mut() = replacement;
         }
         let deferred = factory.then(|| body.clone()).flatten();
@@ -901,7 +900,7 @@ fn path_piece(pieces: &[Piece<'_>], trailing: bool) -> Result<PathPart, BuildFai
     for (index, piece) in pieces.iter().enumerate() {
         match piece {
             Piece::Lit(literal) => {
-                // PANIC-SAFETY: enumerate yields an index strictly below the allocated pieces slice length.
+                // enumerate yields an index strictly below the allocated pieces slice length.
                 let literal = if trailing && index + 1 == pieces.len() {
                     literal.strip_suffix('/').unwrap_or(literal)
                 } else {
@@ -984,7 +983,7 @@ fn template_base(pieces: &[Piece<'_>]) -> Result<BuiltBase, BuildFailure> {
                 text.push_str(literal);
                 if let Some((scheme, rest)) = text.split_once("://") {
                     if let Some(slash) = rest.find('/') {
-                        // PANIC-SAFETY: These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
+                        // These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
                         let start = previous_len.max(scheme.len() + 3 + slash);
                         let encoded = literal_path(text.get(start..).ok_or(BuildFailure::Base)?)?;
                         text.truncate(start);
@@ -1057,7 +1056,7 @@ fn template_base(pieces: &[Piece<'_>]) -> Result<BuiltBase, BuildFailure> {
     } else {
         authority.split(':').next().unwrap_or("")
     };
-    // PANIC-SAFETY: These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
+    // These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
     let host_offset = scheme.len() + 3;
     if !host.starts_with('[') {
         let mut offset = host_offset;
@@ -1073,18 +1072,18 @@ fn template_base(pieces: &[Piece<'_>]) -> Result<BuiltBase, BuildFailure> {
                 return Err(holes
                     .iter()
                     .find(|(range, _, _, path, port)| {
-                        // PANIC-SAFETY: These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
+                        // These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
                         !path && !port && range.start < offset + label.len() && range.end > offset
                     })
                     .map_or(BuildFailure::Base, |(_, name, _, _, _)| {
                         BuildFailure::Host(name)
                     }));
             }
-            // PANIC-SAFETY: These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
+            // These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
             offset += label.len() + 1;
         }
     }
-    // PANIC-SAFETY: These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
+    // These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
     let path_offset = host_offset + authority.len();
     let raw_path = text.get(path_offset..).ok_or(BuildFailure::Base)?;
     let prefix = raw_path.strip_prefix('/').unwrap_or(raw_path);
@@ -1092,7 +1091,7 @@ fn template_base(pieces: &[Piece<'_>]) -> Result<BuiltBase, BuildFailure> {
     if !prefix.is_empty() && prefix.split('/').any(str::is_empty) || raw_path == "//" {
         return Err(BuildFailure::Base);
     }
-    // PANIC-SAFETY: These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
+    // These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
     let mut segment_offset = path_offset + 1;
     for segment in raw_path.split('/').skip(1) {
         if segment == "." || segment == ".." {
@@ -1100,7 +1099,7 @@ fn template_base(pieces: &[Piece<'_>]) -> Result<BuiltBase, BuildFailure> {
                 .iter()
                 .find(|(range, _, _, path, _)| {
                     *path
-                        // PANIC-SAFETY: These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
+                        // These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
                         && range.start < segment_offset + segment.len()
                         && range.end > segment_offset
                 })
@@ -1108,7 +1107,7 @@ fn template_base(pieces: &[Piece<'_>]) -> Result<BuiltBase, BuildFailure> {
                     BuildFailure::Path(name)
                 }));
         }
-        // PANIC-SAFETY: These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
+        // These offsets stay within the allocated URL text (at most isize::MAX), plus at most one separator.
         segment_offset += segment.len() + 1;
     }
     let mut url = reqwest::Url::parse(&text).map_err(|_| BuildFailure::Base)?;
@@ -1131,12 +1130,12 @@ fn template_base(pieces: &[Piece<'_>]) -> Result<BuiltBase, BuildFailure> {
         if path {
             secrets
                 .path
-                // PANIC-SAFETY: Only holes recorded after the path separator are classified as path holes.
+                // Only holes recorded after the path separator are classified as path holes.
                 .push(range.start - path_offset..range.end - path_offset);
         } else if !port {
             secrets
                 .host
-                // PANIC-SAFETY: Host holes are recorded after the scheme separator and before the path.
+                // Host holes are recorded after the scheme separator and before the path.
                 .push(range.start - host_offset..range.end - host_offset);
         }
     }

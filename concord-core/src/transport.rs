@@ -577,7 +577,6 @@ pub fn reply(status: u16, body: impl Into<reqwest::Body>) -> reqwest::Response {
 ///
 /// Panics when `status` is not a status code, or a header is not valid. This is a helper for tests.
 // This test-fixture helper explicitly documents invalid fixtures as programmer errors.
-// PANIC-SAFETY: Known fixture-only exception: invalid fixtures deliberately panic; c9_2 should_panic tests require this behavior.
 #[allow(clippy::expect_used)]
 pub fn reply_with(
     status: u16,
@@ -592,7 +591,6 @@ pub fn reply_with(
     }
     response
         .body(body.into())
-        // PANIC-SAFETY: Known fixture-only exception: reply_with rejects invalid status/headers by panic; existing c9_2 tests require it.
         .expect("reply requires a valid status and valid headers")
         .into()
 }
@@ -792,7 +790,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod contract_tests {
+mod send_tests {
     use super::*;
     use crate::error::Error;
     use futures_util::FutureExt;

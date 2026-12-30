@@ -756,7 +756,7 @@ fn rewrite(tokens: proc_macro2::TokenStream, edit: &mut Edit<'_>) -> proc_macro2
     output
 }
 
-/// Follow message 7's help to the letter, as an author would.
+/// Follow the help about an input named after its scope to the letter, as an author would.
 fn follow_owner_help(source: &str, old: &str) -> (String, String) {
     use proc_macro2::{Literal, TokenTree};
     let d = diagnostics(source);
@@ -767,7 +767,7 @@ fn follow_owner_help(source: &str, old: &str) -> (String, String) {
         .filter(|(n, _)| **n == 7)
         .map(|(_, m)| m.split_once("\nhelp: ").unwrap().1.to_owned())
         .collect();
-    assert!(!helps.is_empty(), "{source}: no message 7");
+    assert!(!helps.is_empty(), "{source}: no help about the owner");
     let help = &helps[0];
     assert!(helps.iter().all(|other| other == help), "{helps:?}");
     // The renamed declaration is the first code in the help that declares a type. Only when

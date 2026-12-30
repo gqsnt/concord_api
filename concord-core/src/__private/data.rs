@@ -37,7 +37,6 @@ impl<Parent, Inputs, Endpoint> fmt::Debug for CallData<Parent, Inputs, Endpoint>
 type SlotIdentity<C, Key> = fn(C, Key) -> (C, Key);
 
 /// A pager slot, identified by the exact call, its input position and a private key.
-// PANIC-SAFETY: A slot holds no data to print and callers never name it; no panic lint is relaxed.
 #[allow(missing_debug_implementations)]
 pub struct InputSlot<C, const N: usize, Key>(PhantomData<SlotIdentity<C, Key>>);
 

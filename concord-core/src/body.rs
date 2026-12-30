@@ -288,7 +288,7 @@ impl Body {
                     .map(|control| repeatable::opening(make, budget.clone(), control.clone()))
                     .ok_or_else(|| std::io::Error::other("a repeatable body needs its control")),
                 Data::Stream(source) => claimed
-                    // PANIC-SAFETY: This thin Arc pointer fits usize; it is an identity key, never dereferenced after casting.
+                    // This thin Arc pointer fits usize; it is an identity key, never dereferenced after casting.
                     .remove(&(Arc::as_ptr(&source) as usize))
                     .map(|stream| match control {
                         Some(control) => repeatable::monitored(stream, control.clone()),
@@ -342,7 +342,7 @@ impl Body {
         sources_to_claim.sort_by_key(Arc::as_ptr);
         let reused = || std::io::Error::other("the body stream was already used");
         if sources_to_claim
-            // PANIC-SAFETY: The window size is the nonzero constant two.
+            // The window size is the nonzero constant two.
             .windows(2)
             .any(|pair| matches!(pair, [left, right] if Arc::ptr_eq(left, right)))
         {
@@ -367,7 +367,7 @@ impl Body {
             .map(|(source, guard)| {
                 guard
                     .take()
-                    // PANIC-SAFETY: This thin Arc pointer fits usize; it is an identity key, never dereferenced after casting.
+                    // This thin Arc pointer fits usize; it is an identity key, never dereferenced after casting.
                     .map(|stream| (Arc::as_ptr(source) as usize, stream))
                     .ok_or_else(reused)
             })
@@ -903,7 +903,7 @@ mod none_probe {
                 return Err(NotNone);
             }
             value.serialize(Self {
-                // PANIC-SAFETY: This serializer rejects depth 128 before incrementing its private counter.
+                // This serializer rejects depth 128 before incrementing its private counter.
                 depth: self.depth + 1,
                 ..self
             })

@@ -1,6 +1,5 @@
 //! The decision for one page, including its next call and any deferred error.
 
-// PANIC-SAFETY: Generated indices and test helpers belong to a test executable; failures report a case.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use concord::error::Kind;

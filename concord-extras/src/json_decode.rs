@@ -275,7 +275,7 @@ impl<'de, A: SeqAccess<'de>> SeqAccess<'de> for Fields<'_, A> {
         self.inner.next_element_seed(Seed {
             inner: seed,
             fields: self.fields,
-            // PANIC-SAFETY: Serde JSON limits input-driven container recursion to 128 before this depth can grow.
+            // Serde JSON limits input-driven container recursion to 128 before this depth can grow.
             depth: self.depth + 1,
         })
     }
@@ -295,7 +295,7 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for Fields<'_, A> {
         self.inner.next_value_seed(Seed {
             inner: seed,
             fields: self.fields,
-            // PANIC-SAFETY: Serde JSON limits input-driven container recursion to 128 before this depth can grow.
+            // Serde JSON limits input-driven container recursion to 128 before this depth can grow.
             depth: self.depth + 1,
         })
     }
@@ -316,7 +316,7 @@ impl<'a, 'de, A: EnumAccess<'de>> EnumAccess<'de> for Fields<'a, A> {
             Fields {
                 inner,
                 fields: self.fields,
-                // PANIC-SAFETY: Serde JSON limits input-driven container recursion to 128 before this depth can grow.
+                // Serde JSON limits input-driven container recursion to 128 before this depth can grow.
                 depth: self.depth + 1,
             },
         ))

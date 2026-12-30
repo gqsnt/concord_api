@@ -195,7 +195,7 @@ impl Incoming {
         mut reserve: impl FnMut(&mut Vec<u8>, usize) -> Result<(), std::collections::TryReserveError>,
     ) -> Result<Bytes, ReadError> {
         let mut stream = self.stream;
-        // PANIC-SAFETY: usize is at most 64 bits on reqwest-supported targets; the cast cannot truncate.
+        // usize is at most 64 bits on reqwest-supported targets; the cast cannot truncate.
         if stream.announced.is_some_and(|length| length > limit as u64) {
             return Err(ReadError::limited(Bytes::new()));
         }
@@ -220,7 +220,7 @@ impl Incoming {
                         continue;
                     }
                     if let Some(bytes) = &mut joined {
-                        // PANIC-SAFETY: The preceding limit check bounds this sum by limit.
+                        // The preceding limit check bounds this sum by limit.
                         let needed = bytes.len() + piece.len();
                         if needed > bytes.capacity() {
                             let ceiling = announced
@@ -229,7 +229,7 @@ impl Incoming {
                                 .min(limit);
                             let capacity =
                                 needed.max(bytes.capacity().saturating_mul(2).min(ceiling));
-                            // PANIC-SAFETY: capacity >= needed > bytes.len() in this branch.
+                            // capacity >= needed > bytes.len() in this branch.
                             reserve(bytes, capacity)
                                 .map_err(|error| allocation_error(&stream, error))?;
                         }
@@ -237,7 +237,7 @@ impl Incoming {
                     } else if first.is_empty() {
                         first = piece;
                     } else {
-                        // PANIC-SAFETY: The preceding limit check bounds this sum by limit.
+                        // The preceding limit check bounds this sum by limit.
                         let needed = first.len() + piece.len();
                         // use a bounded part of the hint only once a
                         // second frame actually needs a join buffer.
@@ -265,7 +265,7 @@ impl Incoming {
 // Keep the reservation policy separate from allocation so a hostile hint can
 // be checked without attempting its requested allocation in a test.
 fn join_capacity(needed: usize, announced: Option<usize>) -> usize {
-    // PANIC-SAFETY: The fixed 64 KiB floor fits usize on supported targets; growth saturates.
+    // The fixed 64 KiB floor fits usize on supported targets; growth saturates.
     let ceiling = needed.saturating_mul(2).max(64 * crate::KIB);
     announced.unwrap_or(needed).min(ceiling).max(needed)
 }
@@ -304,7 +304,7 @@ pub fn details(message: String) -> String {
     const MARK: &str = " … [cut]";
     let text = message.strip_suffix(MARK).unwrap_or(&message);
     let already_cut = text.len() != message.len();
-    // PANIC-SAFETY: The fixed UTF-8 cut marker is shorter than 1024 bytes.
+    // The fixed UTF-8 cut marker is shorter than 1024 bytes.
     let limit = 1024 - MARK.len();
     if message.len() <= 1024 {
         return if already_cut {
@@ -315,10 +315,10 @@ pub fn details(message: String) -> String {
     }
     let mut end = limit;
     while !text.is_char_boundary(end) {
-        // PANIC-SAFETY: The loop stops at byte zero, which is always a UTF-8 boundary.
+        // The loop stops at byte zero, which is always a UTF-8 boundary.
         end -= 1;
     }
-    // PANIC-SAFETY: end is at most 1024 minus the fixed marker length.
+    // end is at most 1024 minus the fixed marker length.
     let mut kept = String::with_capacity(end + MARK.len());
     kept.push_str(text.get(..end).unwrap_or_default());
     kept.push_str(MARK);
@@ -483,11 +483,11 @@ impl ReadError {
     pub fn not_the_type(body: bytes::Bytes) -> ReadError {
         ReadError {
             body: Bytes::copy_from_slice(
-                // PANIC-SAFETY: 64 KiB fits usize on supported 32/64-bit targets; the subtraction is saturating.
+                // 64 KiB fits usize on supported 32/64-bit targets; the subtraction is saturating.
                 body.get(..body.len().min(64 * crate::KIB))
                     .unwrap_or_default(),
             ),
-            // PANIC-SAFETY: 64 KiB fits usize on supported 32/64-bit targets; the subtraction is saturating.
+            // 64 KiB fits usize on supported 32/64-bit targets; the subtraction is saturating.
             kept: Some(if body.len() > 64 * crate::KIB {
                 Kept::Cut
             } else {
@@ -1083,13 +1083,13 @@ impl ByteStream {
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 match &piece {
                     Poll::Ready(Some(Ok(bytes))) => {
-                        // PANIC-SAFETY: 64 KiB fits usize on supported 32/64-bit targets; the subtraction is saturating.
+                        // 64 KiB fits usize on supported 32/64-bit targets; the subtraction is saturating.
                         let available = (64 * crate::KIB).saturating_sub(evidence.body.len());
                         let prefix = bytes.get(..bytes.len().min(available)).unwrap_or_default();
-                        // PANIC-SAFETY: The retained evidence and prefix are bounded to a combined 64 KiB.
+                        // The retained evidence and prefix are bounded to a combined 64 KiB.
                         let needed = evidence.body.len() + prefix.len();
                         if needed > evidence.body.capacity() {
-                            // PANIC-SAFETY: The retained evidence and prefix are bounded to a combined 64 KiB.
+                            // The retained evidence and prefix are bounded to a combined 64 KiB.
                             let extra = needed - evidence.body.len();
                             evidence.body.reserve_exact(extra);
                         }
@@ -1162,7 +1162,7 @@ impl ByteStream {
         self.waiting = None;
         match piece {
             Some(Ok(bytes)) => {
-                // PANIC-SAFETY: usize is at most 64 bits on reqwest-supported targets; the cast cannot truncate.
+                // usize is at most 64 bits on reqwest-supported targets; the cast cannot truncate.
                 self.received = self.received.saturating_add(bytes.len() as u64);
                 Poll::Ready(Some(Ok(bytes)))
             }
@@ -2377,7 +2377,7 @@ mod allocation_tests {
                     allocations += 1;
                     reserved_sum += capacity;
                     largest = largest.max(capacity);
-                    // Fail a per-frame growth mutant early, before it can do quadratic work.
+                    // Stop early if storage grows with each frame, before the test does quadratic work.
                     assert!(allocations <= 32, "growth must be geometric: {allocations}");
                     assert!(
                         reserved_sum <= 4 * TOTAL,

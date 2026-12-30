@@ -23,7 +23,7 @@ pub use mapped::{EndOfRecords, RecordFail, Step, TryMap};
 /// `RecordStream<SseEvent>`. A reader whose records go through a mapping of your own
 /// ([`Sse::try_map`], `JsonLines::try_map`) gives the client's own error, `concord::Error<P>`,
 /// so that `?` on the call and `?` on `try_next` meet in one type:
-/// `RecordStream<StreamEvent, anthropic::Error>`.
+/// `RecordStream<StreamEvent, chat::Error>`.
 ///
 /// `try_next` and `Stream` drive the same parser; you can switch from one to the other
 /// between records. Dropping this stream releases its body and its place in any cap on

@@ -511,6 +511,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "examples"
+version = "5.0.0"
+dependencies = [
+ "concord-api",
+ "concord-testkit",
+ "serde",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"

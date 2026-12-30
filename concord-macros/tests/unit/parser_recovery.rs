@@ -280,7 +280,7 @@ fn after_part_has_its_own_label_and_help() {
 }
 
 #[test]
-fn catalogue_variants_and_second_places_are_contextual() {
+fn variants_and_second_places_are_contextual() {
     let first = Span::call_site();
     let variants = [
         diag::duplicate_part("p", "q", first),
@@ -447,7 +447,7 @@ fn postfix_chains_are_flat_and_closures_still_nest() {
 }
 
 #[test]
-fn catalogue_additional_contexts_are_fully_bound() {
+fn additional_contexts_are_fully_bound() {
     let span = Span::call_site();
     for (message, expected) in [
         (

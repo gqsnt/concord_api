@@ -6,18 +6,18 @@ fn number(bytes: &[u8]) -> Option<i64> {
     if bytes.is_empty() || !bytes.iter().all(u8::is_ascii_digit) {
         return None;
     }
-    // PANIC-SAFETY: All callers pass at most four ASCII digits; each digit subtraction is nonnegative.
+    // All callers pass at most four ASCII digits; each digit subtraction is nonnegative.
     Some(bytes.iter().fold(0, |n, b| n * 10 + i64::from(b - b'0')))
 }
 
 fn month(bytes: &[u8]) -> Option<i64> {
     b"JanFebMarAprMayJunJulAugSepOctNovDec"
-        // PANIC-SAFETY: The compile-time chunk size is the nonzero constant three.
+        // The compile-time chunk size is the nonzero constant three.
         .as_chunks::<3>()
         .0
         .iter()
         .position(|name| name == bytes)
-        // PANIC-SAFETY: The month position is 0..11; adding one fits i64.
+        // The month position is 0..11; adding one fits i64.
         .map(|n| n as i64 + 1)
 }
 
@@ -34,15 +34,15 @@ fn time(bytes: &[u8]) -> Option<(i64, i64, i64)> {
 }
 
 fn days_before_year(year: i64) -> i64 {
-    // PANIC-SAFETY: All callers bound the year to 1..10000 before this helper is used.
+    // All callers bound the year to 1..10000 before this helper is used.
     let y = year - 1;
-    // PANIC-SAFETY: All callers bound the year to 1..10000 before this helper is used.
+    // All callers bound the year to 1..10000 before this helper is used.
     365 * y + y.div_euclid(4) - y.div_euclid(100) + y.div_euclid(400)
 }
 
 fn month_days(year: i64, month: i64) -> i64 {
     match month {
-        // PANIC-SAFETY: The leap-day addend is zero or one; all divisors are positive constants.
+        // The leap-day addend is zero or one; all divisors are positive constants.
         2 => 28 + i64::from(year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)),
         4 | 6 | 9 | 11 => 30,
         _ => 31,
@@ -58,15 +58,15 @@ fn seconds((year, month, day, h, m, s): Date) -> Option<i64> {
     {
         return None;
     }
-    // PANIC-SAFETY: The validated year is 1..9999, month 1..12 and day 1..31; the day sum fits i64.
+    // The validated year is 1..9999, month 1..12 and day 1..31; the day sum fits i64.
     let days = days_before_year(year) - days_before_year(1970)
-        // PANIC-SAFETY: The validated year is 1..9999, month 1..12 and day 1..31; the day sum fits i64.
+        // The validated year is 1..9999, month 1..12 and day 1..31; the day sum fits i64.
         + (1..month).map(|m| month_days(year, m)).sum::<i64>()
-        // PANIC-SAFETY: The validated year is 1..9999, month 1..12 and day 1..31; the day sum fits i64.
+        // The validated year is 1..9999, month 1..12 and day 1..31; the day sum fits i64.
         + day
-        // PANIC-SAFETY: The validated year is 1..9999, month 1..12 and day 1..31; the day sum fits i64.
+        // The validated year is 1..9999, month 1..12 and day 1..31; the day sum fits i64.
         - 1;
-    // PANIC-SAFETY: Validated four-digit dates and 24-hour time are far inside the i64 seconds range.
+    // Validated four-digit dates and 24-hour time are far inside the i64 seconds range.
     Some(days * 86400 + h * 3600 + m * 60 + s)
 }
 
@@ -75,34 +75,34 @@ fn clock_date(now: SystemTime) -> Option<Date> {
         Ok(d) => i64::try_from(d.as_secs()).ok()?,
         Err(e) => {
             let d = e.duration();
-            // PANIC-SAFETY: try_from bounds seconds to i64::MAX; negation minus a 0/1 fraction reaches at worst i64::MIN.
+            // try_from bounds seconds to i64::MAX; negation minus a 0/1 fraction reaches at worst i64::MIN.
             -i64::try_from(d.as_secs()).ok()? - i64::from(d.subsec_nanos() != 0)
         }
     };
-    // PANIC-SAFETY: Dividing any i64 seconds by 86400 leaves ample headroom for the epoch-day offset.
+    // Dividing any i64 seconds by 86400 leaves ample headroom for the epoch-day offset.
     let days = seconds.div_euclid(86400) + days_before_year(1970);
     // Only four-digit years can occur in HTTP-date. Bound the search and arithmetic.
     if days < days_before_year(1) || days >= days_before_year(10000) {
         return None;
     }
-    // PANIC-SAFETY: The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
+    // The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
     let mut year = 1 + days / 366;
-    // PANIC-SAFETY: The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
+    // The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
     while days_before_year(year + 1) <= days {
-        // PANIC-SAFETY: The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
+        // The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
         year += 1;
     }
-    // PANIC-SAFETY: The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
+    // The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
     let mut day = days - days_before_year(year);
     let mut month = 1;
     while day >= month_days(year, month) {
-        // PANIC-SAFETY: The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
+        // The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
         day -= month_days(year, month);
-        // PANIC-SAFETY: The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
+        // The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
         month += 1;
     }
     let time = seconds.rem_euclid(86400);
-    // PANIC-SAFETY: The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
+    // The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
     Some((year, month, day + 1, time / 3600, time / 60 % 60, time % 60))
 }
 
@@ -142,7 +142,7 @@ pub(super) fn parse(text: &str, now: SystemTime) -> Option<SystemTime> {
     } else if let Some(comma) = bytes.iter().position(|&b| b == b',') {
         let weekday_text = bytes.get(..comma)?;
         let weekday = long_days.iter().position(|&d| d == weekday_text)?;
-        // PANIC-SAFETY: position found a comma byte strictly before bytes.len(); adding one stays within the slice.
+        // position found a comma byte strictly before bytes.len(); adding one stays within the slice.
         let tail = bytes.get(comma + 1..)?;
         if tail.len() != 23
             || *tail.first()? != b' '
@@ -156,12 +156,12 @@ pub(super) fn parse(text: &str, now: SystemTime) -> Option<SystemTime> {
         let (h, m, s) = time(tail.get(11..19)?)?;
         let (month, day) = (month(tail.get(4..7)?)?, number(tail.get(1..3)?)?);
         let (now_year, now_month, now_day, now_h, now_m, now_s) = clock_date(now)?;
-        // PANIC-SAFETY: The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
+        // The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
         let limit = (now_year + 50, now_month, now_day, now_h, now_m, now_s);
-        // PANIC-SAFETY: The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
+        // The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
         let mut year = (now_year + 50) / 100 * 100 + number(tail.get(8..10)?)?;
         if (year, month, day, h, m, s) > limit {
-            // PANIC-SAFETY: The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
+            // The preceding day bound limits the search to four-digit years, 12 months and at most 366 days.
             year -= 100;
         }
         ((year, month, day, h, m, s), weekday)
@@ -197,14 +197,14 @@ pub(super) fn parse(text: &str, now: SystemTime) -> Option<SystemTime> {
     let midnight = seconds((year, month, day, 0, 0, 0))?;
     // 1970-01-01 was Thursday; Monday is zero in the tables above.
     // Check the written date before a leap second rolls into the next day.
-    // PANIC-SAFETY: Four-digit dates fit i64; weekday is a seven-element array position, 0..6.
+    // Four-digit dates fit i64; weekday is a seven-element array position, 0..6.
     if (midnight.div_euclid(86400) + 3).rem_euclid(7) != weekday as i64 {
         return None;
     }
-    // PANIC-SAFETY: Validated four-digit dates and 24-hour time are far inside the i64 seconds range.
+    // Validated four-digit dates and 24-hour time are far inside the i64 seconds range.
     let seconds = midnight + h * 3600 + m * 60 + s;
     if seconds >= 0 {
-        // PANIC-SAFETY: The surrounding branch requires seconds >= 0, so conversion to u64 is lossless.
+        // The surrounding branch requires seconds >= 0, so conversion to u64 is lossless.
         SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(seconds as u64))
     } else {
         SystemTime::UNIX_EPOCH.checked_sub(Duration::from_secs(seconds.unsigned_abs()))

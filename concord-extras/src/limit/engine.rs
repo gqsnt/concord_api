@@ -216,7 +216,6 @@ impl Account {
                 }
                 self.replace_windows(now, |slots, dates, paid| {
                     if let (Some(slot), Some(date)) = (slots.get_mut(at), dates.get_mut(at)) {
-                        // PANIC-SAFETY: This assigns through a reference to the slot; it is not a multiplication.
                         *slot = History::new(new, now, false);
                         // A history is born with its date remembered, in the same step: a head
                         // learned after its own reset refills at once, and has paid out then.
@@ -224,7 +223,6 @@ impl Account {
                             if *date != new.reset_at {
                                 *paid &= !bit;
                             }
-                            // PANIC-SAFETY: This assigns through a reference to the date; it is not a multiplication.
                             *date = new.reset_at;
                         }
                     }
@@ -461,7 +459,6 @@ impl History {
                     if *identity != new.reset_at {
                         *paid = false;
                     }
-                    // PANIC-SAFETY: This assigns through a reference to the date; it is not a multiplication.
                     *identity = new.reset_at;
                 }
                 self.dated = new.reset_at.is_some();
@@ -700,7 +697,6 @@ impl Inner {
                     for selected in &selected {
                         let account =
                             state.buckets.entry(selected.id.clone()).or_insert_with(|| {
-                                // PANIC-SAFETY: HashMap::remove returns an Option; it does not index or use unchecked arithmetic.
                                 pending.remove(&selected.id).unwrap_or_else(|| {
                                     Account::new(&selected.definition.windows, start)
                                 })

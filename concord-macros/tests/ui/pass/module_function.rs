@@ -1,5 +1,5 @@
 #![allow(dead_code, unused_imports)]
-// Rule 4: "an input hides an item of its name in the lines of ITS node". Here the item is used in the lines of a node BELOW.
+// "An input hides an item of its name in the lines of ITS node". Here the item is used in the lines of a node BELOW.
 pub mod hides_below {
     pub fn comma(list: &[String]) -> String { list.join(",") }
     concord::api! {
