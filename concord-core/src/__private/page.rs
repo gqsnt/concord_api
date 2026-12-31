@@ -124,6 +124,7 @@ struct Sent {
     // means different, without inspecting or consuming any of its bytes.
     request: Option<reqwest::Request>,
     body: Option<crate::Body>,
+    url: reqwest::Url,
     secrets: RequestSecrets,
 }
 
@@ -302,6 +303,7 @@ where
                         .get_or_insert_with(|| prepared.request.url().clone());
                     let (request, body) = prepared.request.comparison();
                     let sent = Sent {
+                        url: prepared.request.url().clone(),
                         request,
                         body,
                         secrets: prepared.secrets.clone(),
@@ -394,6 +396,11 @@ where
                         .url
                         .as_ref()
                         .is_none_or(SecretUrl::outside_of_the_query);
+                    // A redirect may have written a secret of the query into its path.
+                    self.secret_place |= !sent.secrets.query.is_empty()
+                        && answer.response_url.as_ref().is_some_and(|from| {
+                            from.host_str() != sent.url.host_str() || from.path() != sent.url.path()
+                        });
                     let before = self.last.replace(Last {
                         sent,
                         status: answer.status(),

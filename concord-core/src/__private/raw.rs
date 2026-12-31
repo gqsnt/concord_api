@@ -4,6 +4,7 @@ use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
 use std::task::{Context, Poll};
+use tokio::runtime::Handle;
 use tokio::time::{Instant, Sleep};
 
 use super::Run;
@@ -19,14 +20,15 @@ type Cause = Box<dyn std::error::Error + Send + Sync>;
 pub(super) fn clocked(response: reqwest::Response, run: Run, n: u32) -> reqwest::Response {
     let url = response.url().clone();
     let status = response.status();
-    let timer = Box::pin(tokio::time::sleep_until(Instant::now()));
+    let home = Handle::try_current().ok();
     crate::transport::rebuilt(response, url, move |body| {
         reqwest::Body::wrap(Clocked {
             body: Some(body),
             run,
             n,
             status,
-            timer,
+            home,
+            timer: None,
             waiting: None,
         })
     })
@@ -38,32 +40,34 @@ struct Clocked {
     run: Run,
     n: u32,
     status: http::StatusCode,
-    // Of the runtime of the call, which has one.
-    timer: Pin<Box<Sleep>>,
+    // The runtime of the call.
+    home: Option<Handle>,
+    // Kept for the wake-up that it holds.
+    timer: Option<Pin<Box<Sleep>>>,
     // When the read that waits must end, and by which clock.
     waiting: Option<(Instant, BodyTimeout)>,
 }
 
 impl Clocked {
-    /// Whether the timer reached this instant; it wakes the task when it does.
+    /// Whether a timer reached this instant; it wakes the task when it does.
     ///
-    /// The body may be read in another runtime than that of its call, or in none: the timer
-    /// works from anywhere, as long as its own runtime lives. After that, Tokio panics when it is
-    /// polled, and offers no way to ask first. Then the runtime that reads, if it has timers,
-    /// takes over; without one, the clock is looked at whenever the read is polled.
+    /// The body may be read in another runtime than that of its call, or in none. A timer works
+    /// only while its own runtime runs, so it is made anew in the one that reads, at each poll
+    /// that waits; where that one has no timers, in the one of the call. Tokio panics when a
+    /// runtime has no timers or is gone, and offers no way to ask first. When neither helps, the
+    /// clock is looked at whenever the read is polled.
     fn is_due(&mut self, end: Instant, cx: &mut Context<'_>) -> bool {
-        if self.timer.deadline() != end {
-            self.timer.as_mut().reset(end);
-        }
-        for _ in 0..2 {
-            let timer = &mut self.timer;
-            let polled = catch_unwind(AssertUnwindSafe(|| timer.as_mut().poll(cx)));
-            if let Ok(polled) = polled {
-                return polled.is_ready();
-            }
-            match catch_unwind(|| tokio::time::sleep_until(end)) {
-                Ok(timer) => self.timer = Box::pin(timer),
-                Err(_) => return false,
+        let reader = Handle::try_current().ok();
+        for runtime in reader.iter().chain(&self.home) {
+            let polled = catch_unwind(AssertUnwindSafe(|| {
+                let _inside = runtime.enter();
+                let mut timer = Box::pin(tokio::time::sleep_until(end));
+                let due = timer.as_mut().poll(cx).is_ready();
+                (timer, due)
+            }));
+            if let Ok((timer, due)) = polled {
+                self.timer = Some(timer);
+                return due;
             }
         }
         false
@@ -99,7 +103,7 @@ impl Body for Clocked {
         // Work first, as in `ByteStream`: a clock ends a wait, never a frame that is ready. The
         // refusal that a retry policy kept is whole, however late it is read.
         if let Poll::Ready(frame) = Pin::new(body).poll_frame(cx) {
-            this.waiting = None;
+            (this.waiting, this.timer) = (None, None);
             return Poll::Ready(frame.map(|frame| frame.map_err(Cause::from)));
         }
         let (end, timeout) = match this.waiting {

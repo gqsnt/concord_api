@@ -299,8 +299,9 @@ impl<T, E> Pages<T, E> {
     /// Save it to continue the walk later, from another process if you like: pass it to
     /// [`at_url`](Call::at_url) on the same call, then ask for its `pages()`. Query pairs that hold
     /// a secret are left out, and the call adds its own again. When a secret is part of the host
-    /// or of the path, or when an `edit_request` changed the URL, this is `None` rather than a
-    /// text that shows a secret.
+    /// or of the path of any page so far, when an `edit_request` changed the URL, or when a call
+    /// with a secret in its query was redirected, this is `None` rather than a text that may show
+    /// a secret.
     ///
     /// The URL is all of the next page only when the pager writes its position there. A cursor
     /// in a body or in a header is not in it.

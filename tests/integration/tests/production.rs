@@ -421,6 +421,41 @@ async fn a_try_info_without_clocks_still_has_the_idle_clock() {
     assert_eq!(start.elapsed(), secs(5));
 }
 
+/// A transport that sends through a chain of its own, with the `TryInfo` it received: that one
+/// came from a call that is over, and the clocks are those of the call that sends.
+#[tokio::test(start_paused = true)]
+async fn a_try_info_of_an_earlier_call_brings_no_clock_of_its_own() {
+    #[derive(Default)]
+    struct Keeps(Mutex<Option<TryInfo>>);
+    impl Middleware for Keeps {
+        async fn handle(
+            &self,
+            request: Request,
+            info: TryInfo,
+            next: Next<'_>,
+        ) -> Result<Response, TransportError> {
+            let first = self.0.lock().unwrap().get_or_insert(info).clone();
+            next.send(request, first).await
+        }
+    }
+    struct Inner(Script);
+    impl Transport for Inner {
+        async fn send(&self, request: Request, info: TryInfo) -> Result<Response, TransportError> {
+            Next::to(&self.0).send(request, info).await
+        }
+    }
+    let script = Script::new();
+    script.ok_text("one");
+    script.ok_text("two");
+    let client = Files::new(TOKEN)
+        .with_transport(Inner(script))
+        .with_middleware(Keeps::default())
+        .with_timeout(secs(1));
+    assert_eq!(client.whole("me").await.unwrap(), "one");
+    tokio::time::sleep(secs(2)).await;
+    assert_eq!(client.whole("me").await.unwrap(), "two");
+}
+
 /// Middleware that blocks past the end of the attempt, and passes on a `TryInfo` of its own.
 #[tokio::test]
 async fn a_try_info_without_clocks_does_not_outlive_the_attempt() {
@@ -484,6 +519,19 @@ fn a_raw_body_outlives_the_runtime_of_its_call() {
         // A read that waits, so that a timer of this runtime exists.
         let waits = tokio::time::timeout(secs(1), raw.chunk()).await;
         assert!(waits.is_err());
+    });
+    // It lives, but nothing drives it: the runtime that reads keeps the time.
+    let error = runtime().block_on(raw.chunk()).unwrap_err();
+    assert!(error.is_timeout(), "{error:?}");
+
+    // And gone altogether.
+    let script = Script::new();
+    script.answer(200).body("a").stall();
+    let call = files(&script).whole("me").with_idle_timeout(secs(5));
+    let mut raw = first.block_on(call.send_raw()).unwrap();
+    first.block_on(async {
+        assert!(raw.chunk().await.unwrap().is_some());
+        assert!(futures_util::FutureExt::now_or_never(raw.chunk()).is_none());
     });
     drop(first);
     let error = runtime().block_on(raw.chunk()).unwrap_err();
@@ -891,6 +939,14 @@ async fn a_position_whose_path_may_hold_a_secret_is_not_shown() {
     pages.try_next().await.unwrap();
     assert_eq!(script.requests()[1].path(), "/v1/hidden/PRIVATE/2");
 
+    // A redirect copied the key from the query into its path.
+    script.answer(302).header("location", "/v1/s/PRIVATE/list");
+    page(&script, "[1]", Some("?page=2"));
+    let call = files(&script).keyed("PRIVATE").with_redirects(1);
+    let mut pages = call.pages();
+    pages.try_next().await.unwrap();
+    assert!(pages.next_url().is_none());
+
     // The link is relative to the page that arrived, whatever call the pager makes of it.
     let client = Prefixed::new("PRIVATE").with_transport(script.clone());
     OTHER.set((script.clone(), 0));
@@ -900,7 +956,7 @@ async fn a_position_whose_path_may_hold_a_secret_is_not_shown() {
         pages.try_next().await.unwrap();
         assert!(pages.next_url().is_none());
     }
-    assert_eq!(script.requests()[4].path(), "/v1/PRIVATE/next2");
+    assert_eq!(script.requests()[6].path(), "/v1/PRIVATE/next2");
 }
 
 #[tokio::test(start_paused = true)]
