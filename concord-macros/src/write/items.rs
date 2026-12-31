@@ -130,7 +130,8 @@ impl Writer<'_> {
         if matches!(node.node.kind, NodeKind::Endpoint(_)) {
             return self.endpoint_methods(index);
         }
-        let setters=node.inputs.iter().filter(|i|i.input.optional.is_some()).map(|input| {
+        let extending = index == 0 && self.client.extension.is_some();
+        let setters=node.inputs.iter().filter(|_| !extending).filter(|i|i.input.optional.is_some()).map(|input| {
             let name=&input.input.name;
             let attrs:Vec<_>=input.input.attrs.iter().filter(|a|!a.path().is_ident("doc")).collect();
             let stored=stored(input.input, input.input.ty.to_token_stream());
@@ -211,9 +212,9 @@ impl Writer<'_> {
                         let inputs = child.inputs.iter().map(value);
                         emit!(#api::__private::CallData::new(::core::clone::Clone::clone(self), (#(#inputs,)*)))
                     } else {
-                        let ty = self.data_type(child_index);
+                        let key = self.storage_key();
                         emit!({
-                            type __State = #ty;
+                            type __State = <#path as #api::__private::EndpointStorage<#key>>::Data;
                             __State { __parent: ::core::clone::Clone::clone(self), #(#fields,)* }
                         })
                     };
@@ -233,7 +234,7 @@ impl Writer<'_> {
                 }
             })
             .collect::<TokenStream>();
-        let client = if index == 0 {
+        let client = if index == 0 && !extending {
             self.constructor()
         } else {
             TokenStream::new()
@@ -254,6 +255,9 @@ impl Writer<'_> {
             #shadows #allow impl #ty { #methods }
         };)
         });
+        if extending {
+            return emit!(#methods);
+        }
         let debug_name = if index == 0 {
             name::type_name(&node.node.name.to_string())
         } else {

@@ -1,6 +1,6 @@
 #![allow(dead_code)]
-use concord::{by_offset, Json};
-concord::api! {
+use concord_api::{by_offset, Json};
+concord_api::api! {
     pub client Api {
         base "https://calls.test/";
         POST create();
@@ -13,7 +13,7 @@ concord::api! {
     }
 }
 
-fn send_prepared<C: concord::page::Call>(call: C) {
+fn send_prepared<C: concord_api::page::Call>(call: C) {
     if let Ok(prepared) = call.prepare() {
         let _ = prepared.conditional();
     }
@@ -23,7 +23,7 @@ fn main() {
     let post = Api::new().create().edit_request(|request| {
         request.headers_mut().insert(
             "if-none-match",
-            concord::http::HeaderValue::from_static("tag"),
+            concord_api::http::HeaderValue::from_static("tag"),
         );
     });
     send_prepared(post);

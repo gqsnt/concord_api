@@ -4,10 +4,10 @@ How an API pages its lists is a fact about the API, so the description states it
 then choose between one page and all of them.
 
 ```rust
-use concord::{by_link, fake, reply_with, Json};
+use concord_api::{by_link, fake, reply_with, Json};
 # #[derive(serde::Deserialize)] pub struct Issue { pub number: u64 }
 
-concord::api! {
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
         read Json;
@@ -66,7 +66,7 @@ Each returns a [`Paging`](crate::page::Paging), whose methods add what else the 
 with an explicit "more" flag, over a list type of your own:
 
 ```rust
-use concord::{by_cursor, page::IntoItems, Json};
+use concord_api::{by_cursor, page::IntoItems, Json};
 
 #[derive(serde::Deserialize)]
 pub struct Batch<T> { data: Vec<T>, has_more: bool, last_id: Option<String> }
@@ -77,7 +77,7 @@ impl<T: Send> IntoItems for Batch<T> {
     fn count(&self) -> usize { self.data.len() }
 }
 
-concord::api! {
+concord_api::api! {
     pub client Shop {
         base "https://shop.example.com";
         read Json;
@@ -117,9 +117,9 @@ Behind a gateway, an API still writes links to itself, and they would be refused
 that those links use, and each is requested at the same place under your own base:
 
 ```rust
-use concord::{by_link, fake, reply_with, Json};
+use concord_api::{by_link, fake, reply_with, Json};
 
-concord::api! {
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
         read Json;
@@ -142,7 +142,7 @@ let mut pages = github.repos().pages().with_links_from("https://api.github.com")
 assert_eq!(pages.try_next().await?, Some(vec![1, 2]));
 
 // Where the walk stands. Save it, and go on from there later.
-use concord::page::Call as _; // for `at_url`
+use concord_api::page::Call as _; // for `at_url`
 let next = pages.next_url().unwrap();
 assert_eq!(next.as_str(), "https://gateway.example/github/user/repos?page=2");
 assert_eq!(pages.last_page().unwrap().number(), 1);
@@ -158,9 +158,9 @@ assert_eq!(rest.try_next().await?, Some(vec![3]));
 A closure from the call and its page to the next call is a pager too:
 
 ```rust
-# use concord::Json;
+# use concord_api::Json;
 # #[derive(serde::Deserialize)] pub struct Batch { pub next: Option<String> }
-# concord::api! { pub client Shop { base "https://shop.example.com"; read Json;
+# concord_api::api! { pub client Shop { base "https://shop.example.com"; read Json;
 GET orders(after?: String) -> Batch {
     query { after; }
     paginate move |call, page| page.value().next.clone().map(|next| call.after(next));

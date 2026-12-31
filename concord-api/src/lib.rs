@@ -1,7 +1,7 @@
 //! Describe an HTTP API once, as a tree, and call it as typed Rust.
 //!
 //! ```
-//! use concord::{by_link, json, Json, Secret};
+//! use concord_api::{by_link, json, Json, Secret};
 //!
 //! #[derive(Debug, serde::Deserialize)]
 //! pub struct Repository { pub full_name: String, pub stargazers_count: u64 }
@@ -9,7 +9,7 @@
 //! #[derive(Debug, serde::Deserialize)]
 //! pub struct Issue { pub number: u64, pub title: String }
 //!
-//! concord::api! {
+//! concord_api::api! {
 //!     pub client Github(token?: Secret) {
 //!         base "https://api.github.com";
 //!         headers {
@@ -46,11 +46,11 @@
 //! # #[tokio::main(flavor = "current_thread")]
 //! # async fn main() -> github::Result<()> {
 //! let github = Github::new();
-//! # let github = github.with_transport(concord::fake(|request| {
-//! #     Ok(concord::reply(200, match request.url().path() {
+//! # let github = github.with_transport(concord_api::fake(|request| {
+//! #     Ok(concord_api::reply(200, match request.url().path() {
 //! #         "/repos/tokio-rs/tokio" => r#"{"full_name":"tokio-rs/tokio","stargazers_count":1}"#,
 //! #         "/repos/tokio-rs/tokio/issues" => r#"[{"number":1,"title":"First"}]"#,
-//! #         _ => return Ok(concord::reply(404, "")),
+//! #         _ => return Ok(concord_api::reply(404, "")),
 //! #     }))
 //! # }));
 //! let tokio = github.repo("tokio-rs", "tokio");
@@ -119,10 +119,10 @@
 //! | `system-proxy` | yes | The proxy settings of the operating system. |
 //! | `multipart` | | `multipart/form-data`, `mixed` and `related` bodies. |
 //! | `gzip-body` | | Request bodies compressed with gzip. |
-//! | `auth` | | [Tokens that are renewed](https://docs.rs/concord-api/latest/concord/auth/) before they expire. |
+//! | `auth` | | [Tokens that are renewed](https://docs.rs/concord-api/latest/concord_api/auth/) before they expire. |
 //! | `rotating` | | Refresh tokens that can be used only once. |
 //! | `sign` | | AWS Signature Version 4, and helpers for other schemes. |
-//! | `limit` | | [Rate and concurrency limits](https://docs.rs/concord-api/latest/concord/limit/), learned from responses or fixed. |
+//! | `limit` | | [Rate and concurrency limits](https://docs.rs/concord-api/latest/concord_api/limit/), learned from responses or fixed. |
 //! | `tower` | | A `tower` service as the transport. |
 //! | `gzip`, `deflate`, `brotli`, `zstd` | | Decompressing responses, once [turned on](Http::with) for a client. |
 //! | `cookies` | | A cookie store, once [turned on](Http::with) for a client. |
@@ -141,9 +141,9 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-// The page `sample` is written by the macro, whose code names `::concord`.
+// The page `sample` is written by the macro, whose code names `::concord_api`.
 #[cfg(all(doc, feature = "json"))]
-extern crate self as concord;
+extern crate self as concord_api;
 
 #[cfg(all(
     any(doc, doctest),
@@ -162,6 +162,8 @@ pub mod guide;
 #[cfg_attr(docsrs, doc(cfg(feature = "json")))]
 pub mod sample;
 
+#[doc(hidden)]
+pub use concord_macros::__extend;
 #[doc(inline)]
 pub use concord_macros::api;
 
@@ -173,11 +175,11 @@ pub use concord_core::call;
 /// A request body, including a file reopened at each authorized attempt.
 ///
 /// ```no_run
-/// use concord::{Body, Retry};
+/// use concord_api::{Body, Retry};
 /// use std::{io, path::PathBuf};
 /// use tokio_util::io::ReaderStream;
 ///
-/// concord::api! {
+/// concord_api::api! {
 ///     client Uploads {
 ///         base "https://uploads.example.test";
 ///         PUT put(file: Body, size: u64) {
@@ -190,7 +192,7 @@ pub use concord_core::call;
 ///
 /// async fn upload_snapshot(
 ///     snapshot: PathBuf,
-///     returned_headers: concord::http::HeaderMap,
+///     returned_headers: concord_api::http::HeaderMap,
 /// ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 ///     let size = tokio::fs::metadata(&snapshot).await?.len();
 ///     let body = Body::repeatable(move || {
@@ -280,8 +282,8 @@ pub mod body {
 /// | `JsonLines` (feature `json`) | [`RecordStream<T>`](read::RecordStream) | one JSON value per line, with an explicit byte bound |
 /// | [`Sse`](read::Sse) | [`RecordStream<SseEvent>`](read::RecordStream) | server-sent events, with an explicit byte bound |
 ///
-/// **`Stream` is named through its module:** `read concord::read::Stream;`, or
-/// `use concord::read::Stream;`. There is no `concord::Stream`: at the root it would clash
+/// **`Stream` is named through its module:** `read concord_api::read::Stream;`, or
+/// `use concord_api::read::Stream;`. There is no `concord_api::Stream`: at the root it would clash
 /// with the `Stream` trait that most async code imports.
 ///
 /// An endpoint with no arrow returns `()` and reads no body, so a `204` (or any 2xx)

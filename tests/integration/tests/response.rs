@@ -5,9 +5,9 @@ mod common;
 
 use bytes::Bytes;
 use common::engine::*;
-use concord::error::{Class, Kept, Kind};
-use concord::read::{Incoming, Place, ReadError, Reader};
-use concord::MIB;
+use concord_api::error::{Class, Kept, Kind};
+use concord_api::read::{Incoming, Place, ReadError, Reader};
+use concord_api::MIB;
 use concord_testkit::server::Server;
 use concord_testkit::Script;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -274,7 +274,7 @@ async fn a_body_that_ends_early_on_the_wire() {
         .header("content-type", "application/json")
         .declare_length(100)
         .body(r#"{"id":7,"#);
-    let http = concord::Http::with(|builder| builder.no_proxy()).unwrap();
+    let http = concord_api::Http::with(|builder| builder.no_proxy()).unwrap();
 
     let error = failure(
         clients::Tasks::new()
@@ -298,7 +298,7 @@ async fn the_limit_of_10_mib_is_10_times_1024_times_1024_bytes() {
     // `Text` and `Json` read "10 MiB"; lib: "1024 × 1024 bytes". The oracle is
     // written here, not taken from the crate.
     const LIMIT: usize = 10 * 1024 * 1024;
-    assert_eq!(concord::MIB, 1_048_576);
+    assert_eq!(concord_api::MIB, 1_048_576);
     let body = |script: &Script, size: usize| {
         let mut answer = script.answer(200);
         let mut left = size;
@@ -327,7 +327,7 @@ async fn a_chunk_that_would_pass_the_limit_is_not_kept() {
     // gets `ab`, then `cdef`.
     let script = Script::new();
     script.answer(200).body("ab").body("cdef").stall();
-    let core = concord::__private::Core::default().with_transport(script);
+    let core = concord_api::__private::Core::default().with_transport(script);
 
     let error = failure(prepared_get(core, FourBytes).send().await);
     assert_eq!(error.kind(), Kind::Mismatch);
@@ -342,8 +342,8 @@ async fn a_chunk_that_would_pass_the_limit_is_not_kept() {
 async fn a_content_length_is_the_announced_size_also_for_a_fake() {
     // "\"Announced size\" is the `Content-Length` header of the answer when it
     // has one [...] This holds for a `fake`". A body that ends before it: class Body.
-    let fake = concord::fake(|_| {
-        Ok(concord::reply_with(
+    let fake = concord_api::fake(|_| {
+        Ok(concord_api::reply_with(
             200,
             &[("content-length", "100"), ("x-a", "1")],
             "short",
@@ -361,8 +361,8 @@ async fn a_content_length_is_the_announced_size_also_for_a_fake() {
     assert_eq!(error.headers().and_then(|h| h.get("x-a")), Some("1"));
 
     // One over the limit of the reader: a Mismatch before a byte is read.
-    let fake = concord::fake(|_| {
-        Ok(concord::reply_with(
+    let fake = concord_api::fake(|_| {
+        Ok(concord_api::reply_with(
             200,
             &[("content-length", "10485761")],
             "short",
@@ -403,8 +403,8 @@ impl futures_core::Stream for OneEmptyFrame {
 
 /// A transport whose every answer says `content-length: 1`, then gives one empty frame and
 /// ends: on the wire, a connection closed cleanly one byte early.
-fn one_empty_frame() -> concord::__private::Core<()> {
-    concord::__private::Core::default().with_transport(concord::fake(|_| {
+fn one_empty_frame() -> concord_api::__private::Core<()> {
+    concord_api::__private::Core::default().with_transport(concord_api::fake(|_| {
         let answer = http::Response::builder()
             .status(200)
             .header("content-length", "1")
@@ -425,7 +425,7 @@ async fn an_empty_frame_counts_for_no_byte_of_the_announced_size() {
         (
             "Json",
             failure(
-                prepared_get::<serde_json::Value, _>(one_empty_frame(), concord::Json)
+                prepared_get::<serde_json::Value, _>(one_empty_frame(), concord_api::Json)
                     .send()
                     .await,
             ),
@@ -433,7 +433,7 @@ async fn an_empty_frame_counts_for_no_byte_of_the_announced_size() {
         (
             "Text",
             failure(
-                prepared_get::<String, _>(one_empty_frame(), concord::Text)
+                prepared_get::<String, _>(one_empty_frame(), concord_api::Text)
                     .send()
                     .await,
             ),
@@ -441,7 +441,7 @@ async fn an_empty_frame_counts_for_no_byte_of_the_announced_size() {
         (
             "Binary",
             failure(
-                prepared_get::<Bytes, _>(one_empty_frame(), concord::Binary)
+                prepared_get::<Bytes, _>(one_empty_frame(), concord_api::Binary)
                     .send()
                     .await,
             ),
@@ -457,7 +457,7 @@ async fn an_empty_frame_counts_for_no_byte_of_the_announced_size() {
     // `Stream`: the call ends at the head; the stream gives the empty frame or not,
     // then the short-body error, never its end.
     let mut stream = success(
-        prepared_get::<concord::ByteStream, _>(one_empty_frame(), concord::read::Stream)
+        prepared_get::<concord_api::ByteStream, _>(one_empty_frame(), concord_api::read::Stream)
             .send()
             .await,
     )
@@ -665,7 +665,7 @@ async fn a_refusal_whose_body_ends_early_on_the_wire() {
         .reply(404)
         .declare_length(100)
         .body("par");
-    let http = concord::Http::with(|builder| builder.no_proxy()).unwrap();
+    let http = concord_api::Http::with(|builder| builder.no_proxy()).unwrap();
 
     let error = failure(
         clients::Tasks::new()
@@ -729,7 +729,7 @@ async fn send_full_takes_the_same_path_and_keeps_the_head() {
 
 #[tokio::test(start_paused = true)]
 async fn a_success_ends_the_try_at_the_head_and_the_body_is_handed_over_unread() {
-    // "`ByteStream::try_next()` gives a `concord::read::StreamError`".
+    // "`ByteStream::try_next()` gives a `concord_api::read::StreamError`".
     let script = Script::new();
     script
         .answer(200)
@@ -770,7 +770,7 @@ async fn a_refusal_is_read_like_any_refusal() {
 
 #[tokio::test(start_paused = true)]
 async fn what_fails_later_is_a_transport_error_from_the_stream() {
-    // "`ByteStream::try_next()` gives a `concord::read::StreamError`".
+    // "`ByteStream::try_next()` gives a `concord_api::read::StreamError`".
     let script = Script::new();
     script.answer(200).header("x-a", "1").body("a").cut();
 
@@ -780,7 +780,7 @@ async fn what_fails_later_is_a_transport_error_from_the_stream() {
         stream_success(stream.try_next().await).as_deref(),
         Some(&b"a"[..])
     );
-    let error: concord::read::StreamError = stream_failure(stream.try_next().await);
+    let error: concord_api::read::StreamError = stream_failure(stream.try_next().await);
     assert_eq!(error.kind(), Kind::Transport);
     assert_eq!(error.class(), Some(Class::Body));
     assert!(error.is_status(200));
@@ -872,7 +872,7 @@ async fn a_place_prints_key_and_variant_and_holds_at_most_32_pieces() {
     ] {
         let script = Script::new();
         script.answer(200).body("{}");
-        let core = concord::__private::Core::default().with_transport(script);
+        let core = concord_api::__private::Core::default().with_transport(script);
         let result = prepared_get(core, RefusesAt(place)).send().await;
         assert_eq!(
             failure(result).to_string(),

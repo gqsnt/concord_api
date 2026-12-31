@@ -11,8 +11,8 @@ and `sync` features. The application starts the driver task; Concord
 starts none. It keeps the driver alive while a long-lived work queue is served.
 
 ```no_run
-use concord::auth::{after_401, CredentialStore, Exchange, RenewalError, Rotating, RotationError, Stored, TokenPair};
-use concord::{Base, Json, Retry, Secret, Text};
+use concord_api::auth::{after_401, CredentialStore, Exchange, RenewalError, Rotating, RotationError, Stored, TokenPair};
+use concord_api::{Base, Json, Retry, Secret, Text};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, time::{Duration, SystemTime}};
 
@@ -66,18 +66,18 @@ impl CredentialStore for FileStore {
 }
 #[derive(Deserialize)]
 struct TokenReply { access_token: String, refresh_token: String, expires_in: u64 }
-concord::api! {
+concord_api::api! {
     client Tokens(key: Secret) {
         base "https://identity.example.test";
         headers { "authorization" = key; }
         POST exchange(refresh: Secret) -> TokenReply {
             path "token";
-            body concord::body::form { "grant_type" = "refresh_token"; "refresh_token" = refresh; }
+            body concord_api::body::form { "grant_type" = "refresh_token"; "refresh_token" = refresh; }
             read Json;
         }
     }
 }
-concord::api! {
+concord_api::api! {
     client Documents {
         base "https://documents.example.test/v2";
         GET title() -> String { path "title"; read Text; }
@@ -87,7 +87,7 @@ async fn serve(mut jobs: tokio::sync::mpsc::Receiver<()>, store: FileStore, appl
     -> Result<(), Box<dyn std::error::Error>>
 {
     let tokens = Tokens::new(application_key).with_timeout(Duration::from_secs(10))
-        .with_retry(Retry::none()); // and `concord::Http`, which resends nothing on its own
+        .with_retry(Retry::none()); // and `concord_api::Http`, which resends nothing on its own
     let base: Base = "https://documents.example.test/v2".parse()?;
     let recovery_store = store.clone();
     let (auth, driver) = Rotating::new(&base, store, move |exchange: Exchange| {

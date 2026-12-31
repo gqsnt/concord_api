@@ -1,7 +1,7 @@
 error: ancestor inputs require their owner's name
        label: `key` belongs to the client
        help: write `{client.key}`
- --> tests/ui/rustc/expressions/path_entry.rs:1:100
+ --> tests/ui/rustc/expressions/path_entry.rs:1:104
   |
-1 | concord::api! { client Leak(key:String) { base "https://path.test"; path "{key}"; GET get() { path "{key}"; } } }
-  |                                                                                                    ^^^^^^^
+1 | concord_api::api! { client Leak(key:String) { base "https://path.test"; path "{key}"; GET get() { path "{key}"; } } }
+  |                                                                                                        ^^^^^^^

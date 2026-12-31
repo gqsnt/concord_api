@@ -2,12 +2,12 @@ error[E0277]: `{integer}` cannot send a request
  --> tests/ui/rustc/spans/transport.rs:2:44
   |
 2 | fn caller(){ let _=C::new().with_transport(42); }
-  |                             -------------- ^^ the trait `concord::Transport` is not implemented for `{integer}`
+  |                             -------------- ^^ the trait `concord_api::Transport` is not implemented for `{integer}`
   |                             |
   |                             required by a bound introduced by this call
   |
-  = note: a `reqwest::Client`, `concord::Http`, a test transport, or a type that implements `concord::Transport`
-help: the following other types implement trait `concord::Transport`
+  = note: a `reqwest::Client`, `concord_api::Http`, a test transport, or a type that implements `concord_api::Transport`
+help: the following other types implement trait `concord_api::Transport`
  --> $WORKSPACE/concord-core/src/transport.rs
   |
   |   impl Transport for reqwest::Client {
@@ -24,8 +24,8 @@ help: the following other types implement trait `concord::Transport`
   |   impl Transport for Http {
   |   ^^^^^^^^^^^^^^^^^^^^^^^ `Http`
 note: required by a bound in `_::_::<impl C>::with_transport`
- --> tests/ui/rustc/spans/transport.rs:1:24
+ --> tests/ui/rustc/spans/transport.rs:1:28
   |
-1 | concord::api! { client C { base "https://span.test"; GET get(); } }
-  |                        ^ required by this bound in `_::<impl C>::with_transport`
-  = note: this error originates in the macro `concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
+1 | concord_api::api! { client C { base "https://span.test"; GET get(); } }
+  |                            ^ required by this bound in `_::<impl C>::with_transport`
+  = note: this error originates in the macro `concord_api::api` (in Nightly builds, run with -Z macro-backtrace for more info)

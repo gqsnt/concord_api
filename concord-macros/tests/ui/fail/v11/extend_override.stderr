@@ -1,0 +1,13 @@
+error: header `accept` is already set by an ancestor
+       label: replacement requires `override`
+       help: write `override "accept" = "text/plain";`
+  --> tests/ui/fail/v11/extend_override.rs:10:31
+   |
+10 |         GET get() { headers { "accept" = "text/plain"; } }
+   |                               ^^^^^^^^
+
+error: the inherited header is set here
+ --> tests/ui/fail/v11/extend_override.rs:4:19
+  |
+4 |         headers { "accept" = "application/json"; }
+  |                   ^^^^^^^^

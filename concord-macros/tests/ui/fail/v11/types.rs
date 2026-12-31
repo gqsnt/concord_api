@@ -1,7 +1,7 @@
-concord::api! {
+concord_api::api! {
     pub client Api {
         base "https://example.test";
-        read concord::Json;
+        read concord_api::Json;
         GET list<T>() -> T;
         scope repos<T> { GET one(); }
         GET opaque(name: impl ToString) { query { name; } }

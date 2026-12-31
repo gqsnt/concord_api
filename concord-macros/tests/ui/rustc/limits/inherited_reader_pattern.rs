@@ -5,10 +5,10 @@ mod patterns {
 
 use patterns::*;
 
-concord::api! {
+concord_api::api! {
     client Service(key: u8) {
         base "https://example.invalid";
-        read (|zone: &u8| concord::Json)(key);
+        read (|zone: &u8| concord_api::Json)(key);
 
         scope zone {
             GET get() -> u8 { status { 2xx { body } => { body } } }

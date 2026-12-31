@@ -1,4 +1,4 @@
-//! What `concord::Http` puts on the wire when an HTTP/2 server refuses a
+//! What `concord_api::Http` puts on the wire when an HTTP/2 server refuses a
 //! request, read from the frames that a local server received.
 //!
 //! `Http::new()` negotiates HTTP/2 only through TLS, so these tests build the client with

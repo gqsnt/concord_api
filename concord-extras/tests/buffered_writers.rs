@@ -40,7 +40,7 @@ fn form_repeats_percent_encoded_bytes() -> Result<(), concord_core::body::WriteE
 async fn gzip_request_keeps_media_type_and_round_trips() -> Result<(), Box<dyn std::error::Error>> {
     use std::io::Read as _;
 
-    concord::api! {
+    concord_api::api! {
         client Compressed {
             base "https://body.test";
             POST send(payload: concord_core::Body) {

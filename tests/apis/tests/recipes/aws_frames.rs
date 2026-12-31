@@ -1,4 +1,4 @@
-use concord::{bytes::Bytes, ByteStream};
+use concord_api::{bytes::Bytes, ByteStream};
 use futures_util::TryStreamExt;
 use std::io;
 use tokio_util::{
@@ -6,15 +6,15 @@ use tokio_util::{
     io::StreamReader,
 };
 
-concord::api! {
-    pub client S3(origin: concord::Base, authorization: concord::Secret) {
+concord_api::api! {
+    pub client S3(origin: concord_api::Base, authorization: concord_api::Secret) {
         base origin;
         headers { "authorization" = authorization; }
-        POST select(key: String, query: concord::Body) -> concord::ByteStream {
+        POST select(key: String, query: concord_api::Body) -> concord_api::ByteStream {
             path "{*key}";
             query { "select" = ""; "select-type" = 2; }
             body query;
-            read concord::read::Stream;
+            read concord_api::read::Stream;
         }
     }
 }
@@ -27,7 +27,7 @@ pub fn aws_frames(
         .length_field_type::<u32>()
         .length_adjustment(0)
         .num_skip(0)
-        .max_frame_length(concord::MIB)
+        .max_frame_length(concord_api::MIB)
         .new_codec();
     FramedRead::new(StreamReader::new(body), codec)
 }

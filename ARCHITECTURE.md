@@ -5,7 +5,7 @@ A map for people who want to change Concord. For how to use it, see the crate do
 ## The crates
 
 ```text
-concord-api      the facade (library name: concord); re-exports the rest
+concord-api      the facade (library name: concord_api); re-exports the rest
 ├── concord-macros   api!, from a description to Rust
 ├── concord-core     the traits, and the engine that runs a call
 └── concord-extras   json, form, multipart, pagers, auth, sign, limit, tower
@@ -54,6 +54,17 @@ Three properties are easy to break and are guarded by tests:
   `Secret`, depends on types. The generated code then calls a function whose trait bound has a
   `#[diagnostic::on_unimplemented]` message.
 
+### One client in several files
+
+The client module exports a crate-local `extend!` macro. It forwards the original signature,
+client statements and parts to the hidden `__extend!` proc macro along with the resource's
+tokens. Inline endpoints stay in the original expansion. Each resource goes through the
+same resolver and checks, then emits inherent methods and local markers implementing the
+original client's `Endpoint`. A separate storage key in each module keeps slot indices local.
+The client lends its input view and core to these methods. Only `api!` declares the client,
+initializes middleware and defines the call and error types. No expansion reads source files
+or depends on the order in which the compiler expands sibling modules.
+
 ## The engine
 
 `concord-core/src/__private` runs a call. Nothing happens before the first poll.
@@ -76,7 +87,7 @@ What must stay true:
 - **Concord never spawns a task and has no global state.** Dropping a future stops the work.
   A renewal or a limit that several callers share is driven by whichever of them is polled, or by a
   driver that the application polls.
-- **A request that may have been applied is not repeated on a guess.** `concord::Http` turns off
+- **A request that may have been applied is not repeated on a guess.** `concord_api::Http` turns off
   the retries and the redirects of `reqwest` for the same reason. When a caller allows redirects,
   Concord follows them itself (`concord-core/src/redirect.rs`), and gives another origin neither
   credentials nor a body.

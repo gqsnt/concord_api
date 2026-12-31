@@ -3,11 +3,11 @@
 
 mod common;
 
-use concord::error::{Class, Kind};
-use concord::limit::Limit;
-use concord::sign::{CanonicalPath, Credentials, SigV4, SignError};
-use concord::transport::{Transport, TransportError, TryInfo};
-use concord::{bytes::Bytes, reqwest, Body, Middleware, Next, Retry};
+use concord_api::error::{Class, Kind};
+use concord_api::limit::Limit;
+use concord_api::sign::{CanonicalPath, Credentials, SigV4, SignError};
+use concord_api::transport::{Transport, TransportError, TryInfo};
+use concord_api::{bytes::Bytes, reqwest, Body, Middleware, Next, Retry};
 use concord_testkit::script::UploadState;
 use concord_testkit::Script;
 use serde::Deserialize;
@@ -37,7 +37,7 @@ impl Page {
     }
 }
 
-impl concord::page::IntoItems for Page {
+impl concord_api::page::IntoItems for Page {
     type Item = u32;
     fn into_items(self) -> Vec<u32> {
         self.items
@@ -59,7 +59,7 @@ fn shouted(body: &Body) -> std::io::Result<Body> {
     Ok(output)
 }
 
-concord::api! {
+concord_api::api! {
     client Store {
         base "https://store.example.test";
         PUT put(file: Body) { path "objects/a"; body file; }
@@ -80,13 +80,13 @@ concord::api! {
             path "search";
             query { cursor; }
             body file;
-            read concord::Json;
-            paginate concord::by_cursor(cursor, Page::next_cursor);
+            read concord_api::Json;
+            paginate concord_api::by_cursor(cursor, Page::next_cursor);
         }
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Bucket(signer: SigV4) {
         base "https://photos.s3.eu-west-1.amazonaws.com";
         middleware signer.clone();
@@ -374,7 +374,7 @@ impl Transport for Wire {
         }
         self.0.lock().expect("wire").seen.push(seen);
         match then {
-            Then::Status(status) => Ok(concord::reply(status, "")),
+            Then::Status(status) => Ok(concord_api::reply(status, "")),
             Then::Fail(class) => Err(TransportError::new(class)),
         }
     }
@@ -472,7 +472,7 @@ fn sent_at(script: &Script, start: Instant) -> Vec<Duration> {
 }
 
 #[track_caller]
-fn success<T, E>(result: Result<T, concord::Error<E>>) -> T {
+fn success<T, E>(result: Result<T, concord_api::Error<E>>) -> T {
     match result {
         Ok(value) => value,
         Err(error) => panic!(
@@ -485,7 +485,7 @@ fn success<T, E>(result: Result<T, concord::Error<E>>) -> T {
 }
 
 #[track_caller]
-fn failure<T, E>(result: Result<T, concord::Error<E>>) -> concord::Error<E> {
+fn failure<T, E>(result: Result<T, concord_api::Error<E>>) -> concord_api::Error<E> {
     match result {
         Ok(_) => panic!("expected an error, got a value"),
         Err(error) => error,
@@ -495,14 +495,14 @@ fn failure<T, E>(result: Result<T, concord::Error<E>>) -> concord::Error<E> {
 /// The error is a Transport error of class `Other` whose `source()` is this failure of the
 /// source, itself and not a wrapper.
 #[track_caller]
-fn is_the_source_failure(error: &concord::Error, expected: SourceError) {
+fn is_the_source_failure(error: &concord_api::Error, expected: SourceError) {
     if let Err(why) = source_failure(error, expected) {
         panic!("{why}");
     }
 }
 
 /// [`is_the_source_failure`], as a result, for a test that runs several cases.
-fn source_failure(error: &concord::Error, expected: SourceError) -> Result<(), String> {
+fn source_failure(error: &concord_api::Error, expected: SourceError) -> Result<(), String> {
     if (error.kind(), error.class()) != (Kind::Transport, Some(Class::Other)) {
         return Err(format!(
             "expected Transport (class Other), got {:?} (class {:?})",
@@ -524,14 +524,14 @@ fn source_failure(error: &concord::Error, expected: SourceError) -> Result<(), S
 /// The error is a Transport error of class `Other` whose `source()` is an `io::Error` of
 /// kind `InvalidData`.
 #[track_caller]
-fn is_invalid_data(error: &concord::Error) {
+fn is_invalid_data(error: &concord_api::Error) {
     if let Err(why) = invalid_data(error) {
         panic!("{why}");
     }
 }
 
 /// [`is_invalid_data`], as a result, for a test that runs several cases.
-fn invalid_data(error: &concord::Error) -> Result<(), String> {
+fn invalid_data(error: &concord_api::Error) -> Result<(), String> {
     if (error.kind(), error.class()) != (Kind::Transport, Some(Class::Other)) {
         return Err(format!(
             "expected Transport (class Other), got {:?} (class {:?})",
@@ -552,13 +552,13 @@ fn invalid_data(error: &concord::Error) -> Result<(), String> {
 
 /// The next item of a body taken as a stream.
 async fn next_item(
-    stream: &mut concord::body::BodyStream,
+    stream: &mut concord_api::body::BodyStream,
 ) -> Option<Result<Bytes, Box<dyn std::error::Error + Send + Sync>>> {
     std::future::poll_fn(|cx| futures_core::Stream::poll_next(stream.as_mut(), cx)).await
 }
 
 /// Every byte of a body taken as a stream, or the test fails.
-async fn read_all(mut stream: concord::body::BodyStream) -> Vec<u8> {
+async fn read_all(mut stream: concord_api::body::BodyStream) -> Vec<u8> {
     let mut bytes = Vec::new();
     while let Some(item) = next_item(&mut stream).await {
         bytes.extend_from_slice(&item.expect("a chunk"));
@@ -612,12 +612,12 @@ fn a_stream_and_a_repeatable_carry_no_label_until_one_is_set() {
 #[test]
 fn gzip_keeps_the_label_whole_and_none_stays_none() {
     let label = "text/csv; charset=utf-8; header=present";
-    let compressed = match concord::gzip(Body::new("a,b\n1,2\n", label)) {
+    let compressed = match concord_api::gzip(Body::new("a,b\n1,2\n", label)) {
         Ok(body) => body,
         Err(_) => panic!("gzip compresses bytes"),
     };
     assert_eq!(compressed.get_content_type(), Some(label));
-    let unlabelled = match concord::gzip(Body::from(b"\x00\xff".to_vec())) {
+    let unlabelled = match concord_api::gzip(Body::from(b"\x00\xff".to_vec())) {
         Ok(body) => body,
         Err(_) => panic!("gzip compresses bytes"),
     };
@@ -813,7 +813,7 @@ async fn a_body_read_whole_then_a_lost_connection_is_sent_whole_again() {
 #[tokio::test(start_paused = true)]
 async fn a_repeatable_body_makes_a_retry_possible_not_allowed() {
     // A POST that is not marked: a 503 is not retried, and a lost connection is not either.
-    let script = Script::new();
+    let script = Script::new().lenient();
     answers(&script, &[503, 200]);
     let source = Plan::new(&PAYLOAD).source();
     let error = failure(store(&script).post(source.body()).with_retry(waits()).await);
@@ -838,7 +838,7 @@ async fn a_repeatable_body_makes_a_retry_possible_not_allowed() {
     assert_eq!(source.opened_times(), 1);
 
     // `idempotent false;` on a PUT.
-    let script = Script::new();
+    let script = Script::new().lenient();
     answers(&script, &[503, 200]);
     let source = Plan::new(&PAYLOAD).source();
     let error = failure(store(&script).once(source.body()).with_retry(waits()).await);
@@ -846,7 +846,7 @@ async fn a_repeatable_body_makes_a_retry_possible_not_allowed() {
     assert_eq!(source.opened_times(), 1);
 
     // No policy at all.
-    let script = Script::new();
+    let script = Script::new().lenient();
     answers(&script, &[503, 200]);
     let source = Plan::new(&PAYLOAD).source();
     let error = failure(store(&script).put(source.body()).await);
@@ -933,7 +933,7 @@ async fn a_multipart_body_with_a_repeatable_part_is_sent_three_times_the_same() 
     let script = Script::new();
     answers(&script, &[503, 503, 200]);
     let source = Plan::new(&PAYLOAD).source();
-    let body = match concord::multipart()
+    let body = match concord_api::multipart()
         .text("note", "n")
         .file("blob", "b.bin", "application/octet-stream", source.body())
         .finish()
@@ -969,10 +969,10 @@ async fn a_multipart_body_with_a_repeatable_part_is_sent_three_times_the_same() 
 
 #[tokio::test(start_paused = true)]
 async fn a_one_shot_part_keeps_a_multipart_body_single_attempt() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     answers(&script, &[503, 200]);
     let source = Plan::new(&PAYLOAD).source();
-    let body = match concord::multipart()
+    let body = match concord_api::multipart()
         .file("a", "a.bin", "application/octet-stream", source.body())
         .file(
             "b",
@@ -1090,7 +1090,7 @@ async fn a_large_upload_through_a_signer_is_signed_and_sent_whole_at_each_attemp
 
 #[tokio::test(start_paused = true)]
 async fn a_signer_that_does_not_allow_an_unsigned_payload_opens_nothing() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     answers(&script, &[200]);
     let base = "https://photos.s3.eu-west-1.amazonaws.com"
         .parse()
@@ -1181,7 +1181,7 @@ async fn an_opening_error_is_class_other_with_its_cause_and_nothing_is_read() {
 
 #[tokio::test(start_paused = true)]
 async fn an_opening_error_on_a_retry_ends_the_call_with_that_cause() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     answers(&script, &[503, 200, 200]);
     let source = Plan::new(&PAYLOAD).failing_openings(&[2]).source();
     let error = failure(store(&script).put(source.body()).with_retry(waits()).await);
@@ -1389,7 +1389,7 @@ async fn an_edit_runs_once_on_an_unreadable_placeholder_and_its_headers_stay() {
 #[tokio::test(start_paused = true)]
 async fn an_edit_that_replaces_or_removes_the_body_is_a_build_error() {
     for replace in [true, false] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         answers(&script, &[200]);
         let source = Plan::new(&PAYLOAD).source();
         let error = failure(
@@ -1480,7 +1480,7 @@ async fn into_request_exports_one_lazy_body_that_is_not_cloneable() {
 
 #[tokio::test(start_paused = true)]
 async fn two_pages_with_the_same_head_and_the_same_source_are_the_same_request() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     for page in [
         r#"{"items":[1],"next":"a"}"#,
         r#"{"items":[2],"next":"a"}"#,
@@ -1509,7 +1509,7 @@ async fn two_pages_with_the_same_head_and_the_same_source_are_the_same_request()
 
 #[tokio::test(start_paused = true)]
 async fn a_call_dropped_during_the_wait_before_a_retry_opens_nothing_more() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     answers(&script, &[503, 200]);
     let source = Plan::new(&PAYLOAD).source();
     let client = store(&script);
@@ -1617,7 +1617,7 @@ async fn a_body_read_by_a_middleware_is_covered_by_the_call_timeout_only() {
     assert_eq!(sent_at(&script, start), [secs(40)]);
 
     // The call timeout does cover it.
-    let script = Script::new();
+    let script = Script::new().lenient();
     answers(&script, &[200]);
     let start = Instant::now();
     let source = Plan::new(&PAYLOAD).opening_takes(secs(40)).source();
@@ -1675,10 +1675,10 @@ thread_local! {
 
 /// `paginate swap(file);`: the next page carries the next body of [`NEXT_BODIES`], and the
 /// pages end when there is none.
-fn swap<C, S>(file: S) -> impl Fn(C, &concord::Answer<Page>) -> Option<C> + Send + 'static
+fn swap<C, S>(file: S) -> impl Fn(C, &concord_api::Answer<Page>) -> Option<C> + Send + 'static
 where
-    C: concord::page::Call<Value = Page>,
-    S: concord::page::Slot<C, Value = Body> + Send + 'static,
+    C: concord_api::page::Call<Value = Page>,
+    S: concord_api::page::Slot<C, Value = Body> + Send + 'static,
 {
     move |call, _| {
         let next = NEXT_BODIES.with(|bodies| bodies.borrow_mut().pop_front())?;
@@ -1686,13 +1686,13 @@ where
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Swap {
         base "https://store.example.test";
         POST search(file: Body) -> Page {
             path "search";
             body file;
-            read concord::Json;
+            read concord_api::Json;
             paginate swap(file);
         }
     }
@@ -1700,8 +1700,8 @@ concord::api! {
 
 /// What a caller sees of pages whose bodies are `first`, then `next`: how many requests
 /// reached the transport, and what the second `try_next` gave (`None`: the end).
-async fn two_pages(first: Body, next: Body) -> (usize, Option<concord::Error>) {
-    let script = Script::new();
+async fn two_pages(first: Body, next: Body) -> (usize, Option<concord_api::Error>) {
+    let script = Script::new().lenient();
     for _ in 0..3 {
         script
             .answer(200)
@@ -1728,7 +1728,7 @@ async fn two_pages(first: Body, next: Body) -> (usize, Option<concord::Error>) {
 
 /// Both pages were sent and none was stopped as a repeat.
 #[track_caller]
-fn both_sent(seen: (usize, Option<concord::Error>), case: &str) {
+fn both_sent(seen: (usize, Option<concord_api::Error>), case: &str) {
     let (requests, error) = seen;
     if let Some(error) = error {
         panic!("{case}: the second page was refused: {error}");
@@ -1738,7 +1738,7 @@ fn both_sent(seen: (usize, Option<concord::Error>), case: &str) {
 
 /// The second page was stopped as a repeat of the first, and not sent.
 #[track_caller]
-fn stopped(seen: (usize, Option<concord::Error>), case: &str) {
+fn stopped(seen: (usize, Option<concord_api::Error>), case: &str) {
     let (requests, error) = seen;
     let error = error.unwrap_or_else(|| panic!("{case}: the repeat was sent"));
     assert_eq!(error.kind(), Kind::Mismatch, "{case}");

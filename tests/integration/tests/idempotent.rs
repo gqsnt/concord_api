@@ -6,9 +6,9 @@ mod common;
 use clients::ShapesProblem;
 use common::engine::*;
 use common::stream;
-use concord::error::{Class, Kind};
-use concord::transport::TransportError;
-use concord::Retry;
+use concord_api::error::{Class, Kind};
+use concord_api::transport::TransportError;
+use concord_api::Retry;
 use concord_testkit::Script;
 use std::time::Duration;
 
@@ -91,7 +91,7 @@ async fn send(
     column: Column,
     policy: Option<Retry<ShapesProblem>>,
     bad_base: bool,
-) -> Result<(), concord::Error<ShapesProblem>> {
+) -> Result<(), concord_api::Error<ShapesProblem>> {
     let mut client = shapes(script);
     if let Some(policy) = policy {
         client = client.with_retry(policy);
@@ -107,7 +107,7 @@ async fn send(
 }
 
 /// The error that the outcome of the row is.
-fn is_the_row(error: &concord::Error<ShapesProblem>, row: Row) -> Result<(), String> {
+fn is_the_row(error: &concord_api::Error<ShapesProblem>, row: Row) -> Result<(), String> {
     match row {
         Row::Value => Err("a value was expected".to_owned()),
         Row::Status(status) => {
@@ -142,7 +142,7 @@ async fn one_cell(
     policy: fn(Count) -> Option<Retry<ShapesProblem>>,
     rule_wait: Option<Duration>,
 ) -> Result<(), String> {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script_row(&script, row);
     json(&script, 200, ITEM);
     let asks = Count::default();
@@ -382,7 +382,7 @@ async fn the_mark_runs_once_for_a_send_after_idle_timeout_and_before_the_request
 
 #[tokio::test(start_paused = true)]
 async fn a_mark_that_gives_false_takes_the_other_try_away() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503);
     json(&script, 200, ITEM);
     let trace = clients::Trace::new(false, Duration::from_secs(5));

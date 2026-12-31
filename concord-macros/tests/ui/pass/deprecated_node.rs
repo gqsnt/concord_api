@@ -1,5 +1,5 @@
 #![deny(deprecated)]
-::concord::api! {
+::concord_api::api! {
     client Deprecation {
         base "https://deprecated.test";
         #[deprecated]

@@ -192,8 +192,8 @@ impl<P> Retry<P> {
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # use concord_core as concord;
-    /// let retry = concord::Retry::<()>::none();
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
     /// retry.not_applied_on(503);
     /// ```
     #[must_use]
@@ -206,8 +206,8 @@ impl<P> Retry<P> {
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # use concord_core as concord;
-    /// let retry = concord::Retry::<()>::none();
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
     /// retry.tries(5);
     /// ```
     #[must_use]
@@ -232,20 +232,20 @@ impl<P> Retry<P> {
     ///
     /// Raising it lets a call last much longer. With no `timeout` on the call, each retry can
     /// sleep as long as this setting, so three tries can sleep twice that long; and a
-    /// middleware that waits, such as `concord::limit::Limit`, waits again on every try, up to
+    /// middleware that waits, such as `concord_api::limit::Limit`, waits again on every try, up to
     /// its own `max_hold` each time. For an API that asks for long waits, raise it together
     /// with that `max_hold`, and set a `timeout` on the calls that must end sooner:
     ///
     /// ```
-    /// # use concord_core as concord;
+    /// # use concord_core as concord_api;
     /// use std::time::Duration;
-    /// let retry = concord::Retry::<()>::standard().max_retry_after(Duration::from_secs(600));
+    /// let retry = concord_api::Retry::<()>::standard().max_retry_after(Duration::from_secs(600));
     /// ```
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # use concord_core as concord;
-    /// let retry = concord::Retry::<()>::none();
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
     /// retry.max_retry_after(std::time::Duration::from_secs(600));
     /// ```
     #[must_use]
@@ -262,8 +262,8 @@ impl<P> Retry<P> {
     /// before the second attempt costs more than the attempt:
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// use concord::{Jitter, Retry};
+    /// # use concord_core as concord_api;
+    /// use concord_api::{Jitter, Retry};
     /// use std::time::Duration;
     /// let retry = Retry::<()>::standard()
     ///     .backoff(Duration::from_millis(20), Duration::from_millis(200), Jitter::Full);
@@ -276,10 +276,10 @@ impl<P> Retry<P> {
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # use concord_core as concord;
-    /// let retry = concord::Retry::<()>::none();
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
     /// let second = std::time::Duration::from_secs(1);
-    /// retry.backoff(second, second, concord::Jitter::None);
+    /// retry.backoff(second, second, concord_api::Jitter::None);
     /// ```
     #[must_use]
     pub fn backoff(mut self, base: Duration, cap: Duration, jitter: Jitter) -> Retry<P> {
@@ -299,8 +299,8 @@ impl<P> Retry<P> {
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # use concord_core as concord;
-    /// let retry = concord::Retry::<()>::none();
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
     /// retry.when(|_| None);
     /// ```
     #[must_use]
@@ -325,10 +325,10 @@ impl<P> Retry<P> {
     /// its place among the `when` rules, in insertion order.
     ///
     /// ```
-    /// # use concord_core as concord;
+    /// # use concord_core as concord_api;
     /// use std::time::Duration;
     /// // One replay, at once, for the first 401 of the call.
-    /// let retry = concord::Retry::<()>::standard().when_exactly(|tried| {
+    /// let retry = concord_api::Retry::<()>::standard().when_exactly(|tried| {
     ///     (tried.status().is_some_and(|s| s == 401) && tried.earlier(401) == 0)
     ///         .then_some(Duration::ZERO)
     /// });
@@ -336,8 +336,8 @@ impl<P> Retry<P> {
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # use concord_core as concord;
-    /// let retry = concord::Retry::<()>::none();
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
     /// retry.when_exactly(|_| None);
     /// ```
     #[must_use]
@@ -358,8 +358,8 @@ impl<P> Retry<P> {
     /// Any `true` prevents another attempt.
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// use concord::Retry;
+    /// # use concord_core as concord_api;
+    /// use concord_api::Retry;
     /// struct Problem { code: String }
     /// let retry = Retry::<Problem>::standard()
     ///     .unless(|tried| tried.problem().is_some_and(|p| p.code == "maintenance"));
@@ -367,8 +367,8 @@ impl<P> Retry<P> {
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # use concord_core as concord;
-    /// let retry = concord::Retry::<()>::none();
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
     /// retry.unless(|_| false);
     /// ```
     #[must_use]

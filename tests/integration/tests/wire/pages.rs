@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
-use concord::{by_link, by_next_url, by_offset, by_page_bounds, Json};
+use concord_api::{by_link, by_next_url, by_offset, by_page_bounds, Json};
 use serde::Deserialize;
 
 /// A page whose next URL is in the body.
@@ -27,7 +27,7 @@ pub struct Numbered {
     pages: u32,
 }
 
-concord::api! {
+concord_api::api! {
     client Catalog {
         base "http://catalog.test";
         read Json;

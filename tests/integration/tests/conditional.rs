@@ -1,6 +1,6 @@
 //! Preparing and sending a conditional request.
 
-use concord::__private::{Call, Prepared};
+use concord_api::__private::{Call, Prepared};
 
 // This compile-only check must spell the exact conditional handoff signatures.
 #[allow(clippy::type_complexity)]
@@ -9,9 +9,10 @@ async fn handoff<C: Call>(
     prepare: fn(
         C,
         &str,
-    ) -> Result<Prepared<Option<C::Value>, C::Problem>, concord::Error<C::Problem>>,
-    send: fn(C, &str) -> concord::Sending<concord::Answer<Option<C::Value>>, C::Problem>,
-) -> Result<(), concord::Error<C::Problem>> {
+    )
+        -> Result<Prepared<Option<C::Value>, C::Problem>, concord_api::Error<C::Problem>>,
+    send: fn(C, &str) -> concord_api::Sending<concord_api::Answer<Option<C::Value>>, C::Problem>,
+) -> Result<(), concord_api::Error<C::Problem>> {
     let prepared = prepare(call.clone(), "etag")?;
     assert_eq!(
         prepared
@@ -29,13 +30,14 @@ async fn handoff<C: Call>(
 #[tokio::test]
 async fn every_get_and_head_provides_the_conditional_handoff(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let tasks =
-        clients::Tasks::new().with_transport(concord::fake(|_| Ok(concord::reply(304, ""))));
-    let riot =
-        clients::Riot::new("key").with_transport(concord::fake(|_| Ok(concord::reply(304, ""))));
-    let files =
-        clients::Files::new("key").with_transport(concord::fake(|_| Ok(concord::reply(304, ""))));
-    let feed = clients::Feed::new().with_transport(concord::fake(|_| Ok(concord::reply(304, ""))));
+    let tasks = clients::Tasks::new()
+        .with_transport(concord_api::fake(|_| Ok(concord_api::reply(304, ""))));
+    let riot = clients::Riot::new("key")
+        .with_transport(concord_api::fake(|_| Ok(concord_api::reply(304, ""))));
+    let files = clients::Files::new("key")
+        .with_transport(concord_api::fake(|_| Ok(concord_api::reply(304, ""))));
+    let feed =
+        clients::Feed::new().with_transport(concord_api::fake(|_| Ok(concord_api::reply(304, ""))));
     handoff(
         tasks.list(),
         clients::tasks::Call::<clients::tasks::List>::__prepare_if_none_match,

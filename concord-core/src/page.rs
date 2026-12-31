@@ -2,7 +2,7 @@
 //!
 //! A pager decides the next call from the call and its response: any [`Pager`], which every
 //! closure `|call, page| …` that returns `Option<C>`, or the same wrapped in a `Result`, already
-//! is. The client's author chooses one with `paginate`. `concord`'s `by_offset`,
+//! is. The client's author chooses one with `paginate`. `concord_api`'s `by_offset`,
 //! `by_offset_limit`, `by_page`, `by_cursor`, `by_link` and `by_next_url` are six functions that
 //! return one, built with [`Call`] and [`Slot`]; your own pager is built in the same way.
 
@@ -11,8 +11,8 @@
 /// part of the path or query; only a literal fragment delimiter ends the reference.
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::page::fragmentless;
+/// # use concord_core as concord_api;
+/// use concord_api::page::fragmentless;
 /// assert_eq!(fragmentless("../items?key=%23value#section"), "../items?key=%23value");
 /// assert_eq!(fragmentless("/items"), "/items");
 /// ```
@@ -31,9 +31,9 @@ use std::task::{Context, Poll};
 /// must be handled before a page can be flattened. Pages and their items are `Send`.
 ///
 /// ```
-/// # use concord_core as concord;
+/// # use concord_core as concord_api;
 /// struct Batch { rows: Vec<u64> }
-/// impl concord::page::IntoItems for Batch {
+/// impl concord_api::page::IntoItems for Batch {
 ///     type Item = u64;
 ///     fn into_items(self) -> Vec<u64> { self.rows }
 ///     fn count(&self) -> usize { self.rows.len() }
@@ -41,7 +41,7 @@ use std::task::{Context, Poll};
 /// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a list of items",
-    note = "implement `concord::page::IntoItems` for your page type"
+    note = "implement `concord_api::page::IntoItems` for your page type"
 )]
 pub trait IntoItems: Send {
     /// The type of one item.
@@ -69,8 +69,8 @@ impl<T: Send> IntoItems for Vec<T> {
 /// Pass `.pages()` from a generated list call to an application function like this:
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::{Error, Pages};
+/// # use concord_core as concord_api;
+/// use concord_api::{Error, Pages};
 ///
 /// async fn collect_ids(mut pages: Pages<Vec<String>>) -> Result<Vec<String>, Error> {
 ///     let mut ids = Vec::new();
@@ -190,13 +190,13 @@ impl<T: Send, E: Send> Pages<T, E> {
     ///
     /// A page that is an `Option` or a `Result` cannot silently lose its outcome.
     /// The diagnostic says "is not a list of items" and asks for
-    /// `concord::page::IntoItems` to be implemented for the page type.
+    /// `concord_api::page::IntoItems` to be implemented for the page type.
     /// (Rustdoc's `compile_fail` checks that the code is rejected, but cannot match the
     /// diagnostic text.)
     ///
     /// ```compile_fail
-    /// # use concord_core as concord;
-    /// use concord::Pages;
+    /// # use concord_core as concord_api;
+    /// use concord_api::Pages;
     /// type Page = Option<Vec<u32>>;
     /// trait Call { fn pages(self) -> Pages<Page>; }
     /// fn check(call: impl Call) {
@@ -205,8 +205,8 @@ impl<T: Send, E: Send> Pages<T, E> {
     /// ```
     ///
     /// ```compile_fail
-    /// # use concord_core as concord;
-    /// use concord::Pages;
+    /// # use concord_core as concord_api;
+    /// use concord_api::Pages;
     /// type Page = Result<Vec<u32>, String>;
     /// trait Call { fn pages(self) -> Pages<Page>; }
     /// fn check(call: impl Call) {
@@ -250,8 +250,8 @@ impl<T, E> Pages<T, E> {
     /// requested: 0 is read as 1.
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// # fn check(pages: concord::Pages<Vec<String>>) {
+    /// # use concord_core as concord_api;
+    /// # fn check(pages: concord_api::Pages<Vec<String>>) {
     /// let items = pages.with_max_pages(1000).items();
     /// # let _ = items;
     /// # }
@@ -282,8 +282,8 @@ impl<T, E> Pages<T, E> {
     /// [`Base`](crate::Base).
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// # fn check(pages: concord::Pages<Vec<String>>) {
+    /// # use concord_core as concord_api;
+    /// # fn check(pages: concord_api::Pages<Vec<String>>) {
     /// let pages = pages.with_links_from("https://api.github.com");
     /// # let _ = pages;
     /// # }
@@ -337,7 +337,7 @@ impl<T: Send, E: Send> Pages<T, E> {
     /// request of the last page, or of one of the 32 pages before it.
     ///
     /// `Fail::from(problem)` in a pager becomes a Refused error with that problem;
-    /// `concord::mismatch(…)` becomes a Mismatch. Both are returned by the `try_next()`
+    /// `concord_api::mismatch(…)` becomes a Mismatch. Both are returned by the `try_next()`
     /// after the page that arrived.
     /// [`Fail::from_read`] in a pager that decodes a part of the page itself becomes the error
     /// that a reader gives for that page: on a 2xx, the Mismatch that names the location of the
@@ -471,8 +471,8 @@ pub trait Call: Clone + Send + Sync + 'static {
 /// The name is the one reported by errors and transport information for this call.
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::page::NamedCall;
+/// # use concord_core as concord_api;
+/// use concord_api::page::NamedCall;
 ///
 /// fn endpoint<C: NamedCall>(_: &C) -> &'static str {
 ///     C::ENDPOINT
@@ -490,9 +490,9 @@ pub trait NamedCall: Call {
 /// call whose response arrived and sets one on the next call.
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::page::{Call, IntoItems, Slot};
-/// use concord::Answer;
+/// # use concord_core as concord_api;
+/// use concord_api::page::{Call, IntoItems, Slot};
+/// use concord_api::Answer;
 ///
 /// /// The next page starts one page further: `paginate by_page(page);`.
 /// pub fn by_page<C: Call, S: Slot<C, Value = u32>>(page: S) -> impl Fn(C, &Answer<C::Value>) -> Option<C>
@@ -557,7 +557,7 @@ impl InputId {
 /// `Result` whose error is a [`Fail`] (a page that cannot be trusted is an error, not the end).
 ///
 /// `Fail::from(problem)` in a pager becomes a Refused error with that problem;
-/// `concord::mismatch(…)` becomes a Mismatch. Both are returned by the `try_next()`
+/// `concord_api::mismatch(…)` becomes a Mismatch. Both are returned by the `try_next()`
 /// after the page that arrived.
 #[diagnostic::on_unimplemented(
     message = "a pager returns the next call: `Some(call)`, `None`, or a `Result` of either"
@@ -594,13 +594,13 @@ impl<C: Call> IntoNext<C> for Result<Option<C>, Fail<C::Problem>> {
 /// the next call, the end (`None`), or a failure.
 ///
 /// Every closure that returns `Option<C>`, or `Result<Option<C>, Fail<C::Problem>>`, is a pager,
-/// and so is the `Paging` that `concord`'s shipped pagers return. A type of your own implements
+/// and so is the `Paging` that `concord_api`'s shipped pagers return. A type of your own implements
 /// it to keep state or to wrap another pager, which it can then call:
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::page::{Call, Pager};
-/// use concord::{Answer, Fail};
+/// # use concord_core as concord_api;
+/// use concord_api::page::{Call, Pager};
+/// use concord_api::{Answer, Fail};
 ///
 /// /// Stops after `left` pages, whatever the pager inside says.
 /// pub struct AtMost<P> { pub pager: P, pub left: u32 }
@@ -626,9 +626,9 @@ impl<C: Call> IntoNext<C> for Result<Option<C>, Fail<C::Problem>> {
 /// or the implementation for your box, beside your type:
 ///
 /// ```
-/// # use concord_core as concord;
-/// # use concord::page::{Call, Pager};
-/// # use concord::{Answer, Fail};
+/// # use concord_core as concord_api;
+/// # use concord_api::page::{Call, Pager};
+/// # use concord_api::{Answer, Fail};
 /// # pub struct MyPager;
 /// # impl<C: Call> Pager<C> for MyPager {
 /// #     fn next_call(&mut self, _: C, _: &Answer<C::Value>) -> Result<Option<C>, Fail<C::Problem>> { Ok(None) }
@@ -644,7 +644,7 @@ impl<C: Call> IntoNext<C> for Result<Option<C>, Fail<C::Problem>> {
 /// closures, since a box of a closure is a closure (E0119).
 ///
 /// **A method of your own named `next_call`.** `Pager` is implemented for every closure, so with
-/// `use concord::page::*;` its `next_call` is in scope wherever a closure is. If a trait of yours
+/// `use concord_api::page::*;` its `next_call` is in scope wherever a closure is. If a trait of yours
 /// also has a method named `next_call`, call yours by its trait, as Rust does for any two traits
 /// with one method name: `LocalMove::next_call(&mut f, call, page)`, or `&mut *f` for a box
 /// `f: Box<dyn …>`. Rust may report the
@@ -660,7 +660,7 @@ pub trait Pager<C: Call>: Send + 'static {
     ///
     /// # Errors
     ///
-    /// `Fail::from(problem)` becomes a Refused error with that problem; `concord::mismatch(…)`
+    /// `Fail::from(problem)` becomes a Refused error with that problem; `concord_api::mismatch(…)`
     /// a Mismatch. Both are returned by the `try_next()` after the page that arrived.
     fn next_call(
         &mut self,
@@ -685,7 +685,7 @@ where
 }
 
 /// A boxed pager of any type: `Box<dyn Pager<C>>`. A box of a closure is a pager because the
-/// box is a closure too, and `concord`'s `Paging` has its own impl for `Box<Paging<C>>`. (One impl
+/// box is a closure too, and `concord_api`'s `Paging` has its own impl for `Box<Paging<C>>`. (One impl
 /// for every `Box<P>` would overlap the impl for closures, which Rust refuses.)
 impl<C: Call> Pager<C> for Box<dyn Pager<C>> {
     fn next_call(
@@ -703,7 +703,7 @@ mod tests {
     fn pager_failure_docs_agree_on_kind_problem_and_delivery() {
         let wording =
             "`Fail::from(problem)` in a pager becomes a Refused error with that problem; \
-            `concord::mismatch(…)` becomes a Mismatch. Both are returned by the `try_next()` \
+            `concord_api::mismatch(…)` becomes a Mismatch. Both are returned by the `try_next()` \
             after the page that arrived.";
         fn docs(source: &str) -> String {
             source

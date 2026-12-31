@@ -8,7 +8,7 @@
 //! No account is needed. Set `GITHUB_TOKEN` if you run it often: GitHub allows 60 anonymous
 //! requests per hour.
 
-use concord::{by_link, Json, Retry, Secret};
+use concord_api::{by_link, Json, Retry, Secret};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -35,7 +35,7 @@ pub struct Problem {
     pub message: String,
 }
 
-concord::api! {
+concord_api::api! {
     /// Part of the GitHub REST API.
     pub client Github(token?: Secret) {
         base "https://api.github.com";

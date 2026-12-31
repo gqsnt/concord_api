@@ -1,9 +1,9 @@
 use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
-use concord::http::HeaderValue;
-use concord::sign::{body_bytes, check_origin, CanonicalPath, SigV4, SignError};
-use concord::transport::{TransportError, TryInfo};
-use concord::{Base, Middleware, Next};
+use concord_api::http::HeaderValue;
+use concord_api::sign::{body_bytes, check_origin, CanonicalPath, SigV4, SignError};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{Base, Middleware, Next};
 use md5::{Digest, Md5};
 
 /// Checks the configured bucket origins, adds the bulk-delete checksum, and delegates signing.
@@ -27,7 +27,7 @@ impl Signed {
 
     fn sign(
         &self,
-        request: &mut concord::reqwest::Request,
+        request: &mut concord_api::reqwest::Request,
         endpoint: &str,
     ) -> Result<(), SignError> {
         let global: Base = "https://s3.amazonaws.com"
@@ -71,10 +71,10 @@ impl Signed {
 impl Middleware for Signed {
     async fn handle(
         &self,
-        mut request: concord::reqwest::Request,
+        mut request: concord_api::reqwest::Request,
         info: TryInfo,
         next: Next<'_>,
-    ) -> Result<concord::reqwest::Response, TransportError> {
+    ) -> Result<concord_api::reqwest::Response, TransportError> {
         self.sign(&mut request, info.endpoint())
             .map_err(|error| TransportError::blocked().with_source(error))?;
         next.send(request, info).await

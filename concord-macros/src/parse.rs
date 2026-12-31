@@ -32,6 +32,8 @@ pub(crate) struct Parsed {
 pub(crate) fn parse(tokens: TokenStream) -> Parsed {
     let mut diagnostics = Diagnostics::default();
     let mut pending_root = None;
+    let mut header = TokenStream::new();
+    let mut defaults = TokenStream::new();
     if let Err(error) = guard_tokens(tokens.clone(), 136, false) {
         diagnostics.push(error);
         return Parsed {
@@ -41,6 +43,7 @@ pub(crate) fn parse(tokens: TokenStream) -> Parsed {
     }
     let result = (|input: ParseStream<'_>| {
         let attrs = input.call(Attribute::parse_outer)?;
+        let start = input.cursor();
         let visibility = input.parse()?;
         let keyword = word(input, "client")?;
         pending_root = Some(declaration(
@@ -51,6 +54,11 @@ pub(crate) fn parse(tokens: TokenStream) -> Parsed {
             0,
             &mut Boundary::DeclarationHeader,
         )?);
+        // The only top-level brace group is the client body. Its children
+        // belong to this invocation, only the defaults travel to extensions.
+        header = written(start, input.cursor()).tokens().into_iter()
+            .take_while(|t| !matches!(t, TokenTree::Group(g) if g.delimiter() == proc_macro2::Delimiter::Brace))
+            .collect();
         // syn's Parser rejects any remaining tokens, including a second client.
         Ok(())
     })
@@ -59,8 +67,12 @@ pub(crate) fn parse(tokens: TokenStream) -> Parsed {
         diagnostics.push(error);
     }
     let client = pending_root
-        .and_then(|root| build_tree(root, &mut diagnostics))
-        .map(|node| Client { node });
+        .and_then(|root| build_tree(root, &mut diagnostics, &mut defaults))
+        .map(|node| Client {
+            node,
+            defaults: quote::quote!(#header { #defaults }),
+            extension: None,
+        });
     Parsed {
         client,
         diagnostics,
@@ -120,7 +132,11 @@ struct PendingNode {
 
 /// Parse each node on the work queue, then assemble the owned AST bottom-up.
 /// Neither DSL descent nor tree assembly consumes the Rust call stack.
-fn build_tree(root: PendingNode, diagnostics: &mut Diagnostics) -> Option<Node> {
+fn build_tree(
+    root: PendingNode,
+    diagnostics: &mut Diagnostics,
+    defaults: &mut TokenStream,
+) -> Option<Node> {
     let mut queue = VecDeque::from([(0usize, root)]);
     let mut records = Vec::new();
     let mut next_id = 1usize;
@@ -134,6 +150,7 @@ fn build_tree(root: PendingNode, diagnostics: &mut Diagnostics) -> Option<Node> 
                     pending.depth,
                     diagnostics,
                     &mut descendants,
+                    (id == 0).then_some(defaults),
                 );
                 Ok(())
             })
@@ -341,6 +358,7 @@ fn block(
     depth: usize,
     diagnostics: &mut Diagnostics,
     descendants: &mut Vec<PendingNode>,
+    mut defaults: Option<&mut TokenStream>,
 ) {
     let mut state = BlockState {
         phase: Phase::Statements,
@@ -352,7 +370,14 @@ fn block(
         let start = fork.cursor();
         state.recovery = Boundary::Node;
         match block_item(&fork, node, depth, &mut state, diagnostics, descendants) {
-            Ok(()) => input.advance_to(&fork),
+            Ok(()) => {
+                if state.phase != Phase::Children {
+                    if let Some(tokens) = defaults.as_deref_mut() {
+                        tokens.extend(written(start, fork.cursor()).tokens());
+                    }
+                }
+                input.advance_to(&fork);
+            }
             Err(error) => {
                 let boundary = if error_is_depth(&error) {
                     Boundary::DepthLine

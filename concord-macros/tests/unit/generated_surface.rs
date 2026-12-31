@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The tokens without their spacing. A string literal is kept as its decoded text, written
 /// in hexadecimal between quotes, so that no rewriting of paths or names below can reach
-/// inside it: `"tasks.cre ate"` and `"tasks.concord::reqwest::create"` differ from
+/// inside it: `"tasks.cre ate"` and `"tasks.concord_api::reqwest::create"` differ from
 /// `"tasks.create"`, and a raw string equals an ordinary one.
 fn spelled(tokens: proc_macro2::TokenStream) -> String {
     use proc_macro2::{Delimiter, TokenTree};
@@ -42,7 +42,7 @@ fn spelled(tokens: proc_macro2::TokenStream) -> String {
 fn canonical(tokens: impl ToTokens) -> String {
     let mut text = spelled(tokens.to_token_stream());
     for (old, new) in [
-        ("::concord::", "concord::"),
+        ("::concord_api::", "concord_api::"),
         ("::std::", "std::"),
         ("::core::", "std::"),
         ("core::", "std::"),
@@ -56,10 +56,10 @@ fn canonical(tokens: impl ToTokens) -> String {
         ("std::ops::Fn", "Fn"),
         ("std::time::Duration", "Duration"),
         ("std::primitive::str", "str"),
-        ("concord::reqwest::", ""),
-        ("concord::Sending", "Sending"),
-        ("concord::Answer", "Answer"),
-        ("concord::Pages", "Pages"),
+        ("concord_api::reqwest::", ""),
+        ("concord_api::Sending", "Sending"),
+        ("concord_api::Answer", "Answer"),
+        ("concord_api::Pages", "Pages"),
     ] {
         text = text.replace(old, new);
     }
@@ -88,16 +88,16 @@ fn check_impl_gates(file: &syn::File, violations: &mut Vec<String>) {
                 } else {
                     "Paged"
                 };
-                assert!(owner.ends_with(&format!("Call<E,concord::call::{mode}>")));
+                assert!(owner.ends_with(&format!("Call<E,concord_api::call::{mode}>")));
                 let gate = if name == "into_future" {
                     "AwaitWithoutPaginate"
                 } else {
-                    assert!(canonical(&block.generics).contains("Paging=concord::call::Paged"));
+                    assert!(canonical(&block.generics).contains("Paging=concord_api::call::Paged"));
                     "DirectAwait"
                 };
                 assert_eq!(
                     canonical(&block.generics.where_clause),
-                    format!("whereE::Paging:concord::call::{gate}")
+                    format!("whereE::Paging:concord_api::call::{gate}")
                 );
                 assert!(gates.insert(name));
                 continue;
@@ -109,7 +109,7 @@ fn check_impl_gates(file: &syn::File, violations: &mut Vec<String>) {
                 _ => continue,
             };
             assert!(gates.insert(name.clone()), "duplicate {name}");
-            let expected = format!("whereE::{field}:concord::call::{gate}");
+            let expected = format!("whereE::{field}:concord_api::call::{gate}");
             let gated = if trait_name.is_some() {
                 &block.generics
             } else {
@@ -353,9 +353,9 @@ pub(super) fn rustdoc_output(probe: &str, source_text: &str) -> std::path::PathB
 fn documented_call_signatures() -> (String, bool, String) {
     let output = rustdoc_output(
         "surface_probe",
-        r#"concord::api! {
+        r#"concord_api::api! {
             pub client Riot {
-                base "https://types.test"; read concord::Json; problem String;
+                base "https://types.test"; read concord_api::Json; problem String;
                 GET get();
             }
         }"#,

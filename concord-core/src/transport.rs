@@ -12,8 +12,8 @@ use std::sync::Arc;
 /// Every attempt and every page goes through the client's middleware first, in order,
 /// and reaches the transport with a [`TryInfo`] that names the endpoint and the attempt.
 /// A signature, a token that is renewed and a limit shared by the calls of a client are each a
-/// [`Middleware`](crate::Middleware), not a transport: Concord ships `concord::auth::Renewed`,
-/// `concord::auth::Rotating`, `concord::sign::SigV4` and `concord::limit::Limit`.
+/// [`Middleware`](crate::Middleware), not a transport: Concord ships `concord_api::auth::Renewed`,
+/// `concord_api::auth::Rotating`, `concord_api::sign::SigV4` and `concord_api::limit::Limit`.
 ///
 /// Concord counts each trip through the chain as one attempt. Any resend that the HTTP
 /// library of a transport makes internally is below that count and follows that library's
@@ -27,10 +27,10 @@ use std::sync::Arc;
 /// `reqwest::ResponseBuilderExt::url`). If it carries reqwest's placeholder URL,
 /// Concord uses the request's URL, including when resolving a relative next URL.
 ///
-/// A `tower` service is a transport too: `concord::tower::Tower`, with the `tower` feature.
+/// A `tower` service is a transport too: `concord_api::tower::Tower`, with the `tower` feature.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot send a request",
-    note = "a `reqwest::Client`, `concord::Http`, a test transport, or a type that implements `concord::Transport`"
+    note = "a `reqwest::Client`, `concord_api::Http`, a test transport, or a type that implements `concord_api::Transport`"
 )]
 pub trait Transport: Send + Sync + 'static {
     /// Sends the request.
@@ -227,8 +227,8 @@ impl TransportError {
     /// states it when no connection could be made. The retry policy does not read this flag.
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// use concord::transport::TransportError;
+    /// # use concord_core as concord_api;
+    /// use concord_api::transport::TransportError;
     /// // Checked before any socket was opened.
     /// let offline = TransportError::connect().not_sent();
     /// ```
@@ -613,17 +613,17 @@ impl TryInfo {
 /// would be sent.
 ///
 /// ```
-/// # use concord_core as concord;
-/// let transport = concord::fake(|request| {
+/// # use concord_core as concord_api;
+/// let transport = concord_api::fake(|request| {
 ///     assert_eq!(request.url().path(), "/api/tasks/7");
-///     Ok(concord::reply(200, r#"{ "id": 7 }"#))
+///     Ok(concord_api::reply(200, r#"{ "id": 7 }"#))
 /// });
 /// # use futures_util::FutureExt;
 /// # async {
-/// let request = concord::reqwest::Request::new(concord::http::Method::GET,
+/// let request = concord_api::reqwest::Request::new(concord_api::http::Method::GET,
 ///     "https://example.test/api/tasks/7".parse()?);
-/// let response = concord::Transport::send(&transport, request,
-///     concord::transport::TryInfo::new("tasks.get", 1)).await?;
+/// let response = concord_api::Transport::send(&transport, request,
+///     concord_api::transport::TryInfo::new("tasks.get", 1)).await?;
 /// assert_eq!(response.status(), 200);
 /// assert_eq!(response.bytes().await?, r#"{ "id": 7 }"#);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -787,8 +787,8 @@ impl Http {
     /// ```no_run
     /// # #[cfg(feature = "gzip")]
     /// # fn main() -> Result<(), concord_core::reqwest::Error> {
-    /// # use concord_core as concord;
-    /// let http = concord::Http::with(|builder| builder.gzip(true))?;
+    /// # use concord_core as concord_api;
+    /// let http = concord_api::Http::with(|builder| builder.gzip(true))?;
     /// # let _ = http;
     /// # Ok(())
     /// # }
@@ -844,9 +844,9 @@ impl Http {
     /// response.
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// # fn build() -> Result<(), concord::reqwest::Error> {
-    /// let http = concord::Http::new()?.follow_redirects(3);
+    /// # use concord_core as concord_api;
+    /// # fn build() -> Result<(), concord_api::reqwest::Error> {
+    /// let http = concord_api::Http::new()?.follow_redirects(3);
     /// # let _ = http;
     /// # Ok(())
     /// # }

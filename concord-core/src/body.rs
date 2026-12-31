@@ -57,10 +57,10 @@ impl Body {
     /// Creates a body from bytes and a content type: what your own body writer returns.
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// fn csv(rows: &[(u32, &str)]) -> concord::Body {
+    /// # use concord_core as concord_api;
+    /// fn csv(rows: &[(u32, &str)]) -> concord_api::Body {
     ///     let text: String = rows.iter().map(|(id, name)| format!("{id},{name}\n")).collect();
-    ///     concord::Body::new(text, "text/csv")
+    ///     concord_api::Body::new(text, "text/csv")
     /// }
     /// ```
     pub fn new(
@@ -140,8 +140,8 @@ impl Body {
     /// A compressing writer of your own can keep the original content type:
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// use concord::Body;
+    /// # use concord_core as concord_api;
+    /// use concord_api::Body;
     /// use flate2::{write::GzEncoder, Compression};
     /// use std::io::{self, Write};
     ///
@@ -511,7 +511,7 @@ impl From<&Body> for Body {
 /// The statement sees the input as an `&Option<Body>` and `as_ref()` yields an `Option<&Body>`.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a body",
-    note = "a body expression returns a `concord::Body` or a `Result` of one, as `json(x)`, `form(x)` or your own function do"
+    note = "a body expression returns a `concord_api::Body` or a `Result` of one, as `json(x)`, `form(x)` or your own function do"
 )]
 pub trait IntoBody: sealed::Sealed {
     /// Returns the body or its writer's error.
@@ -716,9 +716,9 @@ mod tests {
 /// The unit (`()`) is not a `None`: the format serializes it (`null` in JSON).
 ///
 /// ```compile_fail
-/// # use concord_core as concord;
-/// let mut entries = concord::body::Entries::new();
-/// entries.__push("token", concord::Secret::new("key"));
+/// # use concord_core as concord_api;
+/// let mut entries = concord_api::body::Entries::new();
+/// entries.__push("token", concord_api::Secret::new("key"));
 /// ```
 #[derive(Default)]
 pub struct Entries<'a> {
@@ -1135,8 +1135,8 @@ mod presence_probe_tests {
 /// JSON, form and writers supplied by an author all use this same error type.
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::body::{Bounded, WriteError};
+/// # use concord_core as concord_api;
+/// use concord_api::body::{Bounded, WriteError};
 /// use std::error::Error;
 /// let value = Bounded::new(&42u8);
 /// let written: Result<(), std::io::Error> = Err(std::io::Error::other("format refused the value"));
@@ -1180,8 +1180,8 @@ impl std::error::Error for WriteError {
 /// names never become diagnostic input names. `Entries` keeps its map shape through this view.
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::body::{Bounded, WriteError};
+/// # use concord_core as concord_api;
+/// use concord_api::body::{Bounded, WriteError};
 /// use serde::{Serialize, Serializer};
 /// fn write<T: Serialize, S: Serializer>(value: &T, serializer: S)
 ///     -> Result<S::Ok, WriteError>
@@ -1211,8 +1211,8 @@ impl<'a, T: serde::Serialize + ?Sized> Bounded<'a, T> {
     /// The input name belongs to the returned error and cannot be taken a second time.
     ///
     /// ```compile_fail
-    /// # use concord_core as concord;
-    /// use concord::body::Bounded;
+    /// # use concord_core as concord_api;
+    /// use concord_api::body::Bounded;
     /// let value = Bounded::new(&1u8);
     /// let first = value.error(std::io::Error::other("format failed"));
     /// let second = value.error(std::io::Error::other("failed again"));

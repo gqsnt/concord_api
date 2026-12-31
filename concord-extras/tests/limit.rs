@@ -3,11 +3,11 @@
 // Test fixtures intentionally fail on invalid URLs, headers or error types.
 #![allow(clippy::unwrap_used)]
 
-use concord::http::{self, HeaderValue, StatusCode, Version};
-use concord::limit::{counts, remaining, Bucket, Limit, LimitError, Window};
-use concord::reqwest::{Method, Request, Response};
-use concord::transport::{TransportError, TryInfo};
-use concord::{Middleware, Next};
+use concord_api::http::{self, HeaderValue, StatusCode, Version};
+use concord_api::limit::{counts, remaining, Bucket, Limit, LimitError, Window};
+use concord_api::reqwest::{Method, Request, Response};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{Middleware, Next};
 use concord_testkit::Script;
 use futures_util::{future::join_all, FutureExt};
 use std::collections::VecDeque;
@@ -20,13 +20,13 @@ use std::sync::{
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::time::Instant;
 
-concord::api! {
+concord_api::api! {
     client Data {
         base "https://one.test";
-        read concord::Text;
+        read concord_api::Text;
         GET get() -> String { path "data"; }
-        POST post(body: concord::Body) -> String { path "data"; body body; }
-        GET stream() -> concord::ByteStream { path "stream"; read concord::read::Stream; }
+        POST post(body: concord_api::Body) -> String { path "data"; body body; }
+        GET stream() -> concord_api::ByteStream { path "stream"; read concord_api::read::Stream; }
     }
 }
 
@@ -79,10 +79,10 @@ fn times(script: &Script, start: Instant, expected: &[u64]) {
     assert!(script.requests().iter().all(|r| r.info().number() == 1));
 }
 
-type RawResponse = http::Response<concord::reqwest::Body>;
+type RawResponse = http::Response<concord_api::reqwest::Body>;
 type BodyFrame = Result<
-    http_body::Frame<concord::bytes::Bytes>,
-    <concord::reqwest::Body as http_body::Body>::Error,
+    http_body::Frame<concord_api::bytes::Bytes>,
+    <concord_api::reqwest::Body as http_body::Body>::Error,
 >;
 
 async fn next_frame(response: &mut RawResponse) -> Option<BodyFrame> {
@@ -143,7 +143,7 @@ async fn body_ending_releases_permit_before_drop(cut: bool) {
 
 #[tokio::test(start_paused = true)]
 async fn never_resends_and_only_the_engine_numbers_retries() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(429).header("retry-after", "5");
     script.answer(200).body("unused");
     let api = client(&script, Limit::new());
@@ -157,10 +157,9 @@ async fn never_resends_and_only_the_engine_numbers_retries() {
     let script = Script::new();
     script.answer(429).header("retry-after", "5");
     script.answer(200).body("ok");
-    let api =
-        client(&script, Limit::new()).with_retry(concord::Retry::none().tries(2).when(|tried| {
-            (tried.status() == Some(StatusCode::TOO_MANY_REQUESTS)).then_some(Duration::ZERO)
-        }));
+    let api = client(&script, Limit::new()).with_retry(concord_api::Retry::none().tries(2).when(
+        |tried| (tried.status() == Some(StatusCode::TOO_MANY_REQUESTS)).then_some(Duration::ZERO),
+    ));
     assert_eq!(api.get().await.unwrap(), "ok");
     assert_eq!(script.requests().len(), 2);
     assert_eq!(
@@ -327,7 +326,7 @@ async fn learning_never_fails_received_response_or_poison_later_calls() {
         };
         let api = client(&script, Limit::new().bucket(definition));
         assert_eq!(
-            api.post(concord::Body::from("payload")).await.unwrap(),
+            api.post(concord_api::Body::from("payload")).await.unwrap(),
             "written"
         );
         assert_eq!(api.get().await.unwrap(), "next");
@@ -836,7 +835,7 @@ async fn body_error_releases_permit_while_raw_body_is_kept() {
 struct Breaks(u8);
 
 impl http_body::Body for Breaks {
-    type Data = concord::bytes::Bytes;
+    type Data = concord_api::bytes::Bytes;
     type Error = std::io::Error;
 
     fn poll_frame(
@@ -855,13 +854,13 @@ impl http_body::Body for Breaks {
 #[tokio::test(start_paused = true)]
 async fn a_body_error_releases_permit_even_when_the_body_reports_no_end() {
     let sent = Arc::new(AtomicUsize::new(0));
-    let transport = concord::fake({
+    let transport = concord_api::fake({
         let sent = sent.clone();
         move |_| {
             Ok(if sent.fetch_add(1, Ordering::SeqCst) == 0 {
-                http::Response::new(concord::reqwest::Body::wrap(Breaks(0))).into()
+                http::Response::new(concord_api::reqwest::Body::wrap(Breaks(0))).into()
             } else {
-                concord::reply(200, "next")
+                concord_api::reply(200, "next")
             })
         }
     });
@@ -871,8 +870,8 @@ async fn a_body_error_releases_permit_even_when_the_body_reports_no_end() {
         .handle(request(), TryInfo::new("data", 1), Next::to(&transport))
         .await
         .unwrap();
-    let mut raw: http::Response<concord::reqwest::Body> = response.into();
-    let frame = |raw: &mut http::Response<concord::reqwest::Body>| {
+    let mut raw: http::Response<concord_api::reqwest::Body> = response.into();
+    let frame = |raw: &mut http::Response<concord_api::reqwest::Body>| {
         use http_body::Body as _;
         futures_util::future::poll_fn(|cx| std::pin::Pin::new(raw.body_mut()).poll_frame(cx))
             .now_or_never()
@@ -1042,7 +1041,7 @@ async fn retry_after_dates_match_core_and_huge_waits_are_bounded() {
     let date = "Tue, 01 Jan 2030 00:00:00 GMT";
     let mut headers = http::HeaderMap::new();
     headers.insert("retry-after", date.parse().unwrap());
-    let before = concord::Headers::from(headers.clone())
+    let before = concord_api::Headers::from(headers.clone())
         .retry_after()
         .unwrap();
     let script = Script::new();
@@ -1050,7 +1049,7 @@ async fn retry_after_dates_match_core_and_huge_waits_are_bounded() {
     let limit = Limit::new();
     let start = Instant::now();
     call(&limit, &script, "a").await.unwrap();
-    let after = concord::Headers::from(headers).retry_after().unwrap();
+    let after = concord_api::Headers::from(headers).retry_after().unwrap();
     let error = call(&limit, &script, "a").await.unwrap_err();
     assert!(
         matches!(cause(&error),LimitError::MaxHold{required:Some(required),retry_after:Some(given),waited,..}
@@ -1080,12 +1079,12 @@ struct Metadata;
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Marker(u32);
 struct Trailers {
-    body: concord::reqwest::Body,
+    body: concord_api::reqwest::Body,
     trailer: Option<http::HeaderMap>,
 }
 impl http_body::Body for Trailers {
-    type Data = concord::bytes::Bytes;
-    type Error = <concord::reqwest::Body as http_body::Body>::Error;
+    type Data = concord_api::bytes::Bytes;
+    type Error = <concord_api::reqwest::Body as http_body::Body>::Error;
     fn poll_frame(
         mut self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
@@ -1108,10 +1107,10 @@ impl Middleware for Metadata {
         info: TryInfo,
         next: Next<'_>,
     ) -> Result<Response, TransportError> {
-        use concord::reqwest::ResponseBuilderExt;
+        use concord_api::reqwest::ResponseBuilderExt;
         let response = next.send(request, info).await?;
         let url = response.url().clone();
-        let mut raw: http::Response<concord::reqwest::Body> = response.into();
+        let mut raw: http::Response<concord_api::reqwest::Body> = response.into();
         raw.extensions_mut().extend(
             http::Response::builder()
                 .url(url)
@@ -1127,7 +1126,7 @@ impl Middleware for Metadata {
         trailer.insert("x-trailer", HeaderValue::from_static("kept"));
         Ok(raw
             .map(|body| {
-                concord::reqwest::Body::wrap(Trailers {
+                concord_api::reqwest::Body::wrap(Trailers {
                     body,
                     trailer: Some(trailer),
                 })
@@ -1161,7 +1160,7 @@ async fn body_wrapper_preserves_status_url_version_extensions_and_trailers() {
             .collect::<Vec<_>>(),
         ["first", "second"]
     );
-    let mut raw: http::Response<concord::reqwest::Body> = response.into();
+    let mut raw: http::Response<concord_api::reqwest::Body> = response.into();
     let mut next = Box::pin(api.get().send());
     assert!(next.as_mut().now_or_never().is_none());
     let first =
@@ -1456,7 +1455,7 @@ async fn max_hold_reports_current_wait_and_original_contributing_retry_after() {
 
 #[tokio::test(start_paused = true)]
 async fn max_hold_recomputes_remaining_gate_after_late_wakeup() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(429).header("retry-after", "5");
     script.never();
     let limit = Limit::new().max_hold(sec(10)).max_in_flight(2);
@@ -1522,7 +1521,7 @@ async fn engine_retry_debits_the_same_known_window() {
     script.answer(503);
     script.answer(200).body("ok");
     let api = client(&script, Limit::new().bucket(bucket(1, 5))).with_retry(
-        concord::Retry::none().tries(2).when(|tried| {
+        concord_api::Retry::none().tries(2).when(|tried| {
             (tried.status() == Some(StatusCode::SERVICE_UNAVAILABLE)).then_some(Duration::ZERO)
         }),
     );
@@ -2146,7 +2145,7 @@ async fn max_hold_counts_the_time_of_the_key_function() {
     // A request that must wait may wait only until max_hold has passed since the limit
     // received it. The second request arrives at 2 s, its key function ends at 4 s, and the
     // window frees at 6 s, after its max_hold of 3 s ends at 5 s: it fails at once, at 4 s.
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     script.answer(200);
     let limit = Limit::new()

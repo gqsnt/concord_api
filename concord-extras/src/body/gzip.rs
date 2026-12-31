@@ -20,16 +20,16 @@ use std::{error::Error, fmt, io::Read};
 /// needs the features `gzip-body` and `json`.
 ///
 /// ```no_run
-/// concord::api! {
+/// concord_api::api! {
 ///     client Logs {
 ///         base "https://logs.example.test";
 ///         POST write(events: Vec<String>) {
 ///             headers { "content-encoding" = "gzip"; }
-///             body concord::gzip(concord::json(events)?);
+///             body concord_api::gzip(concord_api::json(events)?);
 ///         }
 ///     }
 /// }
-/// async fn write() -> Result<(), concord::Error> {
+/// async fn write() -> Result<(), concord_api::Error> {
 ///     Logs::new().write(vec!["ready".into()]).await?;
 ///     Ok(())
 /// }
@@ -65,8 +65,8 @@ pub fn gzip(body: impl Into<Body>) -> Result<Body, GzipError> {
 /// Formatting includes no bytes and no content type. It has no lower-level cause.
 ///
 /// ```no_run
-/// fn inspect(error: &concord::Error) {
-///     if let Some(concord::GzipError::Stream) = concord::GzipError::find(error) {
+/// fn inspect(error: &concord_api::Error) {
+///     if let Some(concord_api::GzipError::Stream) = concord_api::GzipError::find(error) {
 ///         // Supply a buffered body or the application's streaming writer.
 ///     }
 /// }
@@ -81,8 +81,8 @@ impl GzipError {
     /// Finds a `GzipError` in this error or its chain of sources.
     ///
     /// ```no_run
-    /// fn inspect(error: &concord::Error) {
-    ///     let _cause = concord::GzipError::find(error);
+    /// fn inspect(error: &concord_api::Error) {
+    ///     let _cause = concord_api::GzipError::find(error);
     /// }
     /// ```
     pub fn find<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a Self> {

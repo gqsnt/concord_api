@@ -5,9 +5,9 @@
 mod common;
 
 use common::*;
-use concord::__private::AdaptValue as _;
-use concord::__private::{Piece, Value, ValueRef};
-use concord::Secret;
+use concord_api::__private::AdaptValue as _;
+use concord_api::__private::{Piece, Value, ValueRef};
+use concord_api::Secret;
 use serde::Serialize;
 
 const SHAPE: &str = "build error: input filter cannot be serialized into a query, in tasks.get";
@@ -292,7 +292,7 @@ fn several_in_a_template_hole_is_a_build_error() {
 #[test]
 fn a_host_hole_takes_one_and_nothing_or_several_is_a_build_error() {
     let host = |value: &dyn Value| {
-        let mut draft = concord::__private::Draft::new(http::Method::GET);
+        let mut draft = concord_api::__private::Draft::new(http::Method::GET);
         draft.base(&[
             Piece::Lit("https://"),
             Piece::Val("region", value),
@@ -574,7 +574,7 @@ fn a_header_whose_value_holds_a_secret_is_marked_sensitive() {
     );
     draft.header(
         "x-basic",
-        &[val!("x-basic", concord::basic("user", "pass"))],
+        &[val!("x-basic", concord_api::basic("user", "pass"))],
     );
     draft.header("x-plain", &[val!("x-plain", "public")]);
     let request = ok(finish(draft, "tasks.get"));
@@ -696,7 +696,7 @@ fn an_override_whose_value_is_none_removes_the_key_where_it_was() {
 fn a_content_type_entry_whose_value_is_none_lets_the_body_label_be_written() {
     let mut draft = draft(http::Method::POST, "https://api.example.com/v1");
     draft.header("content-type", &[val!("content-type", None::<String>)]);
-    draft.body(concord::json(serde_json::json!({ "a": 1 })));
+    draft.body(concord_api::json(serde_json::json!({ "a": 1 })));
     let request = ok(finish(draft, "tasks.create"));
     assert_eq!(header(&request, "content-type"), ["application/json"]);
 }
@@ -705,7 +705,7 @@ fn a_content_type_entry_whose_value_is_none_lets_the_body_label_be_written() {
 
 #[test]
 fn a_build_error_of_a_hole_names_its_input() {
-    let mut draft = concord::__private::Draft::new(http::Method::GET);
+    let mut draft = concord_api::__private::Draft::new(http::Method::GET);
     draft.base(&[
         lit!("https://"),
         val!("region", "a.b"),
@@ -715,7 +715,7 @@ fn a_build_error_of_a_hole_names_its_input() {
         build_error(finish(draft, "tasks.get")),
         "build error: input region cannot be used in this host label, in tasks.get"
     );
-    let mut draft = concord::__private::Draft::new(http::Method::GET);
+    let mut draft = concord_api::__private::Draft::new(http::Method::GET);
     draft.base(&[
         lit!("https://"),
         val!("client.tenant", "a.b"),
@@ -770,12 +770,12 @@ fn an_entry_whose_expression_fails_names_its_key_and_keeps_the_error_as_its_sour
     // `query { "limit" = raw.parse::<u32>()?; }`: the generated code gives the error to
     // `Draft::entry_error`.
     let failure = "twelve".parse::<u32>().expect_err("not a number");
-    let error = concord::__private::Draft::entry_error::<()>(
+    let error = concord_api::__private::Draft::entry_error::<()>(
         "tasks.get",
         "limit",
         Box::new(failure.clone()),
     );
-    assert_eq!(error.kind(), concord::error::Kind::Build);
+    assert_eq!(error.kind(), concord_api::error::Kind::Build);
     assert_eq!(
         error.to_string(),
         "build error: input limit could not be evaluated, in tasks.get"
@@ -803,7 +803,7 @@ fn a_build_error_prints_no_value() {
             finish(draft, "tasks.get")
         },
         {
-            let mut draft = concord::__private::Draft::new(http::Method::GET);
+            let mut draft = concord_api::__private::Draft::new(http::Method::GET);
             draft.base(&[lit!("https://"), val!("region", format!("{secret}.x"))]);
             finish(draft, "tasks.get")
         },

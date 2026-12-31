@@ -1,11 +1,11 @@
 //! Request writers through the facade, generated descriptions and scripted HTTP.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
-use concord::body::WriteError;
-use concord::bytes::Bytes;
-use concord::error::Kind;
-use concord::http::{HeaderMap, HeaderValue};
-use concord::{Body, Retry};
+use concord_api::body::WriteError;
+use concord_api::bytes::Bytes;
+use concord_api::error::Kind;
+use concord_api::http::{HeaderMap, HeaderValue};
+use concord_api::{Body, Retry};
 use concord_testkit::Script;
 use serde::{Serialize, Serializer};
 use std::collections::BTreeMap;
@@ -74,26 +74,26 @@ impl Serialize for Deep {
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Writers {
         base "https://writers.test";
-        POST form(value: Nested) { body concord::bracket_form(value); idempotent; }
+        POST form(value: Nested) { body concord_api::bracket_form(value); idempotent; }
         POST entries(metadata: BTreeMap<String, String>, mode: Mode, omitted?: String) {
-            body concord::bracket_form { metadata; mode; omitted; }
+            body concord_api::bracket_form { metadata; mode; omitted; }
             idempotent;
         }
-        POST secret_entry(token: concord::Secret) { body concord::bracket_form { token; } }
-        POST shape(bad: Bad) { body concord::bracket_form { bad; } }
-        POST depth(deep: Deep) { body concord::bracket_form { deep; } }
-        POST invalid(value: Invalid) { body concord::bracket_form { value; } }
+        POST secret_entry(token: concord_api::Secret) { body concord_api::bracket_form { token; } }
+        POST shape(bad: Bad) { body concord_api::bracket_form { bad; } }
+        POST depth(deep: Deep) { body concord_api::bracket_form { deep; } }
+        POST invalid(value: Invalid) { body concord_api::bracket_form { value; } }
         GET query() { query { "page" = 1; } }
-        POST gzip(value: Body) { body concord::gzip(value); idempotent; headers { "content-encoding" = "gzip"; } }
-        POST gzip_override(value: Body) { body concord::gzip(value); headers { "content-type" = "custom/type"; } }
-        POST mixed(parts: Vec<(HeaderMap, Body)>) { body concord::multipart_mixed(parts.clone()); idempotent; }
-        POST related(parts: Vec<(HeaderMap, Body)>) { body concord::multipart_related(parts.clone()); idempotent; }
-        POST lines(records: Vec<serde_json::Value>, max: usize) { body concord::json_lines(records, *max); idempotent; }
-        POST lines_override(records: Vec<serde_json::Value>) { body concord::json_lines(records, 100); headers { "content-type" = "custom/type"; } }
-        POST lines_invalid(records: Vec<Invalid>) { body concord::json_lines(records, 1000); }
+        POST gzip(value: Body) { body concord_api::gzip(value); idempotent; headers { "content-encoding" = "gzip"; } }
+        POST gzip_override(value: Body) { body concord_api::gzip(value); headers { "content-type" = "custom/type"; } }
+        POST mixed(parts: Vec<(HeaderMap, Body)>) { body concord_api::multipart_mixed(parts.clone()); idempotent; }
+        POST related(parts: Vec<(HeaderMap, Body)>) { body concord_api::multipart_related(parts.clone()); idempotent; }
+        POST lines(records: Vec<serde_json::Value>, max: usize) { body concord_api::json_lines(records, *max); idempotent; }
+        POST lines_override(records: Vec<serde_json::Value>) { body concord_api::json_lines(records, 100); headers { "content-type" = "custom/type"; } }
+        POST lines_invalid(records: Vec<Invalid>) { body concord_api::json_lines(records, 1000); }
     }
 }
 
@@ -113,7 +113,7 @@ fn attempts(script: &Script, expected: &[u32]) {
     );
 }
 
-fn build_failure(error: &concord::Error, script: &Script) {
+fn build_failure(error: &concord_api::Error, script: &Script) {
     assert_eq!(error.kind(), Kind::Build);
     assert_eq!(error.tries(), 0);
     attempts(script, &[]);
@@ -122,7 +122,7 @@ fn build_failure(error: &concord::Error, script: &Script) {
 #[test]
 fn pairs_preserve_nested_order_indices_and_renamed_variants() {
     assert_eq!(
-        concord::bracket_pairs(nested()).unwrap(),
+        concord_api::bracket_pairs(nested()).unwrap(),
         vec![
             ("z".into(), "a +&/é".into()),
             ("metadata[order]".into(), "7781".into()),
@@ -131,13 +131,13 @@ fn pairs_preserve_nested_order_indices_and_renamed_variants() {
         ]
     );
     assert_eq!(
-        concord::bracket_form(nested()).unwrap().as_bytes().unwrap(),
+        concord_api::bracket_form(nested()).unwrap().as_bytes().unwrap(),
         b"z=a+%2B%26%2F%C3%A9&metadata%5Border%5D=7781&items%5B1%5D%5Bprice%5D=price_1&mode=send_invoice"
     );
-    assert_eq!(concord::bracket_pairs(None::<Nested>).unwrap(), vec![]);
-    assert_eq!(concord::bracket_pairs(()).unwrap(), vec![]);
+    assert_eq!(concord_api::bracket_pairs(None::<Nested>).unwrap(), vec![]);
+    assert_eq!(concord_api::bracket_pairs(()).unwrap(), vec![]);
     assert_eq!(
-        concord::bracket_form(BTreeMap::<String, u8>::new())
+        concord_api::bracket_form(BTreeMap::<String, u8>::new())
             .unwrap()
             .as_bytes(),
         Some(b"".as_slice())
@@ -171,7 +171,7 @@ async fn entries_and_secrets_use_the_shipped_writer_directly() {
 async fn runtime_query_pairs_append_once_without_reencoding() {
     let script = Script::new();
     script.answer(204);
-    let pairs = concord::bracket_pairs(nested()).unwrap();
+    let pairs = concord_api::bracket_pairs(nested()).unwrap();
     client(&script)
         .query()
         .edit_request(move |request| {
@@ -186,17 +186,17 @@ async fn runtime_query_pairs_append_once_without_reencoding() {
 #[test]
 fn unsupported_roots_keys_and_payload_variants_keep_a_typed_shape() {
     for result in [
-        concord::bracket_pairs(7),
-        concord::bracket_pairs(vec![1]),
-        concord::bracket_pairs(BTreeMap::from([(1, 2)])),
-        concord::bracket_pairs(BTreeMap::from([("", 2)])),
-        concord::bracket_pairs(BTreeMap::from([("a[b]", 2)])),
-        concord::bracket_pairs(BTreeMap::from([("a]", 2)])),
+        concord_api::bracket_pairs(7),
+        concord_api::bracket_pairs(vec![1]),
+        concord_api::bracket_pairs(BTreeMap::from([(1, 2)])),
+        concord_api::bracket_pairs(BTreeMap::from([("", 2)])),
+        concord_api::bracket_pairs(BTreeMap::from([("a[b]", 2)])),
+        concord_api::bracket_pairs(BTreeMap::from([("a]", 2)])),
     ] {
         let error = result.unwrap_err();
         assert!(matches!(
-            concord::BracketFormError::find(&error),
-            Some(concord::BracketFormError::Shape)
+            concord_api::BracketFormError::find(&error),
+            Some(concord_api::BracketFormError::Shape)
         ));
         assert_eq!(error.to_string(), "the body could not be serialized");
         assert_eq!(
@@ -205,7 +205,7 @@ fn unsupported_roots_keys_and_payload_variants_keep_a_typed_shape() {
         );
     }
     for bad in [Bad::Newtype(1), Bad::Tuple(1, 2), Bad::Fields { value: 1 }] {
-        assert!(concord::bracket_pairs(BTreeMap::from([("bad", bad)])).is_err());
+        assert!(concord_api::bracket_pairs(BTreeMap::from([("bad", bad)])).is_err());
     }
 }
 
@@ -216,7 +216,7 @@ async fn depth_failures_name_only_the_description_entry() {
     build_failure(&error, &script);
     assert!(error.to_string().contains("input deep"), "{error}");
     assert!(!format!("{error} {error:?}").contains("PRIVATE_DEEP_VALUE"));
-    assert!(concord::bracket_form(BTreeMap::from([("x", Deep(120))])).is_ok());
+    assert!(concord_api::bracket_form(BTreeMap::from([("x", Deep(120))])).is_ok());
 }
 
 #[test]
@@ -225,11 +225,11 @@ fn bracket_writers_accept_128_levels_and_refuse_129() {
     // the whole documented nesting budget with either bracket writer.
     let at_bound = BTreeMap::from([("x", Deep(127))]);
     assert_eq!(
-        concord::bracket_pairs(&at_bound).unwrap(),
+        concord_api::bracket_pairs(&at_bound).unwrap(),
         [("x".to_owned(), "PRIVATE_DEEP_VALUE".to_owned())]
     );
     assert_eq!(
-        concord::bracket_form(&at_bound)
+        concord_api::bracket_form(&at_bound)
             .unwrap()
             .as_bytes()
             .unwrap(),
@@ -237,8 +237,8 @@ fn bracket_writers_accept_128_levels_and_refuse_129() {
     );
     let over_bound = BTreeMap::from([("x", Deep(128))]);
     for error in [
-        concord::bracket_pairs(&over_bound).unwrap_err(),
-        concord::bracket_form(&over_bound).unwrap_err(),
+        concord_api::bracket_pairs(&over_bound).unwrap_err(),
+        concord_api::bracket_form(&over_bound).unwrap_err(),
     ] {
         assert!(error.source().unwrap().to_string().contains("128"));
         assert!(!format!("{error} {error:?}").contains("PRIVATE_DEEP_VALUE"));
@@ -251,8 +251,8 @@ async fn shape_failures_are_refused_before_send_without_printing_values() {
     let error = client(&script).shape(Bad::Newtype(173)).await.unwrap_err();
     build_failure(&error, &script);
     assert!(matches!(
-        concord::BracketFormError::find(&error),
-        Some(concord::BracketFormError::Shape)
+        concord_api::BracketFormError::find(&error),
+        Some(concord_api::BracketFormError::Shape)
     ));
     assert!(!format!("{error} {error:?}").contains("173"));
     let cause = error.source().unwrap();
@@ -293,7 +293,7 @@ fn scalar_tuple_byte_and_transparent_shapes_follow_serde() {
         pair: (7, false),
         wrapped: Wrapped("hi"),
     };
-    assert_eq!(concord::bracket_form(value).unwrap().as_bytes().unwrap(), b"yes=true&signed=-2&unsigned=3&decimal=1.5&letter=%C3%A9&pair%5B0%5D=7&pair%5B1%5D=false&wrapped=hi");
+    assert_eq!(concord_api::bracket_form(value).unwrap().as_bytes().unwrap(), b"yes=true&signed=-2&unsigned=3&decimal=1.5&letter=%C3%A9&pair%5B0%5D=7&pair%5B1%5D=false&wrapped=hi");
     struct Raw;
     impl Serialize for Raw {
         fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -301,7 +301,7 @@ fn scalar_tuple_byte_and_transparent_shapes_follow_serde() {
         }
     }
     assert_eq!(
-        concord::bracket_form(BTreeMap::from([("bytes", Raw)]))
+        concord_api::bracket_form(BTreeMap::from([("bytes", Raw)]))
             .unwrap()
             .as_bytes()
             .unwrap(),
@@ -336,7 +336,7 @@ fn booleans_and_floats_use_display_and_percent_escapes_are_uppercase() {
         text: "+/é",
     };
     assert_eq!(
-        concord::bracket_pairs(&value).unwrap(),
+        concord_api::bracket_pairs(&value).unwrap(),
         [
             ("yes", "true"),
             ("no", "false"),
@@ -351,7 +351,10 @@ fn booleans_and_floats_use_display_and_percent_escapes_are_uppercase() {
         .map(|(key, value)| (key.to_owned(), value.to_owned()))
     );
     assert_eq!(
-        concord::bracket_form(value).unwrap().as_bytes().unwrap(),
+        concord_api::bracket_form(value)
+            .unwrap()
+            .as_bytes()
+            .unwrap(),
         concat!(
             "yes=true&no=false&decimal=1.5&whole=2&negative_zero=-0&nan=NaN",
             "&positive_infinity=inf&negative_infinity=-inf&caf%C3%A9=%2B%2F%C3%A9",
@@ -410,12 +413,20 @@ async fn mime_writes_exact_framing_raw_headers_and_root_type() {
         format!("multipart/related; type=\"application/json\"; boundary={boundary}")
     );
     assert_eq!(
-        concord::multipart_mixed(mime_parts()).unwrap().as_bytes(),
-        concord::multipart_mixed(mime_parts()).unwrap().as_bytes()
+        concord_api::multipart_mixed(mime_parts())
+            .unwrap()
+            .as_bytes(),
+        concord_api::multipart_mixed(mime_parts())
+            .unwrap()
+            .as_bytes()
     );
     assert_eq!(
-        concord::multipart_related(mime_parts()).unwrap().as_bytes(),
-        concord::multipart_related(mime_parts()).unwrap().as_bytes()
+        concord_api::multipart_related(mime_parts())
+            .unwrap()
+            .as_bytes(),
+        concord_api::multipart_related(mime_parts())
+            .unwrap()
+            .as_bytes()
     );
 }
 
@@ -427,7 +438,7 @@ fn boundary_search_passes_128_collisions_in_payload_and_headers() {
         "x-collision",
         HeaderValue::from_static("concord-0000000000000000000000000000008c"),
     );
-    let body = concord::multipart_mixed([(headers, Body::from(payload.clone()))]).unwrap();
+    let body = concord_api::multipart_mixed([(headers, Body::from(payload.clone()))]).unwrap();
     let boundary = "concord-0000000000000000000000000000008d";
     let expected = format!("--{boundary}\r\ncontent-type: text/plain\r\nx-collision: concord-0000000000000000000000000000008c\r\n\r\n{payload}\r\n--{boundary}--\r\n");
     assert_eq!(body.as_bytes().unwrap(), expected.as_bytes());
@@ -454,8 +465,8 @@ async fn missing_duplicate_and_malformed_content_types_name_the_part() {
             .unwrap_err();
         build_failure(&error, &script);
         assert!(matches!(
-            concord::MimeWriteError::find(&error),
-            Some(concord::MimeWriteError::ContentType { part: 2, .. })
+            concord_api::MimeWriteError::find(&error),
+            Some(concord_api::MimeWriteError::ContentType { part: 2, .. })
         ));
         assert!(!format!("{error} {error:?}").contains("PRIVATE_PART"));
     }
@@ -463,8 +474,8 @@ async fn missing_duplicate_and_malformed_content_types_name_the_part() {
     let error = client(&script).related(vec![]).await.unwrap_err();
     build_failure(&error, &script);
     assert!(matches!(
-        concord::MimeWriteError::find(&error),
-        Some(concord::MimeWriteError::Empty)
+        concord_api::MimeWriteError::find(&error),
+        Some(concord_api::MimeWriteError::Empty)
     ));
 }
 
@@ -513,16 +524,16 @@ async fn first_invalid_part_wins_over_later_validation_errors() {
                 client(&script).mixed(parts).await.unwrap_err()
             };
             build_failure(&error, &script);
-            let cause = concord::MimeWriteError::find(&error).unwrap();
+            let cause = concord_api::MimeWriteError::find(&error).unwrap();
             if stream_first {
                 assert!(matches!(
                     cause,
-                    concord::MimeWriteError::Stream { part: 2, .. }
+                    concord_api::MimeWriteError::Stream { part: 2, .. }
                 ));
             } else {
                 assert!(matches!(
                     cause,
-                    concord::MimeWriteError::ContentType { part: 2, .. }
+                    concord_api::MimeWriteError::ContentType { part: 2, .. }
                 ));
             }
             assert_eq!(polls.load(Ordering::SeqCst), 0);
@@ -551,8 +562,8 @@ async fn stream_refusal_names_the_part_without_claiming_or_polling() {
         };
         build_failure(&error, &script);
         assert!(matches!(
-            concord::MimeWriteError::find(&error),
-            Some(concord::MimeWriteError::Stream { part: 2, .. })
+            concord_api::MimeWriteError::find(&error),
+            Some(concord_api::MimeWriteError::Stream { part: 2, .. })
         ));
         assert_eq!(polls.load(Ordering::SeqCst), 0);
         assert_eq!(drops.load(Ordering::SeqCst), 0);
@@ -572,8 +583,8 @@ async fn gzip_decodes_exactly_is_deterministic_and_keeps_the_media_type() {
         vec![7; 100_000],
     ] {
         let original = Body::new(input.clone(), "application/custom");
-        let first = concord::gzip(&original).unwrap();
-        let second = concord::gzip(original.clone()).unwrap();
+        let first = concord_api::gzip(&original).unwrap();
+        let second = concord_api::gzip(original.clone()).unwrap();
         assert_eq!(first.as_bytes(), second.as_bytes());
         let mut decoded = Vec::new();
         flate2::read::GzDecoder::new(first.as_bytes().unwrap())
@@ -610,7 +621,7 @@ async fn gzip_decodes_exactly_is_deterministic_and_keeps_the_media_type() {
 #[tokio::test(start_paused = true)]
 async fn gzip_preserves_an_absent_content_type() {
     let input = Body::from("payload");
-    let encoded = concord::gzip(&input).unwrap();
+    let encoded = concord_api::gzip(&input).unwrap();
     assert_eq!(encoded.__content_type(), None);
     let script = Script::new();
     script.answer(204);
@@ -635,7 +646,7 @@ async fn gzip_alone_sets_no_content_encoding() {
     assert_eq!(script.requests()[0].header("content-encoding"), None);
     assert_eq!(
         script.requests()[0].body(),
-        concord::gzip(Body::new("payload", "text/plain"))
+        concord_api::gzip(Body::new("payload", "text/plain"))
             .unwrap()
             .as_bytes()
     );
@@ -646,22 +657,22 @@ async fn gzip_alone_sets_no_content_encoding() {
 async fn writers_start_no_task_on_success_or_failure() {
     let metrics = tokio::runtime::Handle::current().metrics();
     let before = metrics.num_alive_tasks();
-    assert!(concord::bracket_pairs(nested()).is_ok());
+    assert!(concord_api::bracket_pairs(nested()).is_ok());
     assert_eq!(metrics.num_alive_tasks(), before);
-    assert!(concord::bracket_pairs(Invalid).is_err());
+    assert!(concord_api::bracket_pairs(Invalid).is_err());
     assert_eq!(metrics.num_alive_tasks(), before);
 
     for result in [
-        concord::bracket_form(nested()).map_err(|_| ()),
-        concord::bracket_form(Invalid).map_err(|_| ()),
-        concord::gzip(Body::from("payload")).map_err(|_| ()),
-        concord::gzip(source_stream(Arc::default(), Arc::default())).map_err(|_| ()),
-        concord::multipart_mixed(mime_parts()).map_err(|_| ()),
-        concord::multipart_mixed(vec![]).map_err(|_| ()),
-        concord::multipart_related(mime_parts()).map_err(|_| ()),
-        concord::multipart_related(vec![]).map_err(|_| ()),
-        concord::json_lines([1], 2).map_err(|_| ()),
-        concord::json_lines([1], 1).map_err(|_| ()),
+        concord_api::bracket_form(nested()).map_err(|_| ()),
+        concord_api::bracket_form(Invalid).map_err(|_| ()),
+        concord_api::gzip(Body::from("payload")).map_err(|_| ()),
+        concord_api::gzip(source_stream(Arc::default(), Arc::default())).map_err(|_| ()),
+        concord_api::multipart_mixed(mime_parts()).map_err(|_| ()),
+        concord_api::multipart_mixed(vec![]).map_err(|_| ()),
+        concord_api::multipart_related(mime_parts()).map_err(|_| ()),
+        concord_api::multipart_related(vec![]).map_err(|_| ()),
+        concord_api::json_lines([1], 2).map_err(|_| ()),
+        concord_api::json_lines([1], 1).map_err(|_| ()),
     ] {
         drop(result);
         assert_eq!(metrics.num_alive_tasks(), before);
@@ -692,8 +703,8 @@ async fn gzip_refuses_streams_without_claiming_polling_or_leaving_work() {
     let error = client(&script).gzip(source.clone()).await.unwrap_err();
     build_failure(&error, &script);
     assert!(matches!(
-        concord::GzipError::find(&error),
-        Some(concord::GzipError::Stream)
+        concord_api::GzipError::find(&error),
+        Some(concord_api::GzipError::Stream)
     ));
     assert_eq!(polls.load(Ordering::SeqCst), 0);
     assert_eq!(drops.load(Ordering::SeqCst), 0);
@@ -709,10 +720,10 @@ async fn json_lines_has_a_final_lf_and_description_media_type_wins() {
         serde_json::Value::Null,
     ];
     let expected = b"{\"index\":{\"_id\":\"42\"}}\n{\"title\":\"a\\nb\"}\nnull\n";
-    let body = concord::json_lines(&values, expected.len()).unwrap();
+    let body = concord_api::json_lines(&values, expected.len()).unwrap();
     assert_eq!(body.as_bytes().unwrap(), expected);
     assert_eq!(
-        concord::json_lines(Vec::<u8>::new(), 0)
+        concord_api::json_lines(Vec::<u8>::new(), 0)
             .unwrap()
             .as_bytes()
             .unwrap(),
@@ -750,8 +761,8 @@ async fn the_total_bound_includes_lf_and_rejects_one_more_byte_before_send() {
         let error = client(&script).lines(records, max).await.unwrap_err();
         build_failure(&error, &script);
         assert!(matches!(
-            concord::JsonLinesError::find(&error),
-            Some(concord::JsonLinesError::TooLarge)
+            concord_api::JsonLinesError::find(&error),
+            Some(concord_api::JsonLinesError::TooLarge)
         ));
     }
     let seen = Arc::new(AtomicUsize::new(0));
@@ -761,13 +772,13 @@ async fn the_total_bound_includes_lf_and_rejects_one_more_byte_before_send() {
         1
     });
     assert!(matches!(
-        concord::json_lines(lazy, 4),
-        Err(concord::JsonLinesError::TooLarge)
+        concord_api::json_lines(lazy, 4),
+        Err(concord_api::JsonLinesError::TooLarge)
     ));
     assert_eq!(seen.load(Ordering::SeqCst), 3);
     assert!(matches!(
-        concord::json_lines(["x".repeat(100_000)], 32),
-        Err(concord::JsonLinesError::TooLarge)
+        concord_api::json_lines(["x".repeat(100_000)], 32),
+        Err(concord_api::JsonLinesError::TooLarge)
     ));
 }
 
@@ -779,10 +790,10 @@ fn serialization_errors_keep_their_position_and_original_format_cause() {
         Good(u8),
         Bad(Invalid),
     }
-    let error = concord::json_lines([Record::Good(1), Record::Bad(Invalid)], 100).unwrap_err();
+    let error = concord_api::json_lines([Record::Good(1), Record::Bad(Invalid)], 100).unwrap_err();
     assert!(matches!(
         error,
-        concord::JsonLinesError::Serialize { record: 2, .. }
+        concord_api::JsonLinesError::Serialize { record: 2, .. }
     ));
     let writer = error
         .source()
@@ -796,10 +807,10 @@ fn serialization_errors_keep_their_position_and_original_format_cause() {
         .unwrap();
     assert_eq!(format.to_string(), "PRIVATE_SERIALIZER_MESSAGE");
     assert!(!format!("{error} {error:?}").contains("PRIVATE_SERIALIZER_MESSAGE"));
-    let depth = concord::json_lines([Deep(129)], 1000).unwrap_err();
+    let depth = concord_api::json_lines([Deep(129)], 1000).unwrap_err();
     assert!(matches!(
         depth,
-        concord::JsonLinesError::Serialize { record: 1, .. }
+        concord_api::JsonLinesError::Serialize { record: 1, .. }
     ));
 }
 
@@ -834,13 +845,13 @@ fn first_failing_record_wins_and_the_iterator_stops_there() {
                 serialized: &serialized,
             }
         });
-        let error = concord::json_lines(records, max).unwrap_err();
+        let error = concord_api::json_lines(records, max).unwrap_err();
         match failed_record {
             Some(expected) => assert!(matches!(
                 error,
-                concord::JsonLinesError::Serialize { record, .. } if record == expected
+                concord_api::JsonLinesError::Serialize { record, .. } if record == expected
             )),
-            None => assert!(matches!(error, concord::JsonLinesError::TooLarge)),
+            None => assert!(matches!(error, concord_api::JsonLinesError::TooLarge)),
         }
         assert_eq!(pulls.load(Ordering::SeqCst), expected_pulls);
         assert_eq!(serialized.load(Ordering::SeqCst), expected_pulls);
@@ -872,7 +883,7 @@ async fn serialization_errors_are_build_errors_with_zero_attempts_and_safe_text(
     assert!(form
         .source()
         .unwrap()
-        .downcast_ref::<concord::body::WriteError>()
+        .downcast_ref::<concord_api::body::WriteError>()
         .is_none());
     assert!(form
         .source()
@@ -889,8 +900,8 @@ async fn serialization_errors_are_build_errors_with_zero_attempts_and_safe_text(
         .unwrap_err();
     build_failure(&lines, &script);
     assert!(matches!(
-        concord::JsonLinesError::find(&lines),
-        Some(concord::JsonLinesError::Serialize { record: 1, .. })
+        concord_api::JsonLinesError::find(&lines),
+        Some(concord_api::JsonLinesError::Serialize { record: 1, .. })
     ));
     for error in [&form, &lines] {
         assert!(!format!("{error} {error:?}").contains("PRIVATE_SERIALIZER_MESSAGE"));
@@ -927,8 +938,8 @@ async fn only_the_engine_retries_identical_buffered_writer_bodies() {
 
 #[test]
 fn errors_find_wrapped_causes_without_printing_or_losing_them() {
-    let shape = concord::bracket_form(7).unwrap_err();
-    assert!(concord::BracketFormError::find(&shape).is_some());
+    let shape = concord_api::bracket_form(7).unwrap_err();
+    assert!(concord_api::BracketFormError::find(&shape).is_some());
     #[derive(Debug)]
     struct Wrapped(Box<dyn std::error::Error + Send + Sync>);
     impl std::fmt::Display for Wrapped {
@@ -941,14 +952,14 @@ fn errors_find_wrapped_causes_without_printing_or_losing_them() {
             Some(self.0.as_ref())
         }
     }
-    let lines = concord::json_lines([Invalid], 100).unwrap_err();
+    let lines = concord_api::json_lines([Invalid], 100).unwrap_err();
     let wrapper = Wrapped(Box::new(lines));
-    assert!(concord::JsonLinesError::find(&wrapper).is_some());
-    let mime = concord::multipart_mixed(Vec::<(HeaderMap, Body)>::new()).unwrap_err();
+    assert!(concord_api::JsonLinesError::find(&wrapper).is_some());
+    let mime = concord_api::multipart_mixed(Vec::<(HeaderMap, Body)>::new()).unwrap_err();
     assert_eq!(mime.to_string(), "the MIME body has no parts");
     assert_eq!(format!("{mime:?}"), "Empty");
     assert!(mime.source().is_none());
-    assert!(concord::MimeWriteError::find(&Wrapped(Box::new(mime))).is_some());
+    assert!(concord_api::MimeWriteError::find(&Wrapped(Box::new(mime))).is_some());
 }
 
 #[tokio::test(start_paused = true)]
@@ -984,7 +995,7 @@ fn a_size_failure_drops_its_lazy_iterator_without_consuming_the_rest() {
     }
     let pulls = Arc::new(AtomicUsize::new(0));
     let drops = Arc::new(AtomicUsize::new(0));
-    let error = concord::json_lines(
+    let error = concord_api::json_lines(
         Records {
             pulls: pulls.clone(),
             drops: drops.clone(),
@@ -992,7 +1003,7 @@ fn a_size_failure_drops_its_lazy_iterator_without_consuming_the_rest() {
         2,
     )
     .unwrap_err();
-    assert!(matches!(error, concord::JsonLinesError::TooLarge));
+    assert!(matches!(error, concord_api::JsonLinesError::TooLarge));
     assert_eq!(pulls.load(Ordering::SeqCst), 2);
     assert_eq!(drops.load(Ordering::SeqCst), 1);
 }

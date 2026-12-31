@@ -20,7 +20,7 @@ Three rules cover most endpoints:
 | [`read::Sse`](crate::read::Sse) | A stream of server-sent events. |
 
 The first three hold a body in memory, at most 10 MiB of it. Change that where it is needed, with
-`read Json.limit(50 * concord::MIB);`.
+`read Json.limit(50 * concord_api::MIB);`.
 
 # When a status means something
 
@@ -28,11 +28,11 @@ A `404` may mean "no such thing" rather than "failure". Say so with an arm, writ
 of a `match`:
 
 ```rust
-use concord::{fake, reply, Json};
+use concord_api::{fake, reply, Json};
 # #[derive(serde::Deserialize, Debug, PartialEq)] pub struct Release { pub tag_name: String }
 # #[derive(serde::Deserialize)] pub struct Stats { pub total: u64 }
 
-concord::api! {
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
         read Json;
@@ -71,14 +71,14 @@ A `2xx` with no arm is still read as the inner type and returned as `Some`. An a
 response binds what it uses, and may end the call with `?`:
 
 ```rust
-use concord::{json, Json};
+use concord_api::{json, Json};
 # use serde::{Deserialize, Serialize};
 # #[derive(Clone, Serialize)] pub struct NewIssue { pub title: String }
 # #[derive(Deserialize)] pub struct Issue { pub number: u64 }
 
 pub struct Created { pub issue: Issue, pub location: String }
 
-concord::api! {
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
         read Json;
@@ -113,12 +113,12 @@ Every endpoint of a client fails with one type, such as `github::Error`. Its
 Declare the API's own error body once with `problem`, and every refusal carries it, decoded:
 
 ```rust
-use concord::{error::Kind, fake, reply, Json};
+use concord_api::{error::Kind, fake, reply, Json};
 
 #[derive(Debug, serde::Deserialize)]
 pub struct GithubProblem { pub message: String }
 
-concord::api! {
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
         read Json;
@@ -149,7 +149,7 @@ headers that usually carry credentials.
 
 # Streams
 
-With `read concord::read::Stream;` the call returns once a successful head has arrived. The idle
+With `read concord_api::read::Stream;` the call returns once a successful head has arrived. The idle
 timeout keeps watching while you read, and the call timeout, when set, covers the whole download.
 
 [`JsonLines`](crate::read::JsonLines) and [`Sse`](crate::read::Sse) split a body into records, each
@@ -157,13 +157,13 @@ held to a size you choose. `try_map` gives those records a type, and lets an err
 reports inside its `200` become the client's own error:
 
 ```rust
-use concord::read::{RecordFail, RecordStream, Sse, SseEvent, Step};
-use concord::{fake, reply, Json};
+use concord_api::read::{RecordFail, RecordStream, Sse, SseEvent, Step};
+use concord_api::{fake, reply, Json};
 
 #[derive(Debug, serde::Deserialize)]
 pub struct BuildProblem { pub message: String }
 
-concord::api! {
+concord_api::api! {
     pub client Builds {
         base "https://ci.example.com";
         read Json;
@@ -171,7 +171,7 @@ concord::api! {
 
         GET log(id: u64) -> RecordStream<String, builds::Error> {
             path "builds/{id}/log";
-            read Sse::new(16 * concord::KIB).try_map(line).until_last_record();
+            read Sse::new(16 * concord_api::KIB).try_map(line).until_last_record();
         }
     }
 }

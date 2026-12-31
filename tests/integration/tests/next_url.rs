@@ -1,19 +1,19 @@
 //! Preparing a request from the URL of the response before it.
 
-use concord::__private::{Call, Prepared};
+use concord_api::__private::{Call, Prepared};
 
 // This compile-only check must spell the exact answered-from preparation signature.
 #[allow(clippy::type_complexity)]
 fn prepare_next<C: Call>(
     call: C,
-    response_url: concord::reqwest::Url,
-) -> Result<Prepared<C::Value, C::Problem>, concord::Error<C::Problem>> {
+    response_url: concord_api::reqwest::Url,
+) -> Result<Prepared<C::Value, C::Problem>, concord_api::Error<C::Problem>> {
     call.answered_from(response_url).prepare()
 }
 
 fn send_raw<C: Call>(
     prepared: Prepared<C::Value, C::Problem>,
-) -> concord::Sending<concord::reqwest::Response, C::Problem> {
+) -> concord_api::Sending<concord_api::reqwest::Response, C::Problem> {
     prepared.send_raw()
 }
 
@@ -46,7 +46,7 @@ fn every_call_provides_answer_context_and_raw_preparation_handoffs() {
 
 #[test]
 fn raw_send_defers_preparation_after_recording_an_answer_url() {
-    let url: concord::reqwest::Url = "https://example.test/a/page".parse().unwrap();
+    let url: concord_api::reqwest::Url = "https://example.test/a/page".parse().unwrap();
     drop(
         clients::Feed::new()
             .linked()
@@ -81,8 +81,8 @@ async fn every_call_runs_the_answer_context_and_raw_handoff() {
             200
         );
     }
-    let tasks =
-        clients::Tasks::new().with_transport(concord::fake(|_| Ok(concord::reply(200, ""))));
+    let tasks = clients::Tasks::new()
+        .with_transport(concord_api::fake(|_| Ok(concord_api::reply(200, ""))));
     run(tasks.list()).await;
     run(tasks.get(1)).await;
     run(tasks.create(clients::NewTask {
@@ -90,8 +90,8 @@ async fn every_call_runs_the_answer_context_and_raw_handoff() {
     }))
     .await;
     run(tasks.delete(1)).await;
-    let riot =
-        clients::Riot::new("key").with_transport(concord::fake(|_| Ok(concord::reply(200, ""))));
+    let riot = clients::Riot::new("key")
+        .with_transport(concord_api::fake(|_| Ok(concord_api::reply(200, ""))));
     run(riot.matches(clients::Europe).ids(clients::Puuid::from("p"))).await;
     run(riot
         .matches(clients::Europe)
@@ -99,15 +99,16 @@ async fn every_call_runs_the_answer_context_and_raw_handoff() {
     .await;
     run(riot.account(clients::Europe).by_riot_id("a", "b")).await;
     run(riot.account(clients::Europe).me("token")).await;
-    let files =
-        clients::Files::new("key").with_transport(concord::fake(|_| Ok(concord::reply(200, ""))));
+    let files = clients::Files::new("key")
+        .with_transport(concord_api::fake(|_| Ok(concord_api::reply(200, ""))));
     run(files.grant("client_credentials", "id", "secret")).await;
     run(files.exists(clients::DocId::from("doc"))).await;
     run(files.readme("repo")).await;
     run(files.download(clients::FileId::from("file"))).await;
-    run(files.upload("f", concord::Body::new("bytes", "text/plain"))).await;
+    run(files.upload("f", concord_api::Body::new("bytes", "text/plain"))).await;
     run(files.search("needle")).await;
-    let feed = clients::Feed::new().with_transport(concord::fake(|_| Ok(concord::reply(200, ""))));
+    let feed =
+        clients::Feed::new().with_transport(concord_api::fake(|_| Ok(concord_api::reply(200, ""))));
     run(feed.list()).await;
     run(feed.by_cursor()).await;
     run(feed.linked()).await;

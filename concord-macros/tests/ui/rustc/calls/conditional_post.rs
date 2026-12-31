@@ -1,6 +1,6 @@
 #![allow(dead_code)]
-use concord::{by_offset, Json};
-concord::api! {
+use concord_api::{by_offset, Json};
+concord_api::api! {
     pub client Api {
         base "https://calls.test/";
         POST create();

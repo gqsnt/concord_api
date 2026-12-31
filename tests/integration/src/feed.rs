@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
 /// A client for a feed whose pages are linked by cursors.
 ///
 /// # Example

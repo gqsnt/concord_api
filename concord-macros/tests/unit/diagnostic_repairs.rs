@@ -888,11 +888,11 @@ fn following_message_seven_sends_the_same_requests() {
             &[r#"SCOPE().get().INPUT("v")"#],
         ),
         (
-            "scope outer { POST post(outer: String) { body concord::json { outer; } } }",
+            "scope outer { POST post(outer: String) { body concord_api::json { outer; } } }",
             &[r#"SCOPE().post("v")"#],
         ),
         (
-            r#"scope outer { POST post(outer?: String) { query { outer; "other" = outer; } headers { outer; } body concord::json { outer; } } }"#,
+            r#"scope outer { POST post(outer?: String) { query { outer; "other" = outer; } headers { outer; } body concord_api::json { outer; } } }"#,
             &[r#"SCOPE().post().INPUT("v")"#],
         ),
         (
@@ -922,7 +922,7 @@ fn following_message_seven_sends_the_same_requests() {
     ];
     let mut program = String::from(
         "#![allow(dead_code, unused)]\n\
-         fn sent(request: concord::reqwest::Request) -> String {\n\
+         fn sent(request: concord_api::reqwest::Request) -> String {\n\
          let mut headers: Vec<String> = request.headers().iter().map(|(k, v)| format!(\"{k}={v:?}\")).collect();\n\
          headers.sort();\n\
          let body = request.body().and_then(|b| b.as_bytes()).map(|b| String::from_utf8_lossy(b).into_owned());\n\
@@ -940,7 +940,7 @@ fn following_message_seven_sends_the_same_requests() {
             diagnostics(&repaired).messages()
         );
         program.push_str(&format!(
-            "mod repaired_{index} {{ concord::api! {{ {repaired} }} }}\nmod reference_{index} {{ concord::api! {{ {reference} }} }}\n"
+            "mod repaired_{index} {{ concord_api::api! {{ {repaired} }} }}\nmod reference_{index} {{ concord_api::api! {{ {reference} }} }}\n"
         ));
         for call in case_calls.iter() {
             let ours = call.replace("SCOPE", "outer").replace("INPUT", &new);

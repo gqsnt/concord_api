@@ -18,19 +18,19 @@ use std::sync::Arc;
 /// inspect the request or [`TryInfo::endpoint`] inside `handle`.
 ///
 /// A signer is ordinary Rust next to the description. The request and the response are
-/// `concord::reqwest::Request` and `concord::reqwest::Response`: a crate that depends only on
-/// `concord` needs no `reqwest` dependency of its own.
+/// `concord_api::reqwest::Request` and `concord_api::reqwest::Response`: a crate that depends only on
+/// `concord_api` needs no `reqwest` dependency of its own.
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::{Middleware, Next};
-/// use concord::transport::{TransportError, TryInfo};
+/// # use concord_core as concord_api;
+/// use concord_api::{Middleware, Next};
+/// use concord_api::transport::{TransportError, TryInfo};
 ///
-/// struct Signed { key: concord::Secret }
+/// struct Signed { key: concord_api::Secret }
 ///
 /// impl Middleware for Signed {
-///     async fn handle(&self, mut request: concord::reqwest::Request, info: TryInfo, next: Next<'_>)
-///         -> Result<concord::reqwest::Response, TransportError>
+///     async fn handle(&self, mut request: concord_api::reqwest::Request, info: TryInfo, next: Next<'_>)
+///         -> Result<concord_api::reqwest::Response, TransportError>
 ///     {
 ///         let text = format!("{} {}", request.method(), request.url().path());
 ///         let signature = sign(&self.key, &text)
@@ -39,15 +39,15 @@ use std::sync::Arc;
 ///         next.send(request, info).await
 ///     }
 /// }
-/// # fn sign(_: &concord::Secret, _: &str) -> Result<concord::http::HeaderValue, std::fmt::Error> { Ok(concord::http::HeaderValue::from_static("signature")) }
+/// # fn sign(_: &concord_api::Secret, _: &str) -> Result<concord_api::http::HeaderValue, std::fmt::Error> { Ok(concord_api::http::HeaderValue::from_static("signature")) }
 /// # use futures_util::FutureExt;
 /// # async {
-/// let transport = concord::fake(|request| {
+/// let transport = concord_api::fake(|request| {
 ///     assert_eq!(request.headers().get("x-signature").unwrap(), "signature");
-///     Ok(concord::reply(200, "signed"))
+///     Ok(concord_api::reply(200, "signed"))
 /// });
-/// let request = concord::reqwest::Request::new(concord::reqwest::Method::GET, "https://example.test/".parse()?);
-/// let signer = Signed { key: concord::Secret::new("key") };
+/// let request = concord_api::reqwest::Request::new(concord_api::reqwest::Method::GET, "https://example.test/".parse()?);
+/// let signer = Signed { key: concord_api::Secret::new("key") };
 /// let response = signer.handle(request, TryInfo::new("signed.get", 1), Next::to(&transport)).await?;
 /// assert_eq!(response.bytes().await?, "signed");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -58,20 +58,20 @@ use std::sync::Arc;
 /// response, or a [`TransportError`], and does not send the request a second time to replace
 /// it: a second `next.send` is not an attempt, the retry policy does not decide it, and it
 /// repeats a `POST` that the engine would not repeat. For a token that is renewed, Concord
-/// ships `concord::auth::Renewed`, and the retry rule `concord::auth::after_401` asks the
+/// ships `concord_api::auth::Renewed`, and the retry rule `concord_api::auth::after_401` asks the
 /// engine for one more attempt after a `401`. For a limit shared by the calls of a client, it
-/// ships `concord::limit::Limit`.
+/// ships `concord_api::limit::Limit`.
 ///
 /// ```
-/// # use concord_core as concord;
-/// # use concord::{Middleware, Next};
-/// # use concord::transport::{TransportError, TryInfo};
+/// # use concord_core as concord_api;
+/// # use concord_api::{Middleware, Next};
+/// # use concord_api::transport::{TransportError, TryInfo};
 /// /// Logs the endpoint, the attempt and the status of each response.
 /// struct Logged;
 ///
 /// impl Middleware for Logged {
-///     async fn handle(&self, request: concord::reqwest::Request, info: TryInfo, next: Next<'_>)
-///         -> Result<concord::reqwest::Response, TransportError>
+///     async fn handle(&self, request: concord_api::reqwest::Request, info: TryInfo, next: Next<'_>)
+///         -> Result<concord_api::reqwest::Response, TransportError>
 ///     {
 ///         let (endpoint, number) = (info.endpoint(), info.number());
 ///         let response = next.send(request, info).await?;   // the rest of the chain, then the transport
@@ -81,8 +81,8 @@ use std::sync::Arc;
 /// }
 /// # use futures_util::FutureExt;
 /// # async {
-/// let transport = concord::fake(|_| Ok(concord::reply(503, "")));
-/// let request = concord::reqwest::Request::new(concord::reqwest::Method::GET, "https://example.test/".parse()?);
+/// let transport = concord_api::fake(|_| Ok(concord_api::reply(503, "")));
+/// let request = concord_api::reqwest::Request::new(concord_api::reqwest::Method::GET, "https://example.test/".parse()?);
 /// let response = Logged.handle(request, TryInfo::new("logged.get", 1), Next::to(&transport)).await?;
 /// assert_eq!(response.status(), 503);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -109,7 +109,7 @@ use std::sync::Arc;
 /// [`TryInfo`]).
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a middleware",
-    note = "implement `concord::Middleware` with `handle(request, info, next)`; `next.send(request, info)` passes the request on"
+    note = "implement `concord_api::Middleware` with `handle(request, info, next)`; `next.send(request, info)` passes the request on"
 )]
 pub trait Middleware: Send + Sync + 'static {
     /// Handles this request, sending it through the rest of the chain with `next.send`.
@@ -133,18 +133,18 @@ pub trait Middleware: Send + Sync + 'static {
     /// stream of records).
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// use concord::middleware::CallEnd;
-    /// use concord::transport::{TransportError, TryInfo};
-    /// use concord::{Middleware, Next};
+    /// # use concord_core as concord_api;
+    /// use concord_api::middleware::CallEnd;
+    /// use concord_api::transport::{TransportError, TryInfo};
+    /// use concord_api::{Middleware, Next};
     /// use std::sync::atomic::{AtomicU64, Ordering};
     ///
     /// #[derive(Default)]
     /// struct Failures(AtomicU64);
     ///
     /// impl Middleware for Failures {
-    ///     async fn handle(&self, request: concord::reqwest::Request, info: TryInfo, next: Next<'_>)
-    ///         -> Result<concord::reqwest::Response, TransportError>
+    ///     async fn handle(&self, request: concord_api::reqwest::Request, info: TryInfo, next: Next<'_>)
+    ///         -> Result<concord_api::reqwest::Response, TransportError>
     ///     {
     ///         next.send(request, info).await
     ///     }
@@ -274,7 +274,7 @@ impl<M: Middleware> ErasedMiddleware for M {
 /// It is a shared view: sending does not consume the chain, so a middleware layer can send
 /// again through the same remainder. Such a send is not an attempt, and the retry policy does
 /// not decide it: for another attempt after a `401`, with a new token, use the retry rule
-/// `concord::auth::after_401`. The idle timeout starts at the final middleware handoff,
+/// `concord_api::auth::after_401`. The idle timeout starts at the final middleware handoff,
 /// including validation of a repeatable body declared empty. Both deadlines are checked
 /// before that validated request reaches the transport.
 #[derive(Clone, Copy)]

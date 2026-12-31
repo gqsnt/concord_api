@@ -63,6 +63,7 @@ async fn request_count_tracks_recorded_requests() -> Result<(), Box<dyn Error>> 
 
     script.no_content();
     script.created_json("{}");
+    script.no_content();
     let url = Url::parse("https://api.test/items")?;
     for attempt in 1..=3 {
         let _ = script

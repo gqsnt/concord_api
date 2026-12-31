@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     client Audit {
         read First;
         read Second;

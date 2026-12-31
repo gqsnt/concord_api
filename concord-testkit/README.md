@@ -17,10 +17,10 @@ use concord_testkit::Script;
 use std::time::Duration;
 use tokio::time::Instant;
 
-concord::api! {
+concord_api::api! {
     client Github {
         base "https://api.github.com";
-        GET zen() -> String { path "zen"; read concord::Text; }
+        GET zen() -> String { path "zen"; read concord_api::Text; }
     }
 }
 
@@ -31,7 +31,7 @@ async fn a_busy_server_is_tried_again() {
     script.ok_text("Design for failure.");
 
     let github = Github::new()
-        .with_retry(concord::Retry::standard())
+        .with_retry(concord_api::Retry::standard())
         .with_transport(script.clone());
 
     let start = Instant::now();
@@ -41,16 +41,17 @@ async fn a_busy_server_is_tried_again() {
 }
 ```
 
-A request that nothing takes gets a `599`, and a report on stderr that names the closest rules. Code
-that ignores errors would still pass, so ask for more:
+A request that matches no rule gets a `599` and a report on stderr. Dropping a server or the
+original script fails the test for every unmatched request and unused rule. Keep the script
+until all calls finish and give the client a clone. To allow spare responses or test a mismatch,
+use `Script::new().lenient()` or `Server::start().await.lenient()`.
 
 ```rust
 use concord_testkit::Server;
 
 #[tokio::test]
 async fn a_finished_task_is_deleted() {
-    // Strict: the test fails for a request that no rule takes, and for a rule left unused.
-    let server = Server::start().await.strict();
+    let server = Server::start().await;
     server.on("GET", "/health").always().reply(204);
     server.on("GET", "/tasks").times(2).reply(503);
     server.on("POST", "/tasks").with_json(serde_json::json!({ "title": "x" })).reply(201);
@@ -65,4 +66,4 @@ Both record every request, with its real header values and body; `request.json::
 body. `Debug` leaves out bodies and the values that usually carry credentials, and
 `request.full_debug()` prints them all. Use made-up credentials in tests.
 
-For a client that needs only one canned answer, `concord::fake` is enough.
+For a client that needs only one canned answer, `concord_api::fake` is enough.

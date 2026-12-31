@@ -1,15 +1,15 @@
 //! The two readers of an HTTP date agree: the core's, in `Retry-After`, and the limit's, in `Date`.
 //! One table of dates runs through both.
 
-use concord::limit::{Bucket, Limit, Seen};
+use concord_api::limit::{Bucket, Limit, Seen};
 use concord_testkit::Script;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-concord::api! {
+concord_api::api! {
     client Shop {
         base "https://shop.example.test/api";
-        read concord::Text;
+        read concord_api::Text;
         GET search() -> String { path "search"; }
     }
 }

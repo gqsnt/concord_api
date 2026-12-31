@@ -1,6 +1,6 @@
 //! What the Riot client sends, and what its answers mean.
 use apis::riot::{riot, MatchId, Puuid, Region, Riot};
-use concord::Secret;
+use concord_api::Secret;
 use concord_testkit::Script;
 
 type Check = Result<(), Box<dyn std::error::Error>>;
@@ -114,7 +114,7 @@ async fn histories_share_options_but_keep_their_own_paths_and_credentials() -> C
 
 #[tokio::test]
 async fn bad_json_preserves_a_refusal_but_breaks_a_promised_success() -> Check {
-    use concord::error::Kind;
+    use concord_api::error::Kind;
 
     let wire = Script::new();
     wire.answer(200).body("bad json");

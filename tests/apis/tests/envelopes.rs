@@ -4,8 +4,8 @@
 
 use apis::slack::Slack;
 use apis::telegram::Telegram;
-use concord::error::Kind;
-use concord::{fake, reply, Secret};
+use concord_api::error::Kind;
+use concord_api::{fake, reply, Secret};
 
 #[tokio::test]
 async fn slack_names_the_field_of_a_success_that_does_not_fit() {

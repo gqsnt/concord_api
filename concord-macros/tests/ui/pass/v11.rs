@@ -1,7 +1,7 @@
 #![deny(warnings)]
 #![forbid(unused_mut)]
 #![allow(non_upper_case_globals, non_camel_case_types)]
-extern crate concord as http_api;
+extern crate concord_api as http_api;
 const id: u64 = 10;
 struct label;
 

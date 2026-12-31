@@ -9,14 +9,14 @@
 ))]
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
-use concord::auth::{
+use concord_api::auth::{
     AccessToken, CredentialStore, Exchange, RenewalError, Renewed, Rotating, RotationError, Stored,
     TokenPair,
 };
-use concord::limit::Limit;
-use concord::sign::{CanonicalPath, Credentials, SigV4};
-use concord::transport::{TransportError, TryInfo};
-use concord::{reqwest, Base, Http, Middleware, Secret, Transport};
+use concord_api::limit::Limit;
+use concord_api::sign::{CanonicalPath, Credentials, SigV4};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{reqwest, Base, Http, Middleware, Secret, Transport};
 use concord_testkit::{Script, Server};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -28,33 +28,33 @@ struct Reply {
     refresh: String,
 }
 
-concord::api! {
+concord_api::api! {
     client Tokens {
         base "http://identity.test";
         POST exchange(refresh: Secret) -> Reply {
             path "token";
-            body concord::form { "grant_type" = "refresh_token"; "refresh_token" = refresh; }
-            read concord::Json;
+            body concord_api::form { "grant_type" = "refresh_token"; "refresh_token" = refresh; }
+            read concord_api::Json;
         }
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Data {
         base "http://data.test";
-        read concord::Text;
+        read concord_api::Text;
         GET get() -> String { path "data"; }
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Listing {
         base "http://listing.test";
         GET list(page?: u32) -> Vec<u32> {
             path "list";
             query { page; }
-            read concord::Json;
-            paginate concord::by_page(page, 1);
+            read concord_api::Json;
+            paginate concord_api::by_page(page, 1);
         }
     }
 }
@@ -118,7 +118,7 @@ impl Memory {
     }
 }
 
-async fn exchange_through(middleware: Option<impl Middleware>, base: &str) -> concord::Error {
+async fn exchange_through(middleware: Option<impl Middleware>, base: &str) -> concord_api::Error {
     let script = Script::new();
     script.fail(TransportError::connect().not_sent());
     let mut tokens = Tokens::new().with_base(base).with_transport(script);
@@ -131,10 +131,10 @@ async fn exchange_through(middleware: Option<impl Middleware>, base: &str) -> co
     }
 }
 
-fn assert_not_sent(error: concord::Error) {
+fn assert_not_sent(error: concord_api::Error) {
     assert_eq!(
         error.class(),
-        Some(concord::error::Class::Connect),
+        Some(concord_api::error::Class::Connect),
         "{error}"
     );
     assert_eq!(error.tries(), 1);
@@ -195,7 +195,7 @@ async fn from_call_is_failed_when_the_server_may_have_read_the_request() {
         requests[0].body(),
         b"grant_type=refresh_token&refresh_token=r0"
     );
-    assert_eq!(error.class(), Some(concord::error::Class::Connect));
+    assert_eq!(error.class(), Some(concord_api::error::Class::Connect));
     assert!(!error.request_not_sent());
     assert!(matches!(
         RenewalError::from_call(error),
@@ -219,7 +219,7 @@ async fn from_call_is_failed_for_a_later_page() {
     assert_eq!(pages.try_next().await.unwrap(), Some(vec![1]));
     let error = pages.try_next().await.unwrap_err();
     assert_eq!(server.requests().len(), 1);
-    assert_eq!(error.class(), Some(concord::error::Class::Connect));
+    assert_eq!(error.class(), Some(concord_api::error::Class::Connect));
     assert_eq!(error.tries(), 1);
     assert!(!error.request_not_sent(), "the first page was sent");
     assert!(matches!(
@@ -276,7 +276,7 @@ async fn an_exchange_stopped_before_send_keeps_the_refresh_token() {
     let error = data.get().await.unwrap_err();
     match RotationError::find(&error) {
         Some(RotationError::Renewal(RenewalError::NotSent(cause))) => {
-            let call = cause.downcast_ref::<concord::Error>().unwrap();
+            let call = cause.downcast_ref::<concord_api::Error>().unwrap();
             assert!(call.request_not_sent());
         }
         other => panic!("{other:?}"),
@@ -340,8 +340,8 @@ async fn an_http_dns_failure_keeps_the_pair_and_the_next_call_tries_again() {
     match RotationError::find(&error) {
         // No connection existed, so the identity server cannot have seen the refresh token.
         Some(RotationError::Renewal(RenewalError::NotSent(cause))) => {
-            let call = cause.downcast_ref::<concord::Error>().unwrap();
-            assert_eq!(call.class(), Some(concord::error::Class::Connect));
+            let call = cause.downcast_ref::<concord_api::Error>().unwrap();
+            assert_eq!(call.class(), Some(concord_api::error::Class::Connect));
             assert!(call.request_not_sent());
         }
         other => panic!("{other:?}"),
@@ -370,7 +370,6 @@ async fn an_exchange_that_the_server_read_leaves_the_marker() {
     let identity = Server::start().await;
     identity.on("POST", "/token").close();
     let api = Server::start().await;
-    api.on("GET", "/data").reply(200).body("ok");
 
     let tokens = Tokens::new()
         .with_base(identity.url())
@@ -431,11 +430,11 @@ async fn from_call_is_failed_after_more_than_one_attempt() {
     // Two attempts, neither of which was sent: the call states it, and `from_call` still asks
     // for one attempt.
     let script = concord_testkit::Script::new();
-    script.fail(concord::transport::TransportError::connect().not_sent());
-    script.fail(concord::transport::TransportError::connect().not_sent());
+    script.fail(concord_api::transport::TransportError::connect().not_sent());
+    script.fail(concord_api::transport::TransportError::connect().not_sent());
     let data = Data::new()
         .with_transport(script.clone())
-        .with_retry(concord::Retry::standard().tries(2));
+        .with_retry(concord_api::Retry::standard().tries(2));
     let error = data.get().await.unwrap_err();
     assert_eq!(script.requests().len(), 2);
     assert_eq!(error.tries(), 2);

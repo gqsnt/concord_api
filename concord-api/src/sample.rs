@@ -4,9 +4,9 @@
 //! The description:
 //!
 //! ```text
-//! use concord::{by_page, Json, Secret, Text};
+//! use concord_api::{by_page, Json, Secret, Text};
 //!
-//! concord::api! {
+//! concord_api::api! {
 //!     /// A small client, to show what the macro writes.
 //!     pub client Library(key: Secret) {
 //!         base "https://library.example/v1";
@@ -50,14 +50,14 @@
 //! | [`library::books::Title`] | The type of the endpoint `title`. `Books::title` returns `library::Call<library::books::Title>`. `.await` sends it. |
 //! | [`library::books::Titles`] | The type of the paginated endpoint `titles`. Its call has `.pages()`, `.pages().items()`, and `send()` for one page. It has no `.await`. |
 //! | [`library::books::Delete`] | The type of the endpoint `delete`, which has no arrow. Awaiting its call returns a result with `()` on success. |
-//! | [`library::Error`], [`library::Result`], [`library::Retry`] | The aliases: `concord::Error<String>`, a `Result` of it, and `concord::Retry<String>`. |
+//! | [`library::Error`], [`library::Result`], [`library::Retry`] | The aliases: `concord_api::Error<String>`, a `Result` of it, and `concord_api::Retry<String>`. |
 //!
 //! The aliases show the declared `problem` type, here `String`, through the hidden `ClientProblem`
 //! trait. Concord reserves no prefix for Rust items or trait methods in the surrounding module.
 
 use crate::{by_page, Json, Secret, Text};
 
-concord::api! {
+concord_api::api! {
     /// A small client, to show what the macro writes.
     pub client Library(key: Secret) {
         base "https://library.example/v1";

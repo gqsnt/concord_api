@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     /// League of Legends, Teamfight Tactics and Riot accounts.
     ///
     /// A route is a host. A platform (`euw1`, `kr`) holds what lives on one server; a region

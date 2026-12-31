@@ -17,4 +17,4 @@ note: requirements that the value outlives `'static` introduced here
 ...
   |     F: FnMut(C, &Answer<C::Value>) -> N + Send + 'static,
   |                                                  ^^^^^^^
-  = note: this error originates in the macro `concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
+  = note: this error originates in the macro `concord_api::api` (in Nightly builds, run with -Z macro-backtrace for more info)

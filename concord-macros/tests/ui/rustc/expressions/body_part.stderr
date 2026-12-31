@@ -1,11 +1,11 @@
 error[E0425]: cannot find value `route` in this scope
- --> tests/ui/rustc/expressions/body_part.rs:3:74
+ --> tests/ui/rustc/expressions/body_part.rs:3:78
   |
-3 | part tagged(tag:String) { body concord::json { "tag"=format!("{tag}-{}", route.len()); } }
-  |                                                                          ^^^^^
+3 | part tagged(tag:String) { body concord_api::json { "tag"=format!("{tag}-{}", route.len()); } }
+  |                                                                              ^^^^^
   |
 help: the binding `route` is available in a different scope in the same function
- --> tests/ui/rustc/expressions/body_part.rs:2:50
+ --> tests/ui/rustc/expressions/body_part.rs:2:54
   |
-2 | part placed(route:String) { body concord::json { "route"=route; } }
-  |                                                  ^^^^^^^
+2 | part placed(route:String) { body concord_api::json { "route"=route; } }
+  |                                                      ^^^^^^^

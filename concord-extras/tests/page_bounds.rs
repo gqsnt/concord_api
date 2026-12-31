@@ -1,8 +1,8 @@
 //! A reported page number and last page are one statement.
 #![allow(clippy::unwrap_used)]
 
-use concord::page::IntoItems;
-use concord::{by_cursor, by_page, by_page_bounds, Json};
+use concord_api::page::IntoItems;
+use concord_api::{by_cursor, by_page, by_page_bounds, Json};
 use concord_testkit::Script;
 use serde::Deserialize;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -36,7 +36,7 @@ fn count_bounds(page: &Groups) -> Option<(i64, i64)> {
     page.bounds
 }
 
-concord::api! {
+concord_api::api! {
     client Lists {
         base "https://lists.test";
         read Json;
@@ -193,7 +193,7 @@ async fn gates_precede_bounds_and_an_unchanged_clamped_request_cannot_repeat() {
     assert!(pages.try_next().await.unwrap().is_some());
     assert_eq!(
         pages.try_next().await.unwrap_err().kind(),
-        concord::error::Kind::Mismatch
+        concord_api::error::Kind::Mismatch
     );
     assert!(pages.try_next().await.unwrap().is_none());
     assert_eq!(script.requests().len(), 2);
@@ -206,7 +206,7 @@ async fn a_reported_page_at_u64_max_cannot_advance() {
         bounds: Option<(u128, u128)>,
     }
 
-    concord::api! {
+    concord_api::api! {
         client WideLists {
             base "https://lists.test";
             read Json;
@@ -232,7 +232,7 @@ async fn a_reported_page_at_u64_max_cannot_advance() {
         Some((current, last))
     );
     let error = pages.try_next().await.unwrap_err();
-    assert_eq!(error.kind(), concord::error::Kind::Mismatch);
+    assert_eq!(error.kind(), concord_api::error::Kind::Mismatch);
     assert_eq!(
         error.reason(),
         Some("the page number cannot grow any further")

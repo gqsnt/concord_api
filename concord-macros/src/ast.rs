@@ -12,6 +12,23 @@ use syn::{Attribute, Expr, ExprPath, Ident, LitStr, Token, Type, Visibility};
 pub(crate) struct Client {
     /// The root declaration.
     pub(crate) node: Node,
+    /// Original signature, statements and parts, without any inline endpoints.
+    pub(crate) defaults: proc_macro2::TokenStream,
+    /// Present only when compiling a separate resource module.
+    pub(crate) extension: Option<Extension>,
+}
+
+impl Client {
+    /// Other modules may be the only users of these inputs and parts.
+    pub(crate) fn shares_defaults(&self) -> bool {
+        !matches!(self.node.visibility, Visibility::Inherited)
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Extension {
+    pub(crate) parent: syn::Path,
+    pub(crate) inherited_parts: usize,
 }
 
 /// A declaration at any level of the tree.

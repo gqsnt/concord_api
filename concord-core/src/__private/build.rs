@@ -667,8 +667,8 @@ type BuildSource = Box<dyn std::error::Error + Send + Sync>;
 /// would compete with `&Body` when Rust infers the target of a borrow.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a body",
-    note = "a body expression returns a `concord::Body`, a `&Body`, an optional body, or a `Result` of one of these",
-    note = "for a borrowed optional body, write `body payload.as_ref();` to pass an `Option<&concord::Body>`"
+    note = "a body expression returns a `concord_api::Body`, a `&Body`, an optional body, or a `Result` of one of these",
+    note = "for a borrowed optional body, write `body payload.as_ref();` to pass an `Option<&concord_api::Body>`"
 )]
 pub trait WholeBody<K> {
     /// Returns the body, its absence, or the writer's error.
@@ -1217,7 +1217,7 @@ mod tests {
                 let url = format!("{BASE}{}{value}", if query { "?q=" } else { "" });
                 let fits = http::Uri::try_from(url.as_str()).is_ok();
                 assert_eq!(fits, url.len() <= 65_534);
-                let script = concord_testkit::Script::new();
+                let script = concord_testkit::Script::new().lenient();
                 script.answer(200);
                 let seen = Arc::new(AtomicUsize::new(0));
                 let core = Core::<()>::default()

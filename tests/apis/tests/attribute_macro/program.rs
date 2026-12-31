@@ -2,7 +2,7 @@
 //! `return |call, page| …;`. The macro cannot see that closure, so the expression takes the
 //! inferred path, and the closure's parameters are inferred. It prints what the pages gave.
 #![allow(dead_code, unreachable_code)]
-use concord::{fake, reply_with, Json};
+use concord_api::{fake, reply_with, Json};
 
 #[derive(serde::Deserialize)]
 pub struct Page {
@@ -14,7 +14,7 @@ fn loop_forever() -> ! {
     loop {}
 }
 
-concord::api! {
+concord_api::api! {
     pub client Probe {
         base "https://probe.example.test";
         read Json;

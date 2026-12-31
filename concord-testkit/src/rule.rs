@@ -359,7 +359,7 @@ pub(crate) fn print(report: &str) {
 }
 
 /// Ends a strict fake: panics with what is wrong, unless a panic is under way already.
-// The documented purpose of `strict()`.
+// Verification is the default for the original script handle and server.
 #[allow(clippy::panic)]
 pub(crate) fn end_strict(fault: Option<String>) {
     if let Some(fault) = fault {

@@ -4,11 +4,11 @@ error[E0277]: this call has no pager
 16 |     let _ = Api::new().get().pages();
    |                              ^^^^^ this endpoint does not declare `paginate`
    |
-   = help: the trait `concord::call::DeclaresPaginate` is not implemented for `concord::call::NoPaginate`
+   = help: the trait `concord_api::call::DeclaresPaginate` is not implemented for `concord_api::call::NoPaginate`
    = note: use `.await` or `.send().await` to send this call
 note: required by a bound in `_::_::<impl api::Call<E>>::pages`
   --> tests/ui/rustc/calls/page_unpaged.rs:4:16
    |
  4 |     pub client Api {
    |                ^^^ required by this bound in `_::<impl Call<E>>::pages`
-   = note: this error originates in the macro `concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this error originates in the macro `concord_api::api` (in Nightly builds, run with -Z macro-backtrace for more info)

@@ -13,7 +13,7 @@ body:
     id: reproducer
     attributes:
       label: Minimal reproducer
-      description: A small `concord::api!` block or test using `concord::fake` or `concord_testkit::Script`.
+      description: A small `concord_api::api!` block or test using `concord_api::fake` or `concord_testkit::Script`.
       render: rust
     validations:
       required: true

@@ -5,9 +5,11 @@
 #[path = "support/paging_requests.rs"]
 mod transcript;
 
-use concord::error::Kind;
-use concord::page::{by_offset_total, IntoItems};
-use concord::{by_cursor, by_link, by_next_url, by_offset, by_offset_limit, by_page, Body, Pages};
+use concord_api::error::Kind;
+use concord_api::page::{by_offset_total, IntoItems};
+use concord_api::{
+    by_cursor, by_link, by_next_url, by_offset, by_offset_limit, by_page, Body, Pages,
+};
 use concord_testkit::Script;
 use serde::Deserialize;
 
@@ -32,10 +34,10 @@ impl IntoItems for Batch {
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Shelf {
         base "https://pages.test";
-        read concord::Json;
+        read concord_api::Json;
         headers { "x-mode" = ["one", "two"]; }
         part payload() { body Body::new(PAYLOAD, "application/octet-stream"); }
 

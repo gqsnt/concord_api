@@ -26,8 +26,9 @@ use tokio::time::{Instant, Sleep};
 ///
 /// Clones share the script and the record: give one to the client, and keep one to read.
 /// An attempt that finds nothing scripted gets a `599`, and a line on stderr that names the
-/// request and the attempts that remain. [`Script::strict`] makes the test fail for it, and for
-/// an attempt that was scripted and never played.
+/// request and the attempts that remain. By default the original handle panics on drop for
+/// every unmatched request and unused attempt. Keep it until the test ends and pass clones
+/// to the client. Use [`Script::lenient`] to opt out.
 ///
 /// [`Script::on`] scripts an attempt for a method and a path instead of the next request. Each
 /// request takes the first attempt, in the order they were scripted, that is for it: one
@@ -37,11 +38,19 @@ use tokio::time::{Instant, Sleep};
 /// (`#[tokio::test(flavor = "multi_thread")]`, tasks that share one client): the attempts are
 /// played in the order in which the sends reach it, which concurrent tasks do not fix, and its
 /// waits use real time there, since only a current-thread runtime can pause the clock.
-#[derive(Default)]
 pub struct Script {
     shared: Arc<Mutex<State>>,
     /// Checked when this handle is dropped, not a clone of it.
     strict: bool,
+}
+
+impl Default for Script {
+    fn default() -> Self {
+        Self {
+            shared: Arc::default(),
+            strict: true,
+        }
+    }
 }
 
 impl Clone for Script {
@@ -213,6 +222,15 @@ impl Script {
             .push(when, place.times, Step { read, outcome }, place.at);
     }
 
+    /// Disables verification on drop. Unmatched requests still get a 599 and a report.
+    /// Use this when the test deliberately leaves rules unused or checks a mismatch.
+    #[must_use]
+    pub fn lenient(mut self) -> Self {
+        self.strict = false;
+        self
+    }
+
+    /// Enables verification on drop (the default for a new Script).
     /// Makes the test fail when this handle is dropped, if a request found nothing scripted,
     /// or if a scripted attempt was never played.
     ///
@@ -242,8 +260,8 @@ impl Script {
     /// contains a `?`: then the path and query are compared exactly as sent.
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// use concord::transport::{Transport, TransportError, TryInfo};
+    /// # use concord_core as concord_api;
+    /// use concord_api::transport::{Transport, TransportError, TryInfo};
     /// use concord_testkit::Script;
     ///
     /// # #[tokio::main(flavor = "current_thread", start_paused = true)]
@@ -252,7 +270,7 @@ impl Script {
     /// script.on("GET", "/health").always().answer(204);
     /// script.on("GET", "/tasks").times(2).fail(TransportError::timeout);
     /// script.on("GET", "/tasks").with_query("page", "2").answer(200).body("[]");
-    /// # let get = |url: &str| concord::reqwest::Request::new(http::Method::GET, url.parse().unwrap());
+    /// # let get = |url: &str| concord_api::reqwest::Request::new(http::Method::GET, url.parse().unwrap());
     /// # for (url, status) in [("/tasks", 0), ("/health", 204), ("/tasks", 0), ("/tasks?page=2", 200), ("/health", 204)] {
     /// #     let sent = script.send(get(&format!("http://a.test{url}")), TryInfo::new("t", 1)).await;
     /// #     assert_eq!(sent.map_or(0, |answer| answer.status().as_u16()), status);

@@ -1,13 +1,13 @@
 //! Exercise dispatch with real response bodies, without a network transport.
-use concord::{error::Kind, http, read::Stream, Json, Text};
+use concord_api::{error::Kind, http, read::Stream, Json, Text};
 
 enum Export {
-    File(Box<concord::ByteStream>),
+    File(Box<concord_api::ByteStream>),
     Pending(u32),
     Missing,
 }
 
-concord::api! {
+concord_api::api! {
     client Service {
         base "https://example.test";
         read Json;
@@ -25,7 +25,7 @@ concord::api! {
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Plain {
         base "https://example.test";
         scope group {
@@ -36,7 +36,7 @@ concord::api! {
 }
 
 #[allow(clippy::unwrap_used)]
-fn response(status: u16, body: &'static str) -> concord::reqwest::Response {
+fn response(status: u16, body: &'static str) -> concord_api::reqwest::Response {
     http::Response::builder()
         .status(status)
         .body(body)

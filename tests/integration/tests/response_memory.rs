@@ -7,8 +7,8 @@ mod common;
 mod linux {
     use crate::common::engine::*;
     use bytes::Bytes;
-    use concord::error::{Class, Kind};
-    use concord::read::{Incoming, ReadError, Reader};
+    use concord_api::error::{Class, Kind};
+    use concord_api::read::{Incoming, ReadError, Reader};
     use concord_testkit::Script;
 
     const GIB: usize = 1 << 30;
@@ -44,7 +44,7 @@ mod linux {
             .declare_length(GIB as u64)
             .body("a")
             .body("b");
-        let core = concord::__private::Core::default().with_transport(script);
+        let core = concord_api::__private::Core::default().with_transport(script);
         let call = prepared_get(core, UpToOneGib);
 
         let before = peak();

@@ -4,20 +4,20 @@ error[E0277]: a paged call cannot be awaited directly
 16 |     let _ = Api::new().list().await;
    |                               ^^^^^ this endpoint declares `paginate`
    |
-   = help: the trait `concord::call::AwaitWithoutPaginate` is not implemented for `concord::call::Paged`
+   = help: the trait `concord_api::call::AwaitWithoutPaginate` is not implemented for `concord_api::call::Paged`
    = note: use `.send().await` for one page, or `.pages()` for all pages
-help: the trait `IntoFuture` is implemented for `api::Call<E, concord::call::NoPaginate>`
+help: the trait `IntoFuture` is implemented for `api::Call<E, concord_api::call::NoPaginate>`
   --> tests/ui/rustc/calls/await_paged.rs:4:16
    |
  4 |     pub client Api {
    |                ^^^
-   = note: required for `concord::call::Paged` to implement `concord::call::DirectAwait`
-note: required for `api::Call<List, concord::call::Paged>` to implement `Future`
+   = note: required for `concord_api::call::Paged` to implement `concord_api::call::DirectAwait`
+note: required for `api::Call<List, concord_api::call::Paged>` to implement `Future`
   --> tests/ui/rustc/calls/await_paged.rs:4:16
    |
  4 |     pub client Api {
    |                ^^^
-   = note: required for `api::Call<List, concord::call::Paged>` to implement `IntoFuture`
+   = note: required for `api::Call<List, concord_api::call::Paged>` to implement `IntoFuture`
 help: remove the `.await`
    |
 16 -     let _ = Api::new().list().await;

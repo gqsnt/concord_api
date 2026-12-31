@@ -7,12 +7,12 @@ const zone: fn(u8) = |key| {
     RECEIVED.fetch_add(usize::from(key), Ordering::Relaxed);
 };
 
-fn select(callback: fn(u8), key: &u8) -> concord::Json {
+fn select(callback: fn(u8), key: &u8) -> concord_api::Json {
     callback(*key);
-    concord::Json
+    concord_api::Json
 }
 
-concord::api! {
+concord_api::api! {
     client Service(key: u8) {
         base "https://example.invalid";
         read select(zone, key);
@@ -30,7 +30,7 @@ async fn main() {
     assert_eq!(
         calls
             .bare()
-            .read_response(concord::reply(200, "21"))
+            .read_response(concord_api::reply(200, "21"))
             .await
             .unwrap(),
         21
@@ -43,7 +43,7 @@ async fn main() {
     assert_eq!(
         calls
             .braced()
-            .read_response(concord::reply(200, "22"))
+            .read_response(concord_api::reply(200, "22"))
             .await
             .unwrap(),
         22

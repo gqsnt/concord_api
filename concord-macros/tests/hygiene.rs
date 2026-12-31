@@ -4,12 +4,12 @@
 
 macro_rules! define {
     () => {
-        concord::api! {
+        concord_api::api! {
             client Api {
                 base "https://example.test";
                 POST wide(a: u32, b: u32, c: u32, d: u32, e: u32, f: u32, g: u32, r#type: String) {
                     query { a; b; c; d; e; f; g; r#type; }
-                    body concord::body::json { r#type; }
+                    body concord_api::body::json { r#type; }
                 }
             }
         }

@@ -9,7 +9,7 @@ note: candidate #1 is defined in an impl of the trait `LocalMove` for the type `
    |
 21 |     fn next_call(&mut self, call: probe::Call<probe::List>, page: &Answer<Page>) -> Option<probe::Call<probe::List>> { self(call, pa...
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   = note: candidate #2 is defined in an impl of the trait `concord::page::Pager` for the type `F`
+   = note: candidate #2 is defined in an impl of the trait `concord_api::page::Pager` for the type `F`
 help: disambiguate the method for candidate #1
    |
 28 -         GET list(after?: String) -> Page { query { after; } paginate { let mut f = |call: probe::Call<probe::List>, page: &Answer<Page>| page.value().next.as_ref().map(|_| call); move |call, page| f.next_call(call, page) }; }
@@ -18,5 +18,5 @@ help: disambiguate the method for candidate #1
 help: disambiguate the method for candidate #2
    |
 28 -         GET list(after?: String) -> Page { query { after; } paginate { let mut f = |call: probe::Call<probe::List>, page: &Answer<Page>| page.value().next.as_ref().map(|_| call); move |call, page| f.next_call(call, page) }; }
-28 +         GET list(after?: String) -> Page { query { after; } paginate { let mut f = |call: probe::Call<probe::List>, page: &Answer<Page>| page.value().next.as_ref().map(|_| call); move |call, page| concord::page::Pager::next_call(&mut f, call, page) }; }
+28 +         GET list(after?: String) -> Page { query { after; } paginate { let mut f = |call: probe::Call<probe::List>, page: &Answer<Page>| page.value().next.as_ref().map(|_| call); move |call, page| concord_api::page::Pager::next_call(&mut f, call, page) }; }
    |

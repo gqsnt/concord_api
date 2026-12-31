@@ -1,12 +1,12 @@
 use super::*;
-use concord::http::{HeaderName, HeaderValue};
-use concord::page::{Paging, Slot};
-use concord::reqwest;
+use concord_api::http::{HeaderName, HeaderValue};
+use concord_api::page::{Paging, Slot};
+use concord_api::reqwest;
 use serde::Deserialize;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
-pub use concord::sign::Credentials;
+pub use concord_api::sign::Credentials;
 
 /// A copy, or the completion of an upload, can fail inside a `200`: the root of the XML says which.
 #[derive(Debug, Deserialize)]
@@ -71,7 +71,7 @@ impl BucketsPage {
 /// A truncated upload page needs a key marker. An absent upload ID is sent as an empty marker.
 pub fn uploads_after<C, K, U>(key: K, upload: U) -> Paging<C>
 where
-    C: concord::page::Call<Value = UploadsPage, Problem = S3Problem>,
+    C: concord_api::page::Call<Value = UploadsPage, Problem = S3Problem>,
     K: Slot<C, Value = String>,
     U: Slot<C, Value = String>,
 {
@@ -80,7 +80,7 @@ where
             let next_key = page
                 .next_key_marker
                 .clone()
-                .ok_or_else(|| concord::mismatch("a truncated page with no next marker"))?;
+                .ok_or_else(|| concord_api::mismatch("a truncated page with no next marker"))?;
             let next_upload = page.next_upload_id_marker.clone().unwrap_or_default();
             Ok(upload.set(key.set(call, next_key), next_upload))
         },

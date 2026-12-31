@@ -6,9 +6,9 @@
 //! request as it is before middleware. A transport must keep the signed fields unchanged.
 //!
 //! ```no_run
-//! use concord::{Base, Body};
-//! use concord::sign::{CanonicalPath, Credentials, SigV4};
-//! concord::api! {
+//! use concord_api::{Base, Body};
+//! use concord_api::sign::{CanonicalPath, Credentials, SigV4};
+//! concord_api::api! {
 //!     client Objects(origin: Base, signer: SigV4) {
 //!         base origin;
 //!         middleware signer.clone();
@@ -56,9 +56,9 @@ const FIELD_LIMIT: usize = 16 * 1024;
 /// not make its bytes available.
 ///
 /// ```
-/// let request = concord::reqwest::Request::new(concord::http::Method::GET,
+/// let request = concord_api::reqwest::Request::new(concord_api::http::Method::GET,
 ///     "https://example.test".parse()?);
-/// assert_eq!(concord::sign::body_bytes(&request)?, b"");
+/// assert_eq!(concord_api::sign::body_bytes(&request)?, b"");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn body_bytes(request: &Request) -> Result<&[u8], SignError> {
@@ -78,9 +78,9 @@ pub fn body_bytes(request: &Request) -> Result<&[u8], SignError> {
 ///
 /// ```
 /// let base = "https://example.test/v1".parse()?;
-/// let request = concord::reqwest::Request::new(concord::http::Method::GET,
+/// let request = concord_api::reqwest::Request::new(concord_api::http::Method::GET,
 ///     "https://example.test/v2".parse()?);
-/// concord::sign::check_origin(&request, &base)?;
+/// concord_api::sign::check_origin(&request, &base)?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn check_origin(request: &Request, base: &Base) -> Result<(), SignError> {
@@ -101,8 +101,8 @@ fn same_origin(url: &Url, base: &Url) -> bool {
 /// Why a request could not be signed; the underlying cause is kept but never printed.
 ///
 /// ```no_run
-/// fn inspect(error: &concord::Error) {
-///     if let Some(signing) = concord::sign::SignError::find(error) {
+/// fn inspect(error: &concord_api::Error) {
+///     if let Some(signing) = concord_api::sign::SignError::find(error) {
 ///         let _cause = std::error::Error::source(signing);
 ///     }
 /// }
@@ -140,8 +140,8 @@ impl SignError {
     /// Finds a `SignError` in this error or its chain of sources, stopping at a cycle.
     ///
     /// ```no_run
-    /// # fn inspect(error: &concord::Error) {
-    /// let signing = concord::sign::SignError::find(error);
+    /// # fn inspect(error: &concord_api::Error) {
+    /// let signing = concord_api::sign::SignError::find(error);
     /// # }
     /// ```
     pub fn find<'a>(error: &'a (dyn StdError + 'static)) -> Option<&'a Self> {
@@ -169,7 +169,7 @@ impl SignError {
     /// Wraps an error of the application as `Failed`, kept without being formatted.
     ///
     /// ```
-    /// let error = concord::sign::SignError::failed(std::io::Error::other("private cause"));
+    /// let error = concord_api::sign::SignError::failed(std::io::Error::other("private cause"));
     /// assert_eq!(error.to_string(), "the request proof failed");
     /// ```
     pub fn failed(cause: impl StdError + Send + Sync + 'static) -> Self {
@@ -247,8 +247,8 @@ struct CredentialSet {
 /// Configure the credentials fully, then clone.
 ///
 /// ```
-/// let credentials = concord::sign::Credentials::new("access", "secret").session_token("token");
-/// credentials.replace(concord::sign::Credentials::new("next-access", "next-secret"));
+/// let credentials = concord_api::sign::Credentials::new("access", "secret").session_token("token");
+/// credentials.replace(concord_api::sign::Credentials::new("next-access", "next-secret"));
 /// ```
 #[derive(Clone)]
 #[must_use = "give the credentials to a signer"]
@@ -261,7 +261,7 @@ impl Credentials {
     /// They are checked when a request is signed.
     ///
     /// ```
-    /// let credentials = concord::sign::Credentials::new("access", "secret");
+    /// let credentials = concord_api::sign::Credentials::new("access", "secret");
     /// ```
     pub fn new(access_key_id: impl Into<Secret>, secret_access_key: impl Into<Secret>) -> Self {
         let set = CredentialSet {
@@ -279,7 +279,7 @@ impl Credentials {
     /// Configure the credentials fully before cloning them.
     ///
     /// ```
-    /// let credentials = concord::sign::Credentials::new("access", "secret").session_token("token");
+    /// let credentials = concord_api::sign::Credentials::new("access", "secret").session_token("token");
     /// ```
     #[must_use = "give the configured credentials to a signer"]
     pub fn session_token(self, token: impl Into<Secret>) -> Self {
@@ -292,9 +292,9 @@ impl Credentials {
     /// Replaces the whole set for every clone; each signature uses exactly one set.
     ///
     /// ```
-    /// let credentials = concord::sign::Credentials::new("access", "secret");
+    /// let credentials = concord_api::sign::Credentials::new("access", "secret");
     /// let shared = credentials.clone();
-    /// credentials.replace(concord::sign::Credentials::new("new-access", "new-secret"));
+    /// credentials.replace(concord_api::sign::Credentials::new("new-access", "new-secret"));
     /// ```
     pub fn replace(&self, next: Credentials) {
         self.install(next.snapshot());
@@ -325,7 +325,7 @@ impl fmt::Debug for Credentials {
 /// services encode them again in the canonical request.
 /// Neither can restore dot segments already removed by the URL parser.
 /// ```
-/// let path = concord::sign::CanonicalPath::Preserve;
+/// let path = concord_api::sign::CanonicalPath::Preserve;
 /// ```
 #[derive(Clone, Debug)]
 #[non_exhaustive]
@@ -390,7 +390,7 @@ struct Clock {
 /// only the value it is called on, not its clones.
 ///
 /// ```no_run
-/// use concord::sign::{CanonicalPath, Credentials, SigV4};
+/// use concord_api::sign::{CanonicalPath, Credentials, SigV4};
 /// let base = "https://iam.amazonaws.com".parse()?;
 /// let signer = SigV4::new(&base, Credentials::new("access", "secret"),
 ///     "us-east-1", "iam", CanonicalPath::NormalizeAndEncode);
@@ -413,7 +413,7 @@ impl SigV4 {
     /// It cannot fail here; the settings are checked before sending.
     ///
     /// ```no_run
-    /// # use concord::sign::{CanonicalPath, Credentials, SigV4};
+    /// # use concord_api::sign::{CanonicalPath, Credentials, SigV4};
     /// let base = "https://example.test".parse()?;
     /// let signer = SigV4::new(&base, Credentials::new("access", "secret"),
     ///     "us-east-1", "s3", CanonicalPath::Preserve);
@@ -445,7 +445,7 @@ impl SigV4 {
     /// an unsigned payload, at each attempt.
     ///
     /// ```no_run
-    /// # fn configure(signer: concord::sign::SigV4) {
+    /// # fn configure(signer: concord_api::sign::SigV4) {
     /// let signer = signer.allow_unsigned_payload();
     /// # }
     /// ```
@@ -474,8 +474,8 @@ impl SigV4 {
     /// another byte than an ASCII letter, a digit, `-` or `_`, is `InvalidCredentials`.
     ///
     /// ```no_run
-    /// # fn sign(signer: &concord::sign::SigV4, request: &mut concord::reqwest::Request)
-    /// #     -> Result<(), concord::sign::SignError> {
+    /// # fn sign(signer: &concord_api::sign::SigV4, request: &mut concord_api::reqwest::Request)
+    /// #     -> Result<(), concord_api::sign::SignError> {
     /// signer.sign(request, "eu-west-1")?;
     /// # Ok(()) }
     /// ```
@@ -501,16 +501,16 @@ impl SigV4 {
     ///   every header that was signed. An edit after signing can make the signature invalid
     ///   for the request that is sent.
     /// - Send the request through a transport that follows no redirect. Concord's own client,
-    ///   `concord::Http`, follows none; a transport that replaces it must not either, or the
+    ///   `concord_api::Http`, follows none; a transport that replaces it must not either, or the
     ///   signed request, with its session token, can reach a host that was never checked.
     ///
     /// Like [`SigV4::sign`], it hashes the whole buffered body before it returns, and the
     /// headers change only on success.
     ///
     /// ```no_run
-    /// # fn sign(signer: &concord::sign::SigV4, request: &mut concord::reqwest::Request,
-    /// #     buckets: &[concord::Base]) -> Result<(), concord::sign::SignError> {
-    /// use concord::sign::{check_origin, SignError};
+    /// # fn sign(signer: &concord_api::sign::SigV4, request: &mut concord_api::reqwest::Request,
+    /// #     buckets: &[concord_api::Base]) -> Result<(), concord_api::sign::SignError> {
+    /// use concord_api::sign::{check_origin, SignError};
     /// if !buckets.iter().any(|bucket| check_origin(request, bucket).is_ok()) {
     ///     return Err(SignError::WrongOrigin);
     /// }
@@ -1520,9 +1520,9 @@ mod paging_requests;
 #[cfg(test)]
 mod signed_pages {
     use super::{paging_requests::assert_requests, CanonicalPath, Credentials, SigV4};
-    use concord::auth::{AccessToken, Renewed};
-    use concord::http::{HeaderName, HeaderValue};
-    use concord::{by_link, by_next_url, Body, Secret};
+    use concord_api::auth::{AccessToken, Renewed};
+    use concord_api::http::{HeaderName, HeaderValue};
+    use concord_api::{by_link, by_next_url, Body, Secret};
     use concord_testkit::Script;
     use std::time::{Duration, UNIX_EPOCH};
 
@@ -1530,7 +1530,7 @@ mod signed_pages {
     const PAYLOAD: &[u8] = "one\né\n".as_bytes();
     const DATA: &str = include_str!("sign/paging_requests.http");
 
-    concord::api! {
+    concord_api::api! {
         client Shelf {
             base "https://pages.test";
             headers { "x-mode" = ["one", "two"]; }
@@ -1541,12 +1541,12 @@ mod signed_pages {
             }
             POST linked(..signed) -> String {
                 path "api/signed";
-                read concord::Text;
+                read concord_api::Text;
                 paginate by_link();
             }
             POST announced(..signed) -> String {
                 path "api/signed";
-                read concord::Text;
+                read concord_api::Text;
                 paginate by_next_url(|body: &String| (!body.is_empty()).then(|| body.clone()));
             }
         }

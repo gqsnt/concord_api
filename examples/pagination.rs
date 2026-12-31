@@ -2,7 +2,7 @@
 //!
 //! `cargo run -p examples --example pagination` (no network)
 
-use concord::{by_link, Json};
+use concord_api::{by_link, Json};
 use concord_testkit::Script;
 use serde::Deserialize;
 
@@ -12,7 +12,7 @@ struct Issue {
     title: String,
 }
 
-concord::api! {
+concord_api::api! {
     client Github {
         base "https://api.github.com";
         read Json;

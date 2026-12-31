@@ -3,10 +3,10 @@
 // Test helpers use assertions and indexing just as the test bodies do.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use concord::error::Class;
-use concord::http::header::{HeaderName, HeaderValue};
-use concord::page::Call as _;
-use concord::{Base, Body, Retry, Secret};
+use concord_api::error::Class;
+use concord_api::http::header::{HeaderName, HeaderValue};
+use concord_api::page::Call as _;
+use concord_api::{Base, Body, Retry, Secret};
 use concord_extras::auth::{after_401, replay_after_401, AccessToken, RenewalError, Renewed};
 use concord_testkit::Script;
 use futures_util::{future::join_all, FutureExt};
@@ -26,20 +26,20 @@ struct TokenReply {
     expires_in: u64,
 }
 
-concord::api! {
+concord_api::api! {
     client DataApi {
         base "https://data.test";
-        read concord::Text;
+        read concord_api::Text;
         GET get() -> String { path "data"; }
         POST upload(body: Body) -> String { path "data"; body body; }
         POST replace(body: Body) -> String { path "data"; body body; idempotent; }
-        POST token() -> TokenReply { path "token"; read concord::Json; }
+        POST token() -> TokenReply { path "token"; read concord_api::Json; }
     }
 }
-concord::api! {
+concord_api::api! {
     client TokenApi {
         base "https://token.test";
-        POST issue() -> TokenReply { path "token"; read concord::Json; }
+        POST issue() -> TokenReply { path "token"; read concord_api::Json; }
     }
 }
 
@@ -100,7 +100,7 @@ fn assert_attempts(script: &Script, attempts: &[u32]) {
 async fn after_401_does_not_retry_other_client_errors() {
     for status in [403, 404, 429] {
         let tokens = Script::new();
-        let api = Script::new();
+        let api = Script::new().lenient();
         api.answer(status);
         api.answer(200).body("unused");
         let client = client(
@@ -119,7 +119,7 @@ async fn after_401_does_not_retry_other_client_errors() {
         assert_eq!(api.unused(), 1);
     }
 }
-fn renewal(error: &concord::Error<()>) -> &RenewalError {
+fn renewal(error: &concord_api::Error<()>) -> &RenewalError {
     error
         .source()
         .unwrap()
@@ -288,7 +288,7 @@ async fn renewed_after_401_composes_with_policy_budget_and_veto() {
             vec![1],
         ),
     ] {
-        let tokens = Script::new();
+        let tokens = Script::new().lenient();
         mint(&tokens, 0);
         let api = Script::new();
         for status in &statuses {
@@ -317,9 +317,9 @@ async fn renewed_after_401_composes_with_policy_budget_and_veto() {
 #[tokio::test(start_paused = true)]
 async fn renewed_post_requires_marking_or_not_applied_on() {
     for mode in 0..3 {
-        let tokens = Script::new();
+        let tokens = Script::new().lenient();
         mint(&tokens, 0);
-        let api = Script::new();
+        let api = Script::new().lenient();
         api.answer(401).read_upload();
         api.answer(200).read_upload().body("ok");
         let policy = Retry::none().tries(2).when(after_401);
@@ -373,7 +373,7 @@ async fn renewed_one_shot_body_is_never_resent() {
     )
     .with_retry(Retry::none().tries(2).not_applied_on(401).when(after_401));
     let body = Body::stream(futures_util::stream::iter([Ok::<_, std::io::Error>(
-        concord::bytes::Bytes::from_static(b"upload"),
+        concord_api::bytes::Bytes::from_static(b"upload"),
     )]));
     let error = client.replace(body).await.unwrap_err();
     assert!(error.is_status(401));
@@ -404,7 +404,7 @@ async fn renewed_failure_shares_and_preserves_token_endpoint_cause_then_tries_ag
         let token_endpoint = renewal
             .source()
             .unwrap()
-            .downcast_ref::<concord::Error<()>>()
+            .downcast_ref::<concord_api::Error<()>>()
             .unwrap();
         assert!(token_endpoint.is_status(500));
         assert_eq!(token_endpoint.tries(), 1);
@@ -849,7 +849,7 @@ async fn renewed_never_prints_secrets_on_header_decoder_and_notification_failure
                 assert!(error
                     .source()
                     .unwrap()
-                    .is::<concord::http::header::InvalidHeaderValue>());
+                    .is::<concord_api::http::header::InvalidHeaderValue>());
             }
             "expiry" => assert!(matches!(renewal(&error), RenewalError::Expired)),
             _ => assert!(matches!(renewal(&error), RenewalError::Failed(_))),
@@ -1016,7 +1016,7 @@ async fn renewed_retains_only_current_token_and_one_flight() {
         let headers = headers.clone();
         move |secret| {
             assert_eq!(headers.fetch_add(1, Ordering::SeqCst), 0);
-            HeaderValue::from_maybe_shared(concord::bytes::Bytes::from_owner(HeaderOwner {
+            HeaderValue::from_maybe_shared(concord_api::bytes::Bytes::from_owner(HeaderOwner {
                 bytes: secret.expose().as_bytes().to_vec(),
                 _live: Live(headers.clone()),
             }))
@@ -1067,7 +1067,7 @@ async fn renewed_direct_recursive_wait_is_refused_before_sending() {
     let token_error = renewal(&error)
         .source()
         .unwrap()
-        .downcast_ref::<concord::Error<()>>()
+        .downcast_ref::<concord_api::Error<()>>()
         .unwrap();
     assert!(matches!(renewal(token_error), RenewalError::InvalidPolicy));
     assert_eq!(start.elapsed(), Duration::ZERO);
@@ -1148,7 +1148,7 @@ async fn renewed_invalid_final_header_configuration_preserves_safe_cause() {
     assert!(renewal(&error)
         .source()
         .unwrap()
-        .is::<concord::http::header::InvalidHeaderValue>());
+        .is::<concord_api::http::header::InvalidHeaderValue>());
     assert_eq!(error.tries(), 1);
     assert_attempts(&api, &[]);
     assert_attempts(&tokens, &[]);
@@ -1182,7 +1182,7 @@ async fn renewed_full_header_map_fails_without_panicking_or_sending() {
     assert!(renewal(&error)
         .source()
         .unwrap()
-        .is::<concord::http::header::MaxSizeReached>());
+        .is::<concord_api::http::header::MaxSizeReached>());
     assert_redacted(&error, "seed-secret");
     assert_eq!(error.tries(), 1);
     assert_attempts(&api, &[]);
@@ -1507,7 +1507,7 @@ async fn deadline_wins_at_the_exact_boundary() {
 
 #[tokio::test(start_paused = true)]
 async fn renewal_error_find_reaches_the_typed_error_and_its_cause() {
-    struct Wrapped(concord::Error<()>);
+    struct Wrapped(concord_api::Error<()>);
     impl std::fmt::Debug for Wrapped {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             f.write_str("Wrapped")
@@ -1535,7 +1535,7 @@ async fn renewal_error_find_reaches_the_typed_error_and_its_cause() {
     let cause = found
         .source()
         .unwrap()
-        .downcast_ref::<concord::Error<()>>()
+        .downcast_ref::<concord_api::Error<()>>()
         .unwrap();
     assert!(cause.is_status(503));
     assert_eq!(cause.tries(), 1);
@@ -1588,8 +1588,8 @@ fn renewal_errors_display_sentences_without_values() {
 
 #[tokio::test(start_paused = true)]
 async fn header_retirement_rechecks_lifetime_before_sending() {
-    use concord::reqwest::{Request, Response};
-    use concord::transport::{Transport, TransportError, TryInfo};
+    use concord_api::reqwest::{Request, Response};
+    use concord_api::transport::{Transport, TransportError, TryInfo};
 
     struct ExpiresOnDrop(Arc<AtomicUsize>);
     impl AsRef<[u8]> for ExpiresOnDrop {
@@ -1647,9 +1647,9 @@ async fn header_retirement_rechecks_lifetime_before_sending() {
                         assert_eq!(result.unwrap().unwrap(), "inner");
                     }
                     1 => {
-                        return HeaderValue::from_maybe_shared(concord::bytes::Bytes::from_owner(
-                            ExpiresOnDrop(retired.clone()),
-                        ))
+                        return HeaderValue::from_maybe_shared(
+                            concord_api::bytes::Bytes::from_owner(ExpiresOnDrop(retired.clone())),
+                        )
                     }
                     _ => {}
                 }
@@ -1779,7 +1779,7 @@ fn renewal_error_find_finds_a_renewal_error_within_a_source_cycle() {
 #[tokio::test(start_paused = true)]
 async fn renewed_treats_a_renewal_not_sent_as_a_failure_and_tries_again() {
     let tokens = Script::new();
-    tokens.fail(concord::transport::TransportError::blocked());
+    tokens.fail(concord_api::transport::TransportError::blocked());
     mint(&tokens, 0);
     let token_client = TokenApi::new().with_transport(tokens.clone());
     let auth = Renewed::new(&base(), move || {
@@ -1865,9 +1865,9 @@ async fn renewed_late_rejection_inside_a_200_keeps_the_newer_token() {
 
 mod watched {
     use super::*;
-    use concord::bytes::Bytes;
-    use concord::http;
-    use concord::reqwest::{self, ResponseBuilderExt};
+    use concord_api::bytes::Bytes;
+    use concord_api::http;
+    use concord_api::reqwest::{self, ResponseBuilderExt};
     use http_body::{Body as _, Frame, SizeHint};
     use std::collections::VecDeque;
     use std::pin::Pin;
@@ -1951,7 +1951,7 @@ mod watched {
     async fn watching_keeps_the_frames_size_and_url_of_a_raw_response() {
         let polls = Arc::new(AtomicUsize::new(0));
         let calls = Arc::new(AtomicUsize::new(0));
-        let transport = concord::fake({
+        let transport = concord_api::fake({
             let polls = polls.clone();
             move |_| {
                 let mut trailers = http::HeaderMap::new();
@@ -1986,7 +1986,7 @@ mod watched {
         let calls = Arc::new(AtomicUsize::new(0));
         let client = DataApi::new()
             .with_transport(api.clone())
-            .with_middleware(concord::limit::Limit::new().max_in_flight(1))
+            .with_middleware(concord_api::limit::Limit::new().max_in_flight(1))
             .with_middleware(seeded().rejected_when(counted(&calls, false)));
         let empty = client.get().send_raw().await.unwrap();
         let mut next = std::pin::pin!(client.get().send());
@@ -1994,17 +1994,17 @@ mod watched {
         drop(empty);
     }
 
-    concord::api! {
+    concord_api::api! {
         client Bounded {
             base "https://data.test";
-            GET limited() -> String { path "data"; read concord::Text.limit(1); }
+            GET limited() -> String { path "data"; read concord_api::Text.limit(1); }
         }
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_bounded_reader_refuses_a_watched_body_before_polling_it() {
         let polls = Arc::new(AtomicUsize::new(0));
-        let transport = concord::fake({
+        let transport = concord_api::fake({
             let polls = polls.clone();
             move |_| {
                 let frames = vec![Frame::data(Bytes::from_static(b"xx"))];
@@ -2016,7 +2016,7 @@ mod watched {
             .with_transport(transport)
             .with_middleware(seeded().rejected_when(counted(&calls, true)));
         let error = client.limited().await.unwrap_err();
-        assert_eq!(error.kind(), concord::error::Kind::Mismatch);
+        assert_eq!(error.kind(), concord_api::error::Kind::Mismatch);
         assert_eq!(polls.load(Ordering::SeqCst), 0);
         assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
@@ -2032,7 +2032,7 @@ mod watched {
             (Some("1"), None, b"xx"),
         ] {
             let polls = Arc::new(AtomicUsize::new(0));
-            let transport = concord::fake({
+            let transport = concord_api::fake({
                 let polls = polls.clone();
                 move |_| {
                     let frames = vec![Frame::data(Bytes::from_static(bytes))];
@@ -2071,7 +2071,7 @@ mod watched {
     #[tokio::test(start_paused = true)]
     async fn watching_holds_no_more_than_64_kib_of_the_body() {
         let live = Arc::new(AtomicUsize::new(0));
-        let transport = concord::fake({
+        let transport = concord_api::fake({
             let live = live.clone();
             move |_| {
                 let live = live.clone();
@@ -2135,7 +2135,7 @@ mod watched {
                 seen.body() == b"rejected"
             }
         });
-        let transport = concord::fake(|_| {
+        let transport = concord_api::fake(|_| {
             Ok(http::Response::builder()
                 .url("https://other.test/final".parse().unwrap())
                 .body("rejected")
@@ -2152,7 +2152,7 @@ mod watched {
         assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
 
-    concord::api! {
+    concord_api::api! {
         client Heads {
             base "https://data.test";
             HEAD check() { path "data"; }
@@ -2169,7 +2169,7 @@ mod watched {
             (false, 204, None),
         ] {
             let polls = Arc::new(AtomicUsize::new(0));
-            let transport = concord::fake({
+            let transport = concord_api::fake({
                 let polls = polls.clone();
                 move |request| {
                     assert_eq!(request.method() == http::Method::HEAD, head);
@@ -2217,12 +2217,12 @@ mod watched {
         }
     }
 
-    concord::api! {
+    concord_api::api! {
         client Lines {
             base "https://data.test";
-            GET lines() -> concord::read::RecordStream<u32> {
+            GET lines() -> concord_api::read::RecordStream<u32> {
                 path "data";
-                read concord::read::JsonLines::new(100);
+                read concord_api::read::JsonLines::new(100);
             }
         }
     }
@@ -2274,13 +2274,13 @@ mod watched {
         method: http::Method,
         from: u32,
     }
-    impl concord::Middleware for Rewrite {
+    impl concord_api::Middleware for Rewrite {
         async fn handle(
             &self,
             mut request: reqwest::Request,
-            info: concord::transport::TryInfo,
-            next: concord::Next<'_>,
-        ) -> Result<reqwest::Response, concord::transport::TransportError> {
+            info: concord_api::transport::TryInfo,
+            next: concord_api::Next<'_>,
+        ) -> Result<reqwest::Response, concord_api::transport::TransportError> {
             if info.number() >= self.from {
                 *request.method_mut() = self.method.clone();
             }
@@ -2291,11 +2291,11 @@ mod watched {
     #[tokio::test(start_paused = true)]
     async fn a_head_sent_by_a_lower_layer_is_judged_as_the_request_this_layer_sent() {
         let sent = Arc::new(AtomicUsize::new(0));
-        let transport = concord::fake({
+        let transport = concord_api::fake({
             let sent = sent.clone();
             move |request| {
                 Ok(match sent.fetch_add(1, Ordering::SeqCst) {
-                    0 => concord::reply(503, "try again"),
+                    0 => concord_api::reply(503, "try again"),
                     1 => {
                         assert_eq!(request.method(), http::Method::HEAD);
                         http::Response::builder()
@@ -2309,7 +2309,7 @@ mod watched {
                         // A known limit: the empty body answered the `GET` this layer
                         // sent, against a length of eight, so it was not shown.
                         assert_eq!(request.headers()["authorization"], "Bearer old");
-                        concord::reply(200, "ok")
+                        concord_api::reply(200, "ok")
                     }
                 })
             }
@@ -2336,7 +2336,7 @@ mod watched {
         assert_eq!(client.get().await.unwrap(), "ok");
     }
 
-    concord::api! {
+    concord_api::api! {
         client Tunnels {
             base "https://data.test";
             METHOD "CONNECT" tunnel() { path "data"; }
@@ -2352,7 +2352,7 @@ mod watched {
             (false, 205, "8", "", 1),
             (true, 403, "1", "x", 1),
         ] {
-            let transport = concord::fake(move |request| {
+            let transport = concord_api::fake(move |request| {
                 assert_eq!(request.method() == http::Method::CONNECT, connect);
                 Ok(http::Response::builder()
                     .status(status)
@@ -2391,7 +2391,7 @@ mod watched {
 
     #[tokio::test(start_paused = true)]
     async fn a_head_that_gives_a_byte_is_not_shown() {
-        let transport = concord::fake(|_| {
+        let transport = concord_api::fake(|_| {
             Ok(http::Response::builder()
                 .header("content-length", "1")
                 .body("x")
@@ -2414,7 +2414,7 @@ mod watched {
     #[tokio::test(start_paused = true)]
     async fn a_record_stream_body_can_signal_its_end_only_on_a_later_poll() {
         for read_the_end in [false, true] {
-            let transport = concord::fake(|_| {
+            let transport = concord_api::fake(|_| {
                 let frames = futures_util::stream::iter([Ok::<_, std::io::Error>(
                     Bytes::from_static(b"1\n2\n"),
                 )]);
@@ -2476,7 +2476,7 @@ mod watched {
         // representation, larger than 64 KiB, while no byte comes.
         for (head, status) in [(true, 200), (false, 304)] {
             let polls = Arc::new(AtomicUsize::new(0));
-            let transport = concord::fake({
+            let transport = concord_api::fake({
                 let polls = polls.clone();
                 move |_| {
                     Ok(http::Response::builder()
@@ -2519,7 +2519,7 @@ mod watched {
         // As an HTTP/2 stream reset with no error before any data: a clean end, no byte,
         // and a length of eight announced.
         let polls = Arc::new(AtomicUsize::new(0));
-        let transport = concord::fake({
+        let transport = concord_api::fake({
             let polls = polls.clone();
             move |_| Ok(response(Some("8"), framed(Vec::new(), Some(8), &polls)))
         });
@@ -2614,11 +2614,11 @@ async fn an_early_renewal_that_fails_leaves_the_token_and_waits_a_second() {
 #[tokio::test(start_paused = true)]
 async fn short_calls_starve_a_slow_renewal_only_without_a_driver() {
     for driven in [false, true] {
-        let tokens = Script::new();
+        let tokens = Script::new().lenient();
         for _ in 0..4 {
             mint(&tokens, 10);
         }
-        let api = Script::new();
+        let api = Script::new().lenient();
         api.answer(200).body("ok");
         let auth = slow_renewal(&tokens);
         let driver = driven.then(|| tokio::spawn(auth.driver()));
@@ -2690,7 +2690,7 @@ async fn replay_after_401_sends_a_post_again_at_once() {
 async fn replay_after_401_leaves_a_second_401_final_whatever_the_policy_says() {
     let tokens = Script::new();
     mint(&tokens, 0);
-    let api = Script::new();
+    let api = Script::new().lenient();
     for _ in 0..3 {
         api.answer(401);
     }
@@ -2723,9 +2723,9 @@ async fn a_request_leaves_before_the_renewal_beside_it_starts() {
     .with_token(initial("old-secret", 3))
     .unwrap();
     let client = DataApi::new()
-        .with_transport(concord::fake(move |_| {
+        .with_transport(concord_api::fake(move |_| {
             sent.lock().unwrap().push("request");
-            Ok(concord::reply(200, "ok"))
+            Ok(concord_api::reply(200, "ok"))
         }))
         .with_middleware(auth);
     client.get().await.unwrap();
@@ -2757,7 +2757,7 @@ async fn an_early_renewal_that_waits_for_itself_is_refused() {
     tokio::time::sleep(seconds(4)).await;
     let error = client.get().await.unwrap_err();
     let inner = renewal(&error).source().unwrap();
-    let inner = inner.downcast_ref::<concord::Error<()>>().unwrap();
+    let inner = inner.downcast_ref::<concord_api::Error<()>>().unwrap();
     assert!(matches!(renewal(inner), RenewalError::InvalidPolicy));
     assert_attempts(&api, &[1]);
 }

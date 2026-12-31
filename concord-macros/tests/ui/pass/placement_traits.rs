@@ -20,7 +20,7 @@ mod query {
     #[allow(unused_imports)]
     use super::dependency::Adapt as _;
 
-    concord::api! {
+    concord_api::api! {
         client Names {
             base "https://wire.test";
             GET get(n: u8) { query { n; } }
@@ -28,9 +28,9 @@ mod query {
     }
 
     pub async fn check() {
-        let api = Names::new().with_transport(concord::fake(|request| {
+        let api = Names::new().with_transport(concord_api::fake(|request| {
             assert_eq!(request.url().query(), Some("n=7"));
-            Ok(concord::reply(204, ""))
+            Ok(concord_api::reply(204, ""))
         }));
         api.get(7u8).await.unwrap();
     }
@@ -40,17 +40,17 @@ mod body {
     #[allow(unused_imports)]
     use super::dependency::Push as _;
 
-    concord::api! {
+    concord_api::api! {
         client Names {
             base "https://wire.test";
-            POST put(n: u8) { body concord::json { n; } }
+            POST put(n: u8) { body concord_api::json { n; } }
         }
     }
 
     pub async fn check() {
-        let api = Names::new().with_transport(concord::fake(|request| {
+        let api = Names::new().with_transport(concord_api::fake(|request| {
             assert_eq!(request.body().unwrap().as_bytes().unwrap(), b"{\"n\":7}");
-            Ok(concord::reply(204, ""))
+            Ok(concord_api::reply(204, ""))
         }));
         api.put(7u8).await.unwrap();
     }

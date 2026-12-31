@@ -1,14 +1,14 @@
-//! `concord::transfer`: calls aimed at a URL that the API returned. The upload host is a second
+//! `concord_api::transfer`: calls aimed at a URL that the API returned. The upload host is a second
 //! description, with none of the API's credentials.
 
 mod common;
 
 use common::engine::{failure, secs, success};
 use common::stream;
-use concord::error::Kind;
-use concord::transfer::{at, TransferError};
-use concord::transport::{TransportError, TryInfo};
-use concord::{http, reqwest, Base, Body, Middleware, Next, Retry, Secret};
+use concord_api::error::Kind;
+use concord_api::transfer::{at, TransferError};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{http, reqwest, Base, Body, Middleware, Next, Retry, Secret};
 use concord_testkit::Script;
 use serde::Deserialize;
 use std::error::Error as _;
@@ -40,7 +40,7 @@ impl Middleware for Stamp {
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Api(token: Secret) {
         base "https://api.example.test";
         headers {
@@ -49,21 +49,21 @@ concord::api! {
         }
         query { "api_key" = token; }
         middleware Stamp;
-        POST ticket() -> Ticket { path "uploads"; read concord::Json; }
+        POST ticket() -> Ticket { path "uploads"; read concord_api::Json; }
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Uploads(origin: Base) {
         base origin;
         headers { "x-upload" = "1"; }
         POST send(bytes: Body) { body bytes; }
         PUT put(bytes: Body) { body bytes; }
-        GET fetch() -> Ticket { read concord::Json; }
+        GET fetch() -> Ticket { read concord_api::Json; }
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Signed(origin: Base, key: Secret) {
         base origin;
         query { "sig" = key; }
@@ -585,7 +585,7 @@ async fn a_url_at_another_origin_is_refused_before_anything_is_sent() {
         "https://example.test/file",
     ];
     for url in cases {
-        let script = Script::new();
+        let script = Script::new().lenient();
         ok(&script);
         // `at` cannot see the origin of an opaque call: the engine refuses it when it builds
         // the request.
@@ -618,7 +618,7 @@ async fn the_path_of_a_base_neither_narrows_nor_widens_the_origin() {
     success(call.await);
     assert_eq!(urls(&script), [url]);
 
-    let script = Script::new();
+    let script = Script::new().lenient();
     ok(&script);
     let url = "https://other.example.test/v1/bucket/x";
     let call = accepted(
@@ -642,7 +642,7 @@ async fn with_base_moves_the_origin_that_is_checked() {
     success(call.await);
     assert_eq!(urls(&script), [url]);
 
-    let script = Script::new();
+    let script = Script::new().lenient();
     ok(&script);
     let url = "https://uploads.example.test/x";
     let client = uploads(&script).with_base("https://mirror.example.test");
@@ -674,7 +674,7 @@ async fn the_call_keeps_its_retry_policy_and_the_exact_url_on_every_attempt() {
 
 #[tokio::test(start_paused = true)]
 async fn an_unmarked_post_is_not_sent_again() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503).header("retry-after", "1");
     ok(&script);
     let url = "https://uploads.example.test/u";
@@ -689,7 +689,7 @@ async fn an_unmarked_post_is_not_sent_again() {
 
 #[tokio::test(start_paused = true)]
 async fn a_stream_body_is_sent_once() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503).read_upload().header("retry-after", "1");
     ok(&script);
     let url = "https://uploads.example.test/u?part=1";
@@ -771,7 +771,7 @@ async fn the_call_keeps_its_reader_and_its_arms() {
 
 #[tokio::test(start_paused = true)]
 async fn a_call_dropped_during_its_retry_wait_sends_nothing_more() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503).header("retry-after", "10");
     ok(&script);
     let url = "https://uploads.example.test/t";

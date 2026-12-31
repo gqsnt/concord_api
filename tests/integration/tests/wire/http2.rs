@@ -1,20 +1,20 @@
 //! HTTP/2 for real: many calls on one connection; a graceful shutdown
 //! of the server while calls are in flight, in which hyper sends `GOAWAY` and finishes the
 //! streams that it accepted (over HTTP/1.1, hyper finishes the request in flight and closes the
-//! connection); and a stream that the shutdown refuses, which `concord::Http` does not send
+//! connection); and a stream that the shutdown refuses, which `concord_api::Http` does not send
 //! again, while a `reqwest::Client` of the caller's own does.
 
 use crate::server::{settle, Gate, Link, Seen, Server, Wire};
 use axum::extract::State;
 use axum::routing::get;
 use axum::Router;
-use concord::error::{Class, Kind};
-use concord::Text;
+use concord_api::error::{Class, Kind};
+use concord_api::Text;
 use std::future::{Future, IntoFuture};
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
 
-concord::api! {
+concord_api::api! {
     client Slow {
         base "http://slow.test";
         read Text;
@@ -183,7 +183,7 @@ fn refused_during_a_shutdown(own_client: bool) -> Refused {
         .unwrap();
     let (outcome, second_seen) = runtime.block_on(async {
         let slow = if own_client {
-            let own = concord::reqwest::Client::builder()
+            let own = concord_api::reqwest::Client::builder()
                 .no_proxy()
                 .http2_prior_knowledge()
                 .build()

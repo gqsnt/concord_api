@@ -4,9 +4,9 @@
 mod common;
 
 use common::engine::{failure, success};
-use concord::error::Kind;
-use concord::http::{HeaderMap, HeaderValue};
-use concord::{Body, Retry};
+use concord_api::error::Kind;
+use concord_api::http::{HeaderMap, HeaderValue};
+use concord_api::{Body, Retry};
 use concord_testkit::Script;
 use futures_core::Stream;
 use serde::{Serialize, Serializer};
@@ -19,77 +19,77 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
-concord::api! {
+concord_api::api! {
     client Writers {
         base "https://writers.example.test";
 
-        POST nested(value: Value) { path "nested"; body concord::bracket_form(value); }
+        POST nested(value: Value) { path "nested"; body concord_api::bracket_form(value); }
         POST nested_typed(value: Value) {
             path "nested";
             headers { "content-type" = "text/x-mine"; }
-            body concord::bracket_form(value);
+            body concord_api::bracket_form(value);
         }
-        PUT nested_again(value: Value) { path "nested"; body concord::bracket_form(value); }
+        PUT nested_again(value: Value) { path "nested"; body concord_api::bracket_form(value); }
         POST entries(metadata: BTreeMap<String, String>, expand?: Vec<String>) {
             path "entries";
-            body concord::bracket_form { metadata; expand; }
+            body concord_api::bracket_form { metadata; expand; }
         }
         GET search() { path "search"; query { "page" = 1; } }
 
         POST gz(data: Body) {
             path "gz";
             headers { "content-encoding" = "gzip"; }
-            body concord::gzip(data);
+            body concord_api::gzip(data);
         }
         POST gz_json(events: Vec<String>) {
             path "gz";
             headers { "content-encoding" = "gzip"; }
-            body concord::gzip(concord::json(events)?);
+            body concord_api::gzip(concord_api::json(events)?);
         }
         POST gz_typed(data: Body) {
             path "gz";
             headers { "content-encoding" = "gzip"; "content-type" = "application/x-mine"; }
-            body concord::gzip(data);
+            body concord_api::gzip(data);
         }
         PUT gz_again(data: Body) {
             path "gz";
             headers { "content-encoding" = "gzip"; }
-            body concord::gzip(data);
+            body concord_api::gzip(data);
         }
 
         POST mixed(parts: Vec<(HeaderMap, Body)>) {
             path "mixed";
-            body concord::multipart_mixed(parts.iter().cloned());
+            body concord_api::multipart_mixed(parts.iter().cloned());
         }
         POST related(parts: Vec<(HeaderMap, Body)>) {
             path "related";
-            body concord::multipart_related(parts.iter().cloned());
+            body concord_api::multipart_related(parts.iter().cloned());
         }
         PUT mixed_again(parts: Vec<(HeaderMap, Body)>) {
             path "mixed";
-            body concord::multipart_mixed(parts.iter().cloned());
+            body concord_api::multipart_mixed(parts.iter().cloned());
         }
         PUT related_again(parts: Vec<(HeaderMap, Body)>) {
             path "related";
-            body concord::multipart_related(parts.iter().cloned());
+            body concord_api::multipart_related(parts.iter().cloned());
         }
 
         POST lines(records: Vec<Value>, max: usize) {
             path "lines";
-            body concord::json_lines(records, *max);
+            body concord_api::json_lines(records, *max);
         }
         POST lines_typed(records: Vec<Value>, max: usize) {
             path "lines";
             headers { "content-type" = "application/json-seq"; }
-            body concord::json_lines(records, *max);
+            body concord_api::json_lines(records, *max);
         }
         PUT lines_again(records: Vec<Value>, max: usize) {
             path "lines";
-            body concord::json_lines(records, *max);
+            body concord_api::json_lines(records, *max);
         }
         PUT lines_counted(records: Vec<Counted>, max: usize) {
             path "lines";
-            body concord::json_lines(records, *max);
+            body concord_api::json_lines(records, *max);
         }
     }
 }
@@ -122,7 +122,7 @@ fn sent_body(request: &concord_testkit::script::Request) -> Vec<u8> {
 
 /// A Build error with no attempt: the call failed before the transport saw anything.
 #[track_caller]
-fn refused_before_sending(script: &Script, error: &concord::Error) {
+fn refused_before_sending(script: &Script, error: &concord_api::Error) {
     assert_eq!(error.kind(), Kind::Build, "the kind of the error");
     assert!(
         script.requests().is_empty(),
@@ -152,7 +152,7 @@ fn assert_no_mark(lines: &[String]) {
 /// The pairs, or the test fails with the kind of the failure.
 #[track_caller]
 fn pairs<T: Serialize>(value: T) -> Vec<(String, String)> {
-    match concord::bracket_pairs(value) {
+    match concord_api::bracket_pairs(value) {
         Ok(pairs) => pairs,
         Err(error) => panic!("expected pairs, got an error: {:?}", error.source()),
     }
@@ -168,18 +168,18 @@ fn owned(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
 /// The refusal of a shape: a `WriteError` whose source is `BracketFormError::Shape`.
 #[track_caller]
 fn refused_shape<T: Serialize>(value: T) {
-    match concord::bracket_pairs(&value) {
+    match concord_api::bracket_pairs(&value) {
         Ok(pairs) => panic!("expected a refusal, got {pairs:?}"),
         Err(error) => assert!(
             matches!(
-                concord::BracketFormError::find(&error),
-                Some(concord::BracketFormError::Shape)
+                concord_api::BracketFormError::find(&error),
+                Some(concord_api::BracketFormError::Shape)
             ),
             "the source of the refusal is Shape"
         ),
     }
     assert!(
-        concord::bracket_form(&value).is_err(),
+        concord_api::bracket_form(&value).is_err(),
         "bracket_form refuses what bracket_pairs refuses"
     );
 }
@@ -255,7 +255,7 @@ fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
     let mut map = HeaderMap::new();
     for (name, value) in pairs {
         map.append(
-            concord::http::HeaderName::from_bytes(name.as_bytes()).unwrap(),
+            concord_api::http::HeaderName::from_bytes(name.as_bytes()).unwrap(),
             HeaderValue::from_str(value).unwrap(),
         );
     }
@@ -367,7 +367,7 @@ fn sent_boundary(request: &concord_testkit::script::Request, expected_media: &st
 
 /// The error of a multipart writer, or the test fails.
 #[track_caller]
-fn mime_error(result: Result<Body, concord::MimeWriteError>) -> concord::MimeWriteError {
+fn mime_error(result: Result<Body, concord_api::MimeWriteError>) -> concord_api::MimeWriteError {
     match result {
         Ok(body) => panic!("expected a refusal, got {body:?}"),
         Err(error) => error,
@@ -376,7 +376,7 @@ fn mime_error(result: Result<Body, concord::MimeWriteError>) -> concord::MimeWri
 
 /// The error of `json_lines`, or the test fails.
 #[track_caller]
-fn lines_error(result: Result<Body, concord::JsonLinesError>) -> concord::JsonLinesError {
+fn lines_error(result: Result<Body, concord_api::JsonLinesError>) -> concord_api::JsonLinesError {
     match result {
         Ok(body) => panic!("expected a refusal, got {body:?}"),
         Err(error) => error,
@@ -686,8 +686,8 @@ fn nesting_deeper_than_the_guard_is_refused_and_shallow_nesting_is_written() {
     }
     assert_eq!(pairs(json!({ "a": deep(10) })), vec![(key, "x".to_owned())]);
     // Two hundred levels: beyond it.
-    assert!(concord::bracket_pairs(json!({ "a": deep(200) })).is_err());
-    assert!(concord::bracket_form(json!({ "a": deep(200) })).is_err());
+    assert!(concord_api::bracket_pairs(json!({ "a": deep(200) })).is_err());
+    assert!(concord_api::bracket_form(json!({ "a": deep(200) })).is_err());
 }
 
 #[tokio::test(start_paused = true)]
@@ -755,13 +755,13 @@ async fn the_entry_form_works_like_form() {
 
 #[tokio::test(start_paused = true)]
 async fn a_shape_that_cannot_be_written_is_refused_before_anything_is_sent() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     let error = failure(writers(&script).nested(json!({ "a": { "b[": "x" } })).await);
     refused_before_sending(&script, &error);
     assert!(matches!(
-        concord::BracketFormError::find(&error),
-        Some(concord::BracketFormError::Shape)
+        concord_api::BracketFormError::find(&error),
+        Some(concord_api::BracketFormError::Shape)
     ));
     assert_eq!(script.unused(), 1);
 }
@@ -888,16 +888,16 @@ async fn the_same_input_gives_the_same_bytes() {
     assert_eq!(sent_body(&requests[0]), sent_body(&requests[1]));
 
     // Directly: the same bytes, from every form of input.
-    let a = concord::gzip(Body::new(input.clone(), "a/b")).unwrap();
-    let b = concord::gzip(input.clone()).unwrap();
-    let c = concord::gzip(Body::from(input)).unwrap();
+    let a = concord_api::gzip(Body::new(input.clone(), "a/b")).unwrap();
+    let b = concord_api::gzip(input.clone()).unwrap();
+    let c = concord_api::gzip(Body::from(input)).unwrap();
     assert_eq!(a.as_bytes(), b.as_bytes());
     assert_eq!(a.as_bytes(), c.as_bytes());
 }
 
 #[test]
 fn the_output_is_one_member_with_no_time_name_or_comment() {
-    let body = concord::gzip(Body::new("hello", "text/plain")).unwrap();
+    let body = concord_api::gzip(Body::new("hello", "text/plain")).unwrap();
     let bytes = body.as_bytes().expect("the output is bytes");
     assert_eq!(&bytes[..3], &[0x1f, 0x8b, 0x08], "gzip magic and deflate");
     assert_eq!(bytes[3] & 0x18, 0, "no file name and no comment (FLG)");
@@ -909,13 +909,13 @@ fn the_output_is_one_member_with_no_time_name_or_comment() {
 async fn a_stream_is_refused_without_being_polled_or_claimed() {
     let (stream, polled) = watched();
     let kept = stream.clone();
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     let error = failure(writers(&script).gz(stream).await);
     refused_before_sending(&script, &error);
     assert!(matches!(
-        concord::GzipError::find(&error),
-        Some(concord::GzipError::Stream)
+        concord_api::GzipError::find(&error),
+        Some(concord_api::GzipError::Stream)
     ));
     assert!(!polled.load(Ordering::SeqCst), "the stream was not polled");
     still_unclaimed(kept).await;
@@ -926,9 +926,9 @@ async fn a_body_joined_with_a_stream_is_refused_without_being_polled() {
     let (stream, polled) = watched();
     let kept = stream.clone();
     let joined = Body::concat([Body::from("head "), stream]);
-    match concord::gzip(joined) {
+    match concord_api::gzip(joined) {
         Ok(body) => panic!("expected a refusal, got {body:?}"),
-        Err(error) => assert!(matches!(error, concord::GzipError::Stream)),
+        Err(error) => assert!(matches!(error, concord_api::GzipError::Stream)),
     }
     assert!(!polled.load(Ordering::SeqCst), "the stream was not polled");
     still_unclaimed(kept).await;
@@ -1171,13 +1171,13 @@ async fn the_content_type_of_a_part_body_is_ignored() {
         vec![read(&[("content-type", b"application/json")], b"{}")]
     );
     // And a part whose only content type is the body's own has none.
-    let error = mime_error(concord::multipart_mixed([(
+    let error = mime_error(concord_api::multipart_mixed([(
         HeaderMap::new(),
         Body::new("{}", "application/json"),
     )]));
     assert!(matches!(
         error,
-        concord::MimeWriteError::ContentType { part: 1, .. }
+        concord_api::MimeWriteError::ContentType { part: 1, .. }
     ));
 }
 
@@ -1185,12 +1185,12 @@ async fn the_content_type_of_a_part_body_is_ignored() {
 fn no_part_is_refused() {
     let none: Vec<(HeaderMap, Body)> = vec![];
     assert!(matches!(
-        mime_error(concord::multipart_mixed(none.clone())),
-        concord::MimeWriteError::Empty
+        mime_error(concord_api::multipart_mixed(none.clone())),
+        concord_api::MimeWriteError::Empty
     ));
     assert!(matches!(
-        mime_error(concord::multipart_related(none)),
-        concord::MimeWriteError::Empty
+        mime_error(concord_api::multipart_related(none)),
+        concord_api::MimeWriteError::Empty
     ));
 }
 
@@ -1202,7 +1202,7 @@ async fn a_stream_part_is_refused_with_its_position_without_being_polled() {
             let kept = stream.clone();
             let mut parts = vec![part("text/plain", "a"), part("text/plain", "b")];
             parts.insert(position - 1, part("text/plain", stream));
-            let script = Script::new();
+            let script = Script::new().lenient();
             script.answer(200);
             let error = if related {
                 failure(writers(&script).related(parts).await)
@@ -1210,8 +1210,8 @@ async fn a_stream_part_is_refused_with_its_position_without_being_polled() {
                 failure(writers(&script).mixed(parts).await)
             };
             refused_before_sending(&script, &error);
-            match concord::MimeWriteError::find(&error) {
-                Some(concord::MimeWriteError::Stream { part, .. }) => {
+            match concord_api::MimeWriteError::find(&error) {
+                Some(concord_api::MimeWriteError::Stream { part, .. }) => {
                     assert_eq!(*part, position, "related: {related}")
                 }
                 other => panic!("expected Stream at {position}, got {other:?}"),
@@ -1231,11 +1231,11 @@ async fn a_stream_before_a_part_that_fails_validation_is_not_claimed() {
         part("text/plain", stream),
         (HeaderMap::new(), Body::from("no content type")),
     ];
-    let error = mime_error(concord::multipart_related(parts));
+    let error = mime_error(concord_api::multipart_related(parts));
     assert!(matches!(
         error,
-        concord::MimeWriteError::Stream { part: 1, .. }
-            | concord::MimeWriteError::ContentType { part: 2, .. }
+        concord_api::MimeWriteError::Stream { part: 1, .. }
+            | concord_api::MimeWriteError::ContentType { part: 2, .. }
     ));
     assert!(!polled.load(Ordering::SeqCst), "the stream was not polled");
     still_unclaimed(kept).await;
@@ -1269,12 +1269,12 @@ fn a_part_without_one_valid_content_type_is_refused_with_its_position() {
                 part("text/plain", "c"),
             ];
             let result = if related {
-                concord::multipart_related(parts)
+                concord_api::multipart_related(parts)
             } else {
-                concord::multipart_mixed(parts)
+                concord_api::multipart_mixed(parts)
             };
             match result {
-                Err(concord::MimeWriteError::ContentType { part, .. }) => {
+                Err(concord_api::MimeWriteError::ContentType { part, .. }) => {
                     assert_eq!(part, 2, "case {n}, related: {related}")
                 }
                 Err(other) => panic!("case {n}, related {related}: got {other:?}"),
@@ -1289,7 +1289,7 @@ fn a_part_without_one_valid_content_type_is_refused_with_its_position() {
         r#"text/plain; name="a b; c""#,
     ] {
         assert!(
-            concord::multipart_mixed([part(valid, "x")]).is_ok(),
+            concord_api::multipart_mixed([part(valid, "x")]).is_ok(),
             "{valid}"
         );
     }
@@ -1324,9 +1324,9 @@ async fn one_compact_value_per_line_and_a_line_feed_after_each() {
 
 #[tokio::test(start_paused = true)]
 async fn one_record_ends_in_a_line_feed_and_no_record_is_an_empty_body() {
-    let one = concord::json_lines([json!(1)], 16).unwrap();
+    let one = concord_api::json_lines([json!(1)], 16).unwrap();
     assert_eq!(one.as_bytes(), Some(&b"1\n"[..]));
-    let none = concord::json_lines(Vec::<Value>::new(), 16).unwrap();
+    let none = concord_api::json_lines(Vec::<Value>::new(), 16).unwrap();
     assert_eq!(none.as_bytes(), Some(&b""[..]));
 
     let script = Script::new();
@@ -1340,51 +1340,53 @@ async fn one_record_ends_in_a_line_feed_and_no_record_is_an_empty_body() {
 fn the_bound_counts_every_line_feed() {
     // "1\n": two bytes.
     assert_eq!(
-        concord::json_lines([1u8], 2).unwrap().as_bytes(),
+        concord_api::json_lines([1u8], 2).unwrap().as_bytes(),
         Some(&b"1\n"[..])
     );
     assert!(matches!(
-        lines_error(concord::json_lines([1u8], 1)),
-        concord::JsonLinesError::TooLarge
+        lines_error(concord_api::json_lines([1u8], 1)),
+        concord_api::JsonLinesError::TooLarge
     ));
     // "1\n2\n3\n": six bytes; the bound exactly, and one byte less.
     assert_eq!(
-        concord::json_lines([1u8, 2, 3], 6).unwrap().as_bytes(),
+        concord_api::json_lines([1u8, 2, 3], 6).unwrap().as_bytes(),
         Some(&b"1\n2\n3\n"[..])
     );
     assert!(matches!(
-        lines_error(concord::json_lines([1u8, 2, 3], 5)),
-        concord::JsonLinesError::TooLarge
+        lines_error(concord_api::json_lines([1u8, 2, 3], 5)),
+        concord_api::JsonLinesError::TooLarge
     ));
     // The last record alone passes the bound.
     let text = "x".repeat(100);
-    assert!(concord::json_lines([&text], 103).is_ok());
+    assert!(concord_api::json_lines([&text], 103).is_ok());
     assert!(matches!(
-        lines_error(concord::json_lines([&text], 102)),
-        concord::JsonLinesError::TooLarge
+        lines_error(concord_api::json_lines([&text], 102)),
+        concord_api::JsonLinesError::TooLarge
     ));
 }
 
 #[test]
 fn zero_accepts_only_an_empty_iterator() {
     assert_eq!(
-        concord::json_lines(Vec::<u8>::new(), 0).unwrap().as_bytes(),
+        concord_api::json_lines(Vec::<u8>::new(), 0)
+            .unwrap()
+            .as_bytes(),
         Some(&b""[..])
     );
     assert!(matches!(
-        lines_error(concord::json_lines([0u8], 0)),
-        concord::JsonLinesError::TooLarge
+        lines_error(concord_api::json_lines([0u8], 0)),
+        concord_api::JsonLinesError::TooLarge
     ));
     assert!(matches!(
-        lines_error(concord::json_lines([""], 0)),
-        concord::JsonLinesError::TooLarge
+        lines_error(concord_api::json_lines([""], 0)),
+        concord_api::JsonLinesError::TooLarge
     ));
 }
 
 #[test]
 fn the_largest_bound_is_accepted() {
     assert_eq!(
-        concord::json_lines([1u8, 2], usize::MAX)
+        concord_api::json_lines([1u8, 2], usize::MAX)
             .unwrap()
             .as_bytes(),
         Some(&b"1\n2\n"[..])
@@ -1399,8 +1401,8 @@ fn an_endless_iterator_is_refused_at_its_bound() {
         7u8
     });
     assert!(matches!(
-        lines_error(concord::json_lines(endless, 1000)),
-        concord::JsonLinesError::TooLarge
+        lines_error(concord_api::json_lines(endless, 1000)),
+        concord_api::JsonLinesError::TooLarge
     ));
     // "7\n" is two bytes: the bound is passed at the 501st record.
     let pulled = pulled.load(Ordering::SeqCst);
@@ -1414,7 +1416,7 @@ fn an_endless_iterator_is_refused_at_its_bound() {
 async fn one_byte_more_than_the_bound_is_refused_before_anything_is_sent() {
     // `{"n":1}\n` is eight bytes; two records are sixteen.
     let records = vec![json!({ "n": 1 }), json!({ "n": 2 })];
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     script.answer(200);
     success(writers(&script).lines(records.clone(), 16).await);
@@ -1424,8 +1426,8 @@ async fn one_byte_more_than_the_bound_is_refused_before_anything_is_sent() {
     assert_eq!(script.requests().len(), 1, "the second call sent nothing");
     assert_eq!(script.unused(), 1);
     assert!(matches!(
-        concord::JsonLinesError::find(&error),
-        Some(concord::JsonLinesError::TooLarge)
+        concord_api::JsonLinesError::find(&error),
+        Some(concord_api::JsonLinesError::TooLarge)
     ));
 }
 
@@ -1448,8 +1450,8 @@ fn a_record_that_does_not_serialize_is_refused_with_its_position() {
             2,
         ),
     ] {
-        match lines_error(concord::json_lines(records, 1024)) {
-            concord::JsonLinesError::Serialize { record, source, .. } => {
+        match lines_error(concord_api::json_lines(records, 1024)) {
+            concord_api::JsonLinesError::Serialize { record, source, .. } => {
                 assert_eq!(record, position);
                 assert!(source.source().is_some(), "the format's cause is kept");
             }
@@ -1459,8 +1461,8 @@ fn a_record_that_does_not_serialize_is_refused_with_its_position() {
     // A map key that JSON cannot write.
     let bad_key = BTreeMap::from([((1u8, 2u8), 3u8)]);
     let ok = BTreeMap::new();
-    match lines_error(concord::json_lines([&ok, &bad_key], 1024)) {
-        concord::JsonLinesError::Serialize { record, .. } => assert_eq!(record, 2),
+    match lines_error(concord_api::json_lines([&ok, &bad_key], 1024)) {
+        concord_api::JsonLinesError::Serialize { record, .. } => assert_eq!(record, 2),
         other => panic!("expected Serialize at 2, got {other:?}"),
     }
 }
@@ -1468,8 +1470,8 @@ fn a_record_that_does_not_serialize_is_refused_with_its_position() {
 #[test]
 fn a_record_nested_beyond_the_guard_is_refused_with_its_position() {
     let records = vec![deep(3), deep(3), deep(200)];
-    match lines_error(concord::json_lines(&records, usize::MAX)) {
-        concord::JsonLinesError::Serialize { record, .. } => assert_eq!(record, 3),
+    match lines_error(concord_api::json_lines(&records, usize::MAX)) {
+        concord_api::JsonLinesError::Serialize { record, .. } => assert_eq!(record, 3),
         other => panic!("expected Serialize at 3, got {other:?}"),
     }
 }
@@ -1486,9 +1488,9 @@ async fn json_lines_keeps_the_content_type_of_the_description() {
 
 #[test]
 fn debug_shows_the_variant_and_the_position_only() {
-    let too_large = lines_error(concord::json_lines([MARK], 1));
+    let too_large = lines_error(concord_api::json_lines([MARK], 1));
     assert_eq!(format!("{too_large:?}"), "TooLarge");
-    let broken = lines_error(concord::json_lines([deep(200)], usize::MAX));
+    let broken = lines_error(concord_api::json_lines([deep(200)], usize::MAX));
     assert_eq!(format!("{broken:?}"), "Serialize { record: 1 }");
 }
 
@@ -1496,7 +1498,7 @@ fn debug_shows_the_variant_and_the_position_only() {
 
 #[tokio::test(start_paused = true)]
 async fn a_writer_failure_is_a_build_error_with_no_attempt() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     let client = writers(&script).with_retry(Retry::standard());
 
@@ -1531,7 +1533,7 @@ async fn an_error_prints_names_and_never_values() {
     let script = Script::new();
     let client = writers(&script);
 
-    let mut errors: Vec<concord::Error> = Vec::new();
+    let mut errors: Vec<concord_api::Error> = Vec::new();
     // A key that cannot be written, holding the mark.
     errors.push(failure(
         client
@@ -1576,7 +1578,7 @@ async fn an_error_prints_names_and_never_values() {
         assert_no_mark(&lines);
     }
     // The writer's own error is found, and prints names only.
-    let lines = printed_chain(concord::MimeWriteError::find(&errors[3]).unwrap());
+    let lines = printed_chain(concord_api::MimeWriteError::find(&errors[3]).unwrap());
     assert_eq!(
         lines[0],
         "MIME part 2 is a stream that can be sent only once"

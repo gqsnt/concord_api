@@ -1311,7 +1311,9 @@ mod engine_tests {
         ] {
             let script = Script::new();
             script.answer(200).body("a");
-            script.answer(200).body("b");
+            if matches!(placement, Placement::Body) {
+                script.answer(200).body("b");
+            }
             let mut call = List::new(&script);
             call.placement = placement;
             let key = call.key.clone();
@@ -1366,7 +1368,9 @@ mod engine_tests {
         for sensitive in [false, true] {
             let script = Script::new();
             script.answer(200).body("a");
-            script.answer(200).body("b");
+            if !sensitive {
+                script.answer(200).body("b");
+            }
             let edits = Arc::new(AtomicUsize::new(0));
             let count = edits.clone();
             let call = List::new(&script).edit_request(move |request| {
@@ -1400,7 +1404,9 @@ mod engine_tests {
         for edited in [false, true] {
             let script = Script::new();
             script.answer(200).body("a");
-            script.answer(200).body("");
+            if edited {
+                script.answer(200).body("");
+            }
             let mut call = List::new(&script);
             if edited {
                 call = call.edit_request(|request| {
@@ -1439,7 +1445,9 @@ mod engine_tests {
     async fn at_url_is_checked_before_edits_on_first_and_later_pages() {
         for first in [false, true] {
             let script = Script::new();
-            script.answer(200).body("a");
+            if !first {
+                script.answer(200).body("a");
+            }
             let mut call = List::new(&script).edit_request(|request| {
                 request.url_mut().set_host(Some("edited.test")).unwrap();
             });

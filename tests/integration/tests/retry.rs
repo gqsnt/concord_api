@@ -6,9 +6,9 @@ mod common;
 use bytes::Bytes;
 use common::engine::*;
 use common::stream;
-use concord::error::{Class, Kind};
-use concord::transport::{Transport, TransportError, TryInfo};
-use concord::{reqwest, Retry};
+use concord_api::error::{Class, Kind};
+use concord_api::transport::{Transport, TransportError, TryInfo};
+use concord_api::{reqwest, Retry};
 use concord_testkit::Script;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -26,7 +26,7 @@ fn gaps(script: &Script) -> Vec<Duration> {
 
 /// A `503` with this `Retry-After`, then the task.
 fn after(retry_after: &str) -> Script {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503).header("retry-after", retry_after);
     json(&script, 200, TASK);
     script
@@ -63,7 +63,7 @@ async fn the_method_is_the_one_of_the_request_as_built_after_edit_request() {
         (http::Method::PATCH, false),
     ] {
         // `tasks.create` is a `POST` with no `idempotent`: its edit decides.
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(503);
         json(&script, 200, TASK);
         let edited = method.clone();
@@ -103,7 +103,7 @@ async fn the_method_is_the_one_before_any_middleware() {
     assert_eq!(requests[0].method(), &http::Method::POST);
 
     // And a middleware that makes a POST a GET: the POST may not.
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503);
     json(&script, 200, TASK);
     let error = failure(
@@ -119,7 +119,7 @@ async fn the_method_is_the_one_before_any_middleware() {
 
 #[tokio::test(start_paused = true)]
 async fn a_post_that_is_not_marked_is_not_sent_again_after_a_failed_connection() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.fail(TransportError::connect());
     json(&script, 200, TASK);
 
@@ -155,7 +155,7 @@ async fn a_status_listed_with_not_applied_on_lets_a_post_go_again() {
 
 #[tokio::test(start_paused = true)]
 async fn standard_makes_at_most_three_tries() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     for _ in 0..4 {
         script.answer(503);
     }
@@ -171,7 +171,7 @@ async fn standard_makes_at_most_three_tries() {
 #[tokio::test(start_paused = true)]
 async fn tries_sets_the_number_and_is_held_to_at_least_one() {
     for (tries, expected) in [(0, 1), (1, 1), (2, 2), (5, 5)] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         for _ in 0..6 {
             script.answer(503);
         }
@@ -204,7 +204,7 @@ async fn the_statuses_of_the_standard_table() {
         (501, false),
         (505, false),
     ] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(status);
         json(&script, 200, TASK);
 
@@ -228,7 +228,7 @@ async fn the_classes_of_the_standard_table() {
         (Class::Other, false),
         (Class::Blocked, false),
     ] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.fail(TransportError::new(class));
         json(&script, 200, TASK);
 
@@ -359,7 +359,7 @@ async fn a_retry_after_over_60_s_means_no_other_try() {
 
 #[tokio::test(start_paused = true)]
 async fn a_wait_asked_by_a_rule_over_60_s_means_no_other_try() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503);
     json(&script, 200, TASK);
 
@@ -630,15 +630,15 @@ fn decide(
     time_left: Option<Duration>,
     now: std::time::SystemTime,
     random: f64,
-) -> concord::retry::Decision {
+) -> concord_api::retry::Decision {
     let mut map = http::HeaderMap::new();
     if let Some(value) = retry_after {
         map.insert("retry-after", value.parse().unwrap());
     }
-    let headers = concord::Headers::from(map);
-    concord::retry::again(
+    let headers = concord_api::Headers::from(map);
+    concord_api::retry::again(
         policy,
-        concord::retry::Outcome {
+        concord_api::retry::Outcome {
             kind: Kind::Refused,
             status: Some(http::StatusCode::from_u16(status).unwrap()),
             class: None,
@@ -647,7 +647,7 @@ fn decide(
         },
         n,
         &http::Method::GET,
-        concord::__private::Idempotent::ByMethod,
+        concord_api::__private::Idempotent::ByMethod,
         true,
         time_left,
         now,
@@ -832,7 +832,7 @@ async fn a_policy_on_the_call_replaces_the_whole_policy_of_the_client() {
     let client_policy = || Retry::standard().tries(5).when(|_| Some(SECOND));
 
     // The client's rule is gone: a 500 is not in the standard table.
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(500);
     json(&script, 200, TASK);
     failure(
@@ -845,7 +845,7 @@ async fn a_policy_on_the_call_replaces_the_whole_policy_of_the_client() {
     assert_eq!(script.requests().len(), 1);
 
     // The client's number of tries is gone too.
-    let script = Script::new();
+    let script = Script::new().lenient();
     for _ in 0..5 {
         script.answer(503);
     }
@@ -859,7 +859,7 @@ async fn a_policy_on_the_call_replaces_the_whole_policy_of_the_client() {
     assert_eq!(error.tries(), 3);
 
     // `Retry::none()` on a call turns it off.
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503);
     json(&script, 200, TASK);
     failure(
@@ -877,7 +877,8 @@ async fn a_caller_keeps_the_authors_policy_by_passing_it_on() {
     // The author's policy lists 429 for the unmarked POST `tasks.create`.
     let authors = || Retry::standard().not_applied_on(429);
     // The caller's rule: a wait of 3 seconds after a 429, and one after a 500.
-    let mine = |tried: &concord::retry::Tried<'_, ()>| match tried.status().map(|s| s.as_u16()) {
+    let mine = |tried: &concord_api::retry::Tried<'_, ()>| match tried.status().map(|s| s.as_u16())
+    {
         Some(429) => Some(secs(3)),
         Some(500) => Some(SECOND),
         _ => None,
@@ -886,7 +887,7 @@ async fn a_caller_keeps_the_authors_policy_by_passing_it_on() {
     // Passed on: the author's 429 lets the POST go again, after the caller's wait.
     // Three conditions all needed: 500 is not listed, so the unmarked POST is
     // not sent again after it, whatever the caller's rule asks.
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(429);
     script.answer(500);
     json(&script, 200, TASK);
@@ -902,7 +903,7 @@ async fn a_caller_keeps_the_authors_policy_by_passing_it_on() {
     assert_eq!(gaps(&script), [secs(3)]);
 
     // Not passed on: the call's policy replaces the author's, and 429 is not listed.
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(429);
     json(&script, 200, TASK);
     let error = failure(
@@ -919,7 +920,7 @@ async fn a_caller_keeps_the_authors_policy_by_passing_it_on() {
 
 #[tokio::test(start_paused = true)]
 async fn an_unless_that_gives_true_means_no_other_try() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503);
     json(&script, 200, TASK);
 
@@ -942,7 +943,7 @@ async fn an_unless_that_gives_true_means_no_other_try() {
 async fn every_unless_is_asked_before_any_when() {
     let log = Log::default();
     let (a, b, c) = (log.clone(), log.clone(), log.clone());
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503);
     json(&script, 200, TASK);
 

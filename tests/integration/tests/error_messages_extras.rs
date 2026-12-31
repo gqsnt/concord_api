@@ -1,16 +1,16 @@
 //! What the errors of `concord-extras`, and the causes of a failed repeatable body, print.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
-use concord::auth::{
+use concord_api::auth::{
     CredentialStore, Exchange, RenewalError, Rotating, RotationError, Stored, TokenPair,
 };
-use concord::bytes::Bytes;
-use concord::http::{HeaderMap, HeaderValue};
-use concord::limit::{Limit, LimitError};
-use concord::read::{RecordError, RecordStream, Sse, SseEvent};
-use concord::sign::SignError;
-use concord::transfer::TransferError;
-use concord::{Base, Body, BracketFormError, GzipError, JsonLinesError, MultipartError};
+use concord_api::bytes::Bytes;
+use concord_api::http::{HeaderMap, HeaderValue};
+use concord_api::limit::{Limit, LimitError};
+use concord_api::read::{RecordError, RecordStream, Sse, SseEvent};
+use concord_api::sign::SignError;
+use concord_api::transfer::TransferError;
+use concord_api::{Base, Body, BracketFormError, GzipError, JsonLinesError, MultipartError};
 use concord_testkit::Script;
 use futures_core::Stream;
 use std::error::Error;
@@ -20,14 +20,14 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-concord::api! {
+concord_api::api! {
     client Uploads {
         base "https://uploads.example.test";
         PUT put(data: Body, length?: u64) { headers { "content-length" = length; } body data; }
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Events {
         base "https://events.example.test";
         GET watch() -> RecordStream<SseEvent> { read Sse::new(64); }
@@ -35,10 +35,10 @@ concord::api! {
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Data {
         base "https://data.example.test";
-        GET get() -> String { path "data"; read concord::Text; }
+        GET get() -> String { path "data"; read concord_api::Text; }
     }
 }
 
@@ -223,7 +223,7 @@ async fn unsaved_text() -> String {
     let (auth, driver) = Rotating::new(&base, FailingStore::default(), |_: Exchange| async {
         Ok(TokenPair::expires_in("a1", "r1", Duration::from_secs(300)))
     });
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).body("ok");
     let api = Data::new()
         .with_transport(script.clone())
@@ -306,16 +306,16 @@ fn writer_texts() -> Vec<String> {
         BracketFormError::Shape.to_string(),
         GzipError::Stream.to_string(),
         JsonLinesError::TooLarge.to_string(),
-        concord::json_lines([Fails(false), Fails(false), Fails(true)], 1024)
+        concord_api::json_lines([Fails(false), Fails(false), Fails(true)], 1024)
             .unwrap_err()
             .to_string(),
-        concord::multipart_mixed(Vec::new())
+        concord_api::multipart_mixed(Vec::new())
             .unwrap_err()
             .to_string(),
-        concord::multipart_related([first.clone(), (typed("text/plain"), one_shot)])
+        concord_api::multipart_related([first.clone(), (typed("text/plain"), one_shot)])
             .unwrap_err()
             .to_string(),
-        concord::multipart_related([first, (HeaderMap::new(), Body::from("abc"))])
+        concord_api::multipart_related([first, (HeaderMap::new(), Body::from("abc"))])
             .unwrap_err()
             .to_string(),
         MultipartError::Name.to_string(),

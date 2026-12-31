@@ -1,5 +1,5 @@
-concord::api! {
-    pub client Store(token: concord::Secret) {
+concord_api::api! {
+    pub client Store(token: concord_api::Secret) {
         base "https://store.example.com";
         headers { "authorization" = "Bearer {token}"; }
 
@@ -11,15 +11,15 @@ concord::api! {
         /// A body that is present and holds no bytes.
         PUT touch(id: u64) {
             path "items/{id}/touched";
-            body concord::Body::from(Vec::new());
+            body concord_api::Body::from(Vec::new());
         }
         /// A JSON body when the caller sets `options`. Otherwise the body is omitted.
         DELETE delete(id: u64, options?: DeleteOptions) {
             path "items/{id}";
-            body options.as_ref().map(concord::json).transpose();
+            body options.as_ref().map(concord_api::json).transpose();
         }
         /// Declares a length of zero only when no configuration is supplied.
-        PUT configure(id: u64, configuration?: concord::Body) {
+        PUT configure(id: u64, configuration?: concord_api::Body) {
             path "items/{id}/configuration";
             headers { "content-length" = configuration.is_none().then_some("0"); }
             body configuration.as_ref();

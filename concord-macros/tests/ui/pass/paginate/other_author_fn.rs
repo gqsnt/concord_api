@@ -1,6 +1,6 @@
 #![allow(dead_code, unused_imports, unused_macros)]
-use concord::page::{Call, IntoNext, Slot};
-use concord::{Answer, Json};
+use concord_api::page::{Call, IntoNext, Slot};
+use concord_api::{Answer, Json};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -10,7 +10,7 @@ fn my_pager<C: Call<Value = Batch>>(after: impl Slot<C, Value = String>)
     move |call, page| page.value().next.clone().map(|next| after.set(call, next))
 }
 
-concord::api! {
+concord_api::api! {
     pub client Probe {
         base "https://probe.example.test";
         read Json;

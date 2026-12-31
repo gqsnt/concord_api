@@ -3,9 +3,9 @@ Keys, tokens, signatures, and keeping them where they belong.
 A credential is a value, placed like any other. What makes it a credential is its type:
 
 ```rust
-use concord::{basic, fake, reply, Json, Secret};
+use concord_api::{basic, fake, reply, Json, Secret};
 
-concord::api! {
+concord_api::api! {
     pub client Github(token: Secret) {
         base "https://api.github.com";
         headers { "authorization" = "Bearer {token}"; }
@@ -17,7 +17,7 @@ concord::api! {
         POST check_token(client_id: String, client_secret: Secret, access_token: Secret) -> u64 {
             path "applications/{client_id}/token";
             headers { override "authorization" = basic(client_id, client_secret); }
-            body concord::json { access_token; }
+            body concord_api::json { access_token; }
         }
     }
 }
@@ -55,14 +55,14 @@ token on every request. You supply the function that fetches one; calls that nee
 moment share a single renewal. A GitHub App renews its installation token this way:
 
 ```rust
-use concord::auth::{after_401, AccessToken, Renewed};
-use concord::{Base, Json, Retry, Secret};
+use concord_api::auth::{after_401, AccessToken, Renewed};
+use concord_api::{Base, Json, Retry, Secret};
 use std::time::Duration;
 
 #[derive(serde::Deserialize)]
 pub struct Installation { token: String }
 
-concord::api! {
+concord_api::api! {
     /// Signed in as the app itself.
     pub client App(jwt: Secret) {
         base "https://api.github.com";
@@ -74,7 +74,7 @@ concord::api! {
     }
 }
 
-concord::api! {
+concord_api::api! {
     /// Acting on the repositories where the app is installed.
     pub client Github {
         base "https://api.github.com";
@@ -108,7 +108,7 @@ Those rules keep a `POST` from being repeated. When the API checks the token bef
 anything, [`replay_after_401`](crate::auth::replay_after_401) says so and covers a `POST` too:
 
 ```rust
-use concord::{auth::replay_after_401, Retry};
+use concord_api::{auth::replay_after_401, Retry};
 let retry = replay_after_401(Retry::<()>::standard());
 # let _ = retry;
 ```
@@ -136,11 +136,11 @@ provider's own scheme, implement [`Middleware`](crate::Middleware) and use
 [`sign::body_bytes`](crate::sign::body_bytes) and [`sign::check_origin`](crate::sign::check_origin):
 
 ```rust
-use concord::http::HeaderValue;
-use concord::reqwest::{Request, Response};
-use concord::sign::{body_bytes, SignError};
-use concord::transport::{TransportError, TryInfo};
-use concord::{Middleware, Next, Secret};
+use concord_api::http::HeaderValue;
+use concord_api::reqwest::{Request, Response};
+use concord_api::sign::{body_bytes, SignError};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{Middleware, Next, Secret};
 
 #[derive(Clone)]
 pub struct Signed(Secret);
@@ -164,11 +164,11 @@ impl Middleware for Signed {
     }
 }
 
-concord::api! {
+concord_api::api! {
     pub client Hooks(key: Secret) {
         base "https://hooks.example.com";
         middleware Signed(key.clone());
-        POST deliver(event: String) { body concord::json { event; } }
+        POST deliver(event: String) { body concord_api::json { event; } }
     }
 }
 # fn hmac_hex(_key: &str, body: &[u8]) -> String { body.len().to_string() }

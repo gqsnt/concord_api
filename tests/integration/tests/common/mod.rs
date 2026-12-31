@@ -4,19 +4,22 @@
 /// What the tests of a send share.
 pub mod engine;
 
-use concord::__private::{Core, Draft, Options};
-use concord::error::Kind;
-use concord::reqwest;
+use concord_api::__private::{Core, Draft, Options};
+use concord_api::error::Kind;
+use concord_api::reqwest;
 
 /// What the generated code of an endpoint gets from `Draft::finish`.
-pub type Built = Result<reqwest::Request, concord::Error>;
+pub type Built = Result<reqwest::Request, concord_api::Error>;
 
 /// `Piece::Val(name, value)`, through the adapter, as the generated code writes it.
-/// The caller imports `concord::__private::AdaptValue as _`.
+/// The caller imports `concord_api::__private::AdaptValue as _`.
 #[allow(unused_macros)]
 macro_rules! val {
     ($name:expr, $value:expr) => {
-        ::concord::__private::Piece::Val($name, &(&::concord::__private::ValueRef(&$value)).adapt())
+        ::concord_api::__private::Piece::Val(
+            $name,
+            &(&::concord_api::__private::ValueRef(&$value)).adapt(),
+        )
     };
 }
 
@@ -24,14 +27,14 @@ macro_rules! val {
 #[allow(unused_macros)]
 macro_rules! lit {
     ($text:expr) => {
-        ::concord::__private::Piece::Lit($text)
+        ::concord_api::__private::Piece::Lit($text)
     };
 }
 
 /// A draft with this method and the fixed base `base "…";`.
 pub fn draft(method: http::Method, base: &'static str) -> Draft {
     let mut draft = Draft::new(method);
-    draft.base(&[concord::__private::Piece::Lit(base)]);
+    draft.base(&[concord_api::__private::Piece::Lit(base)]);
     draft
 }
 
@@ -152,13 +155,13 @@ pub fn encoded(c: char) -> String {
 
 /// A one-shot stream that gives these bytes. (Made from a `reqwest::Response`, so the suite
 /// needs no stream crate of its own.)
-pub fn stream(text: &'static str) -> concord::Body {
+pub fn stream(text: &'static str) -> concord_api::Body {
     let response = reqwest::Response::from(http::Response::new(reqwest::Body::from(text)));
-    concord::Body::stream(response.bytes_stream())
+    concord_api::Body::stream(response.bytes_stream())
 }
 
 /// Every byte of a body taken as a stream.
-pub async fn read(stream: concord::body::BodyStream) -> Vec<u8> {
+pub async fn read(stream: concord_api::body::BodyStream) -> Vec<u8> {
     let response = reqwest::Response::from(http::Response::new(reqwest::Body::wrap_stream(stream)));
     response.bytes().await.expect("the stream reads").to_vec()
 }

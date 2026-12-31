@@ -3,13 +3,13 @@
 //! that `send_raw` hands over, and walks that end.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
-use concord::error::{Class, Kind};
-use concord::http::Method;
-use concord::middleware::CallEnd;
-use concord::page::{Call as _, IntoItems};
-use concord::reqwest::{Request, Response};
-use concord::transport::{TransportError, TryInfo};
-use concord::{by_link, Http, Jitter, Json, Middleware, Next, Retry, Secret, Transport};
+use concord_api::error::{Class, Kind};
+use concord_api::http::Method;
+use concord_api::middleware::CallEnd;
+use concord_api::page::{Call as _, IntoItems};
+use concord_api::reqwest::{Request, Response};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{by_link, Http, Jitter, Json, Middleware, Next, Retry, Secret, Transport};
 use concord_testkit::{Script, Server};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -20,18 +20,18 @@ pub struct Problem {
     message: String,
 }
 
-concord::api! {
+concord_api::api! {
     pub client Files(token: Secret) {
         base "https://api.test/v1";
         headers { "authorization" = "Bearer {token}"; "x-team" = "blue"; "accept" = "*/*"; }
-        read concord::Text;
+        read concord_api::Text;
         problem Problem read Json;
 
         GET whole(owner: String) -> String { path "files/{owner}"; }
         HEAD exists(owner: String) { path "files/{owner}"; }
         POST store(text: String) -> String {
             path "files";
-            body concord::Body::new(text.clone(), "text/plain");
+            body concord_api::Body::new(text.clone(), "text/plain");
         }
         GET numbers(page?: u32) -> Vec<u32> {
             path "numbers";
@@ -72,7 +72,7 @@ thread_local! {
     static OTHER: std::cell::RefCell<(Script, u32)> = Default::default();
 }
 
-concord::api! {
+concord_api::api! {
     pub client Prefixed(key: Secret) {
         base "https://api.test/v1/{key}";
         GET items() -> Vec<u32> {
@@ -210,7 +210,7 @@ impl<T: Transport> Transport for Wrapped<T> {
 /// that follow a redirect: such a client must not leave the origin.
 #[tokio::test]
 async fn the_default_headers_of_a_client_never_reach_another_origin() {
-    use concord::reqwest;
+    use concord_api::reqwest;
     let (api, other) = (Server::start().await, Server::start().await);
     let away = format!("{}/zip", other.url());
     let base = format!("{}/v1", api.url());
@@ -222,7 +222,7 @@ async fn the_default_headers_of_a_client_never_reach_another_origin() {
         )
     };
     let with = |name: &'static str| {
-        let mut headers = concord::http::HeaderMap::new();
+        let mut headers = concord_api::http::HeaderMap::new();
         headers.insert(name, "private".parse().unwrap());
         move |builder: reqwest::ClientBuilder| builder.no_proxy().default_headers(headers.clone())
     };
@@ -376,7 +376,7 @@ async fn an_attempt_whose_time_is_over_sends_nothing_more() {
             next.send(request, info).await
         }
     }
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.ok_text("late");
     let client = files(&script).with_middleware(Slow);
     let call = client.whole("me").with_attempt_timeout(secs(2));
@@ -531,7 +531,7 @@ async fn a_try_info_without_clocks_does_not_outlive_the_attempt() {
             next.send(request, info).await
         }
     }
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.ok_text("late");
     let client = files(&script).with_middleware(Blocks);
     let call = client
@@ -566,9 +566,13 @@ fn a_raw_body_outlives_the_runtime_of_its_call() {
         futures_util::stream::iter([Ok::<_, std::io::Error>("a")]),
         futures_util::stream::pending(),
     );
-    let body = Mutex::new(Some(concord::reqwest::Body::wrap_stream(pieces)));
-    let stalls =
-        concord::fake(move |_| Ok(concord::reply(200, body.lock().unwrap().take().unwrap())));
+    let body = Mutex::new(Some(concord_api::reqwest::Body::wrap_stream(pieces)));
+    let stalls = concord_api::fake(move |_| {
+        Ok(concord_api::reply(
+            200,
+            body.lock().unwrap().take().unwrap(),
+        ))
+    });
     let client = Files::new(TOKEN).with_transport(stalls);
     let first = runtime();
     let call = client.whole("me").with_idle_timeout(secs(5));
@@ -1075,7 +1079,7 @@ impl IntoItems for Empty {
         0
     }
 }
-concord::api! {
+concord_api::api! {
     client Endless {
         base "https://api.test";
         read Json;
@@ -1091,10 +1095,10 @@ concord::api! {
 async fn a_list_of_empty_pages_lets_other_tasks_run() {
     let count = Arc::new(Mutex::new(0_u32));
     let pages = count.clone();
-    let client = Endless::new().with_transport(concord::fake(move |_| {
+    let client = Endless::new().with_transport(concord_api::fake(move |_| {
         let mut pages = pages.lock().unwrap();
         *pages += 1;
-        Ok(concord::reply(200, format!("{{\"next\":{pages}}}")))
+        Ok(concord_api::reply(200, format!("{{\"next\":{pages}}}")))
     }));
     let mut items = client.list().pages().items();
     let turn = tokio::time::timeout(Duration::from_millis(20), items.try_next());

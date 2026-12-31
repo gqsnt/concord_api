@@ -4,12 +4,14 @@ mod common;
 
 use common::engine::*;
 use common::stream;
-use concord::error::Class;
-use concord::MIB;
+use concord_api::error::Class;
+use concord_api::MIB;
 use concord_testkit::Script;
 
 /// The first error of the pages, as its printed line; then the pages must be over.
-async fn first_line<T: Send, E: Send>(mut pages: concord::Pages<T, E>) -> Result<String, String> {
+async fn first_line<T: Send, E: Send>(
+    mut pages: concord_api::Pages<T, E>,
+) -> Result<String, String> {
     loop {
         match pages.try_next().await {
             Ok(Some(_)) => continue,
@@ -31,7 +33,7 @@ fn text<T, E, F>(row: &'static str, expected: &'static str, make: F) -> Cell
 where
     T: Send + 'static,
     E: Send + 'static,
-    F: std::future::Future<Output = concord::Pages<T, E>> + Send + 'static,
+    F: std::future::Future<Output = concord_api::Pages<T, E>> + Send + 'static,
 {
     check_text(row, expected, async move { first_line(make.await).await })
 }
@@ -99,7 +101,7 @@ async fn the_texts_that_pages_can_produce() {
         "A body that is a one-shot stream, sent a second time",
         "build error: the one-shot body stream cannot be used in this request, in shapes.streamed",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             script
                 .answer(200)
                 .read_upload()
@@ -125,7 +127,7 @@ async fn the_texts_that_pages_can_produce() {
         "A status with no arm, not a 2xx",
         "refused: status 404, in feed.list",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             give(&script, FEED_MORE);
             script.answer(404);
             feed(&script).list().pages()
@@ -136,12 +138,12 @@ async fn the_texts_that_pages_can_produce() {
         "The same, after tries",
         "refused: status 429, in riot.matches.ids, after 3 attempts",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             for _ in 0..3 {
                 script.answer(429);
             }
             riot(&script)
-                .with_retry(concord::Retry::standard())
+                .with_retry(concord_api::Retry::standard())
                 .matches(clients::Europe)
                 .ids(clients::Puuid::from("p"))
                 .pages()
@@ -152,7 +154,7 @@ async fn the_texts_that_pages_can_produce() {
         "A body larger than its limit",
         "mismatch: status 200, the body exceeds the reader's size limit, in feed.list",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             script
                 .answer(200)
                 .header("content-type", "application/json")
@@ -166,7 +168,7 @@ async fn the_texts_that_pages_can_produce() {
         "A body that does not decode",
         "mismatch: status 200, data[0].name could not be decoded, in feed.list",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             give(
                 &script,
                 r#"{"data":[{"id":"a","name":5}],"next_cursor":null}"#,
@@ -179,7 +181,7 @@ async fn the_texts_that_pages_can_produce() {
         "A body that does not read, when its label was not the reader's either",
         "mismatch: status 200, the body could not be decoded (unexpected content type), in feed.list",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             script
                 .answer(200)
                 .header("content-type", "text/html")
@@ -192,7 +194,7 @@ async fn the_texts_that_pages_can_produce() {
         "A Mismatch at the root with the reader's label",
         "mismatch: status 200, the body could not be decoded, in feed.list",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             give(&script, "<html></html>");
             feed(&script).list().pages()
         },
@@ -202,7 +204,7 @@ async fn the_texts_that_pages_can_produce() {
         "A body that breaks or ends early",
         "transport error: the response body could not be read after status 200, in feed.list",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             script
                 .answer(200)
                 .header("content-type", "application/json")
@@ -216,7 +218,7 @@ async fn the_texts_that_pages_can_produce() {
         "A pager that refuses a page",
         "mismatch: status 200, the next page cannot be requested, in shapes.guarded",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             give(&script, r#"{"items":[],"more":true}"#);
             shapes(&script).guarded("pk").pages()
         },
@@ -226,7 +228,7 @@ async fn the_texts_that_pages_can_produce() {
         "A pager that asks for the request that was just sent",
         "mismatch: status 200, the next page cannot be requested, in feed.list",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             give(&script, FEED_MORE);
             give(&script, FEED_MORE);
             feed(&script).list().pages()
@@ -237,7 +239,7 @@ async fn the_texts_that_pages_can_produce() {
         "A pager that fails with the API's problem",
         "refused: status 200, in shapes.guarded",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             give(
                 &script,
                 r#"{"items":[],"refusal":{"code":"stop","message":"no"}}"#,
@@ -250,7 +252,7 @@ async fn the_texts_that_pages_can_produce() {
         "A page that leaves the origin of the first request",
         "build error: the URL leaves the origin of the call, in shapes.roaming",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             give(&script, r#"{"items":[],"next":"other"}"#);
             shapes(&script).roaming("first").pages()
         },
@@ -332,7 +334,7 @@ async fn timeout_empty_body_and_base_messages_through_pages() {
         "A body of no bytes that the reader refuses",
         "mismatch: status 204, the body is empty, in feed.list",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             script.answer(204);
             feed(&script).list().pages()
         },
@@ -342,7 +344,7 @@ async fn timeout_empty_body_and_base_messages_through_pages() {
         "A body that was silent after its head",
         "transport error: no body data for 30 s after status 200 (with_idle_timeout changes it), in feed.list",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             script
                 .answer(200)
                 .header("content-type", "application/json")
@@ -358,7 +360,7 @@ async fn timeout_empty_body_and_base_messages_through_pages() {
 #[tokio::test]
 async fn a_connection_that_was_refused_ends_the_pages() {
     let (_bound, port) = refusing_port();
-    let http = concord::Http::with(|builder| builder.no_proxy()).unwrap();
+    let http = concord_api::Http::with(|builder| builder.no_proxy()).unwrap();
     let pages = clients::Feed::new()
         .with_transport(http)
         .with_base(format!("http://127.0.0.1:{port}"))

@@ -1,9 +1,9 @@
 use apis::github::*;
-use concord::auth::{
+use concord_api::auth::{
     after_401, CredentialStore, Exchange, RenewalError, Rotating, RotationDriver, RotationError,
     Stored, TokenPair,
 };
-use concord::{Base, Retry, Secret};
+use concord_api::{Base, Retry, Secret};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};

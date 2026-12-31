@@ -103,7 +103,7 @@ impl Compiler {
 
 fn public_rule_names(text: &str) -> String {
     text.replace("concord_core::call::", "")
-        .replace("concord::call::", "")
+        .replace("concord_api::call::", "")
         .replace("client::gate::", "")
         .replace("gate::", "")
 }
@@ -167,13 +167,13 @@ fn only_the_description_grants_call_capabilities() -> io::Result<()> {
         ),
         (
             "conditional_preparation_through_page_trait",
-            "fn probe<C: concord::page::Call>(call: C) { let _ = call.prepare().unwrap().conditional(); } fn use_post() { probe(Gate::new().post()); }",
+            "fn probe<C: concord_api::page::Call>(call: C) { let _ = call.prepare().unwrap().conditional(); } fn use_post() { probe(Gate::new().post()); }",
             "error[E0599]",
             "prepare",
         ),
         (
             "grant_conditional_mode",
-            "impl concord::call::IsGetOrHead for <gate::Post as gate::Endpoint>::Conditional {}",
+            "impl concord_api::call::IsGetOrHead for <gate::Post as gate::Endpoint>::Conditional {}",
             "error[E0117]",
             "not defined in the current crate",
         ),
@@ -197,13 +197,13 @@ fn only_the_description_grants_call_capabilities() -> io::Result<()> {
         ),
         (
             "cross_slot_read",
-            "fn probe(slot: impl concord::page::Slot<gate::Call<gate::Plain>, Value = u32>) { let _ = slot.get(&Gate::new().paged()); }",
+            "fn probe(slot: impl concord_api::page::Slot<gate::Call<gate::Plain>, Value = u32>) { let _ = slot.get(&Gate::new().paged()); }",
             "error[E0308]",
             "Call<Paged,",
         ),
         (
             "cross_slot_write",
-            "fn probe(slot: impl concord::page::Slot<gate::Call<gate::Plain>, Value = u32>) { let _ = slot.set(Gate::new().paged(), 2); }",
+            "fn probe(slot: impl concord_api::page::Slot<gate::Call<gate::Plain>, Value = u32>) { let _ = slot.set(Gate::new().paged(), 2); }",
             "error[E0308]",
             "Call<Paged,",
         ),
@@ -223,16 +223,16 @@ fn only_the_description_grants_call_capabilities() -> io::Result<()> {
     for (name, attempt) in [
         (
             "concrete_slot_get",
-            "let _ = concord::page::Slot::get(&cursor, &plain);",
+            "let _ = concord_api::page::Slot::get(&cursor, &plain);",
         ),
         (
             "concrete_slot_set",
-            "let _ = concord::page::Slot::set(&cursor, plain, 2);",
+            "let _ = concord_api::page::Slot::set(&cursor, plain, 2);",
         ),
     ] {
         let pager =
             format!("move |call, _| {{ let plain = Gate::new().plain(1); {attempt} Some(call) }}");
-        let source = CLIENT.replace("concord::by_offset(cursor)", &pager);
+        let source = CLIENT.replace("concord_api::by_offset(cursor)", &pager);
         assert!(!source.contains("__"));
         let output = compiler.compile(name, &source, false)?;
         let text = stderr(&output);
@@ -323,7 +323,9 @@ fn rule_diagnostics_explain_the_remedy_at_the_call_site() -> io::Result<()> {
             if output.status.success()
                 || !missing.is_empty()
                 || text.contains("__")
-                || text.lines().any(|line| line.contains("| / concord::api!"))
+                || text
+                    .lines()
+                    .any(|line| line.contains("| / concord_api::api!"))
                 || !primary.is_some_and(|line| line.contains(&format!(".rs:{expected_line}:")))
             {
                 violations.push(format!("{name} ({context}), missing {missing:?}\n{text}"));
@@ -397,7 +399,7 @@ fn discarded_calls_give_the_text_for_each_operation() -> io::Result<()> {
     let config = compiler.compile(
         "unused_configuration",
         r#"#![deny(unused_must_use)]
-        concord::api! {
+        concord_api::api! {
             client Config {
                 base "https://settings.test";
                 scope group(limit?: u32) { query { limit; } GET list(); }
@@ -434,10 +436,10 @@ const ATTRIBUTES: &str = r#"
 #[cfg(feature = "extra")]
 pub type FeatureInput = u32;
 
-concord::api! {
+concord_api::api! {
     pub client Attributed {
         base "https://attributes.test";
-        read concord::Json;
+        read concord_api::Json;
         GET visible(visible_option?: u32) { query { visible_option; } }
 
         #[deprecated(note = "use visible instead")]
@@ -449,7 +451,7 @@ concord::api! {
         #[cfg(feature = "extra")]
         GET feature_endpoint(feature_option?: FeatureInput) -> Vec<u32> {
             query { feature_option; }
-            paginate concord::by_offset(feature_option);
+            paginate concord_api::by_offset(feature_option);
         }
     }
 }
@@ -573,7 +575,7 @@ fn cfg_removes_the_endpoint_type_factory_and_setters() -> io::Result<()> {
 const RIOT_DOCS: &str = r#"
 pub type Count = u32;
 
-concord::api! {
+concord_api::api! {
     pub client Riot {
         base "https://riot.test";
         scope champion_mastery {
@@ -746,25 +748,31 @@ fn renamed_facade_compiles_and_documents_without_the_default_extern() -> io::Res
     fs::write(
         &path,
         r#"
-        http_api::api! {
+        concord::api! {
             pub client Renamed {
-                crate http_api;
+                crate concord;
                 base "https://rename.test";
-                read http_api::Json;
+                read concord::Json;
                 pub(crate) scope admin { pub(crate) GET audit(); }
                 GET records(id: u32) -> u32 { path "{id}"; }
+            }
+        }
+        pub mod extra {
+            crate::renamed::extend! {
+                GET details() -> u32 { path "details"; }
             }
         }
         pub async fn run() -> renamed::Result<u32> {
             let client = Renamed::new();
             let _ = client.admin().audit();
+            let _: renamed::Call<extra::renamed::Details> = client.details();
             client.records(42).await
         }
     "#,
     )?;
     for (tool, default) in [("RUSTC", "rustc"), ("RUSTDOC", "rustdoc")] {
         let mut command = Command::new(std::env::var_os(tool).unwrap_or_else(|| default.into()));
-        facade::Facade::get().link_as(&mut command, "http_api");
+        facade::Facade::get().link_as(&mut command, "concord");
         let output = command
             .args(["--edition=2021", "--crate-type=rlib", "-Dwarnings", "-o"])
             .arg(compiler.directory.join(if tool == "RUSTC" {

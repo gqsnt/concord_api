@@ -177,7 +177,7 @@ name = "authored_type_names"
 version = "0.0.0"
 edition = "2021"
 [dependencies]
-concord = {{ package = "concord-api", path = {:?} }}
+concord-api = {{ path = {:?} }}
 [workspace]
 "#,
                 repo.join("concord-api")

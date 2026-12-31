@@ -1,7 +1,7 @@
 //! Offset and numbered pagination.
 
-use concord::page::IntoItems;
-use concord::{Error, Json};
+use concord_api::page::IntoItems;
+use concord_api::{Error, Json};
 use concord_extras::page::{by_offset_limit, by_offset_total, by_page};
 use concord_testkit::Script;
 use futures_util::TryStreamExt;
@@ -25,7 +25,7 @@ impl IntoItems for TotalPage {
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Catalog {
         base "https://catalog.test";
         read Json;

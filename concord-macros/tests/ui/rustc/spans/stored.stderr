@@ -4,7 +4,7 @@ error[E0277]: the trait bound `Unique: Clone` is not satisfied
 5 |         POST save(id: u32, name: Unique, other: std::rc::Rc<String>) {
   |                                  ^^^^^^ the trait `Clone` is not implemented for `Unique`
   |
-note: required by a bound in `concord::__private::StoredType::Value`
+note: required by a bound in `concord_api::__private::StoredType::Value`
  --> $WORKSPACE/concord-core/src/__private/data.rs
   |
   | pub trait StoredType<const N: usize> {
@@ -24,7 +24,7 @@ error[E0277]: `Rc<String>` cannot be shared between threads safely
   |                                                 ^^^^^^^^^^^^^^^^^^^ `Rc<String>` cannot be shared between threads safely
   |
   = help: the trait `Sync` is not implemented for `Rc<String>`
-note: required by a bound in `concord::__private::StoredType::Value`
+note: required by a bound in `concord_api::__private::StoredType::Value`
  --> $WORKSPACE/concord-core/src/__private/data.rs
   |
   | pub trait StoredType<const N: usize> {
@@ -39,7 +39,7 @@ error[E0277]: `Rc<String>` cannot be sent between threads safely
   |                                                 ^^^^^^^^^^^^^^^^^^^ `Rc<String>` cannot be sent between threads safely
   |
   = help: the trait `Send` is not implemented for `Rc<String>`
-note: required by a bound in `concord::__private::StoredType::Value`
+note: required by a bound in `concord_api::__private::StoredType::Value`
  --> $WORKSPACE/concord-core/src/__private/data.rs
   |
   | pub trait StoredType<const N: usize> {

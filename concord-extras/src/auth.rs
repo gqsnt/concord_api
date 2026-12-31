@@ -33,25 +33,25 @@
 //! polls. In both cases the application supplies the token protocol and the store.
 //!
 //! ```no_run
-//! use concord::auth::{AccessToken, Renewed, after_401};
-//! use concord::{Base, Json, Retry, Secret, Text};
+//! use concord_api::auth::{AccessToken, Renewed, after_401};
+//! use concord_api::{Base, Json, Retry, Secret, Text};
 //! use serde::Deserialize;
 //! use std::time::Duration;
 //!
 //! #[derive(Deserialize)]
 //! struct TokenReply { access_token: String, expires_in: u64 }
-//! concord::api! {
+//! concord_api::api! {
 //!     client Tokens(key: Secret) {
 //!         base "https://identity.example.test";
 //!         headers { "authorization" = key; }
 //!         POST issue() -> TokenReply {
 //!             path "token";
-//!             body concord::body::form(&[("grant_type", "client_credentials")]);
+//!             body concord_api::body::form(&[("grant_type", "client_credentials")]);
 //!             read Json;
 //!         }
 //!     }
 //! }
-//! concord::api! {
+//! concord_api::api! {
 //!     client Documents {
 //!         base "https://documents.example.test/v2";
 //!         GET title() -> String { path "title"; read Text; }
@@ -115,10 +115,10 @@ pub use rotating::{
 /// of one clone changes every clone. The expiry is copied.
 ///
 /// ```no_run
-/// let token = concord::auth::AccessToken::expires_in("token", std::time::Duration::from_secs(300))?;
+/// let token = concord_api::auth::AccessToken::expires_in("token", std::time::Duration::from_secs(300))?;
 /// let saved_value = token.value().clone();
 /// let saved_expiry = std::time::SystemTime::now().checked_add(token.remaining());
-/// # Ok::<(), concord::auth::RenewalError>(())
+/// # Ok::<(), concord_api::auth::RenewalError>(())
 /// ```
 #[derive(Clone)]
 pub struct AccessToken {
@@ -135,8 +135,8 @@ impl AccessToken {
     /// be represented.
     ///
     /// ```no_run
-    /// let token = concord::auth::AccessToken::expires_in("token", std::time::Duration::from_secs(300))?;
-    /// # Ok::<(), concord::auth::RenewalError>(())
+    /// let token = concord_api::auth::AccessToken::expires_in("token", std::time::Duration::from_secs(300))?;
+    /// # Ok::<(), concord_api::auth::RenewalError>(())
     /// ```
     #[must_use = "use the returned token or handle the error"]
     pub fn expires_in(value: impl Into<Secret>, lifetime: Duration) -> Result<Self, RenewalError> {
@@ -155,7 +155,7 @@ impl AccessToken {
     /// Returns the secret value, without a scheme such as `Bearer`.
     ///
     /// ```no_run
-    /// fn save(token: &concord::auth::AccessToken) -> concord::Secret { token.value().clone() }
+    /// fn save(token: &concord_api::auth::AccessToken) -> concord_api::Secret { token.value().clone() }
     /// ```
     pub fn value(&self) -> &Secret {
         &self.value
@@ -164,7 +164,7 @@ impl AccessToken {
     /// Returns the remaining lifetime, or zero once the token has expired.
     ///
     /// ```no_run
-    /// fn expired(token: &concord::auth::AccessToken) -> bool { token.remaining().is_zero() }
+    /// fn expired(token: &concord_api::auth::AccessToken) -> bool { token.remaining().is_zero() }
     /// ```
     pub fn remaining(&self) -> Duration {
         self.expires_at.saturating_duration_since(Instant::now())
@@ -193,12 +193,12 @@ impl fmt::Debug for AccessToken {
 /// A call to the API returns this error directly as the source of its transport error:
 ///
 /// ```no_run
-/// use concord::auth::RenewalError;
+/// use concord_api::auth::RenewalError;
 /// use std::error::Error as _;
-/// fn inspect<P: 'static>(err: &concord::Error<P>) {
+/// fn inspect<P: 'static>(err: &concord_api::Error<P>) {
 ///     let renewal = RenewalError::find(err);
 ///     if let Some(renewal) = renewal {
-///         let token_endpoint = renewal.source().and_then(|s| s.downcast_ref::<concord::Error<()>>());
+///         let token_endpoint = renewal.source().and_then(|s| s.downcast_ref::<concord_api::Error<()>>());
 ///     }
 /// }
 /// ```
@@ -233,15 +233,15 @@ impl RenewalError {
     /// Returns `None` when there is none, also when the chain is cyclic.
     ///
     /// ```no_run
-    /// use concord::auth::{RenewalError, Renewed};
+    /// use concord_api::auth::{RenewalError, Renewed};
     /// use std::error::Error as _;
-    /// concord::api! {
+    /// concord_api::api! {
     ///     client Documents {
     ///         base "https://documents.example.test";
-    ///         GET title() -> String { path "title"; read concord::Text; }
+    ///         GET title() -> String { path "title"; read concord_api::Text; }
     ///     }
     /// }
-    /// async fn title(auth: Renewed) -> Result<String, concord::Error> {
+    /// async fn title(auth: Renewed) -> Result<String, concord_api::Error> {
     ///     let result = Documents::new().with_middleware(auth).title().await;
     ///     if let Err(error) = &result {
     ///         if let Some(renewal) = RenewalError::find(error) {
@@ -278,7 +278,7 @@ impl RenewalError {
     /// Wraps an error of the author's as `Failed`: a shared cause, never printed.
     ///
     /// ```no_run
-    /// let error = concord::auth::RenewalError::failed(std::io::Error::other("renewal failed"));
+    /// let error = concord_api::auth::RenewalError::failed(std::io::Error::other("renewal failed"));
     /// ```
     pub fn failed(cause: impl StdError + Send + Sync + 'static) -> Self {
         Self::Failed(Arc::new(cause))
@@ -314,7 +314,7 @@ impl RenewalError {
     /// outcome of the exchange.
     ///
     /// ```no_run
-    /// use concord::auth::{Exchange, RenewalError, TokenPair};
+    /// use concord_api::auth::{Exchange, RenewalError, TokenPair};
     /// async fn exchange(exchange: Exchange, offline: bool) -> Result<TokenPair, RenewalError> {
     ///     if offline {
     ///         // Checked before the call: the refresh token was never sent.
@@ -337,18 +337,18 @@ impl RenewalError {
     /// `true`, which covers two cases:
     ///
     /// - the request was blocked before it was sent (`error.class()` is
-    ///   `Some(Class::Blocked)`), as by a `concord::limit::Limit` that refuses to wait, or a
+    ///   `Some(Class::Blocked)`), as by a `concord_api::limit::Limit` that refuses to wait, or a
     ///   middleware layer or transport that refuses the request; a middleware layer or a
     ///   transport returns `blocked()` only when no request left during its call;
     /// - the transport states that no byte of the request was written or can still be written.
-    ///   `concord::Http`, the default one, does when it could make no connection: the host name
+    ///   `concord_api::Http`, the default one, does when it could make no connection: the host name
     ///   did not resolve, the connection was refused, the TLS handshake failed or the connect
     ///   timeout expired. A transport or middleware of your own does with
     ///   `TransportError::not_sent`.
     ///
     /// So a token endpoint that is down for a while costs a failed call and no authorization:
     /// with `Rotating`, the next call exchanges the same refresh token. Every other error of
-    /// `concord::Http`, such as a connection that broke after it was made, and every error of a
+    /// `concord_api::Http`, such as a connection that broke after it was made, and every error of a
     /// `reqwest::Client`, is `Failed`: the server may have read the request.
     ///
     /// Call or response timeouts, HTTP responses of any status, and errors after more
@@ -359,16 +359,16 @@ impl RenewalError {
     /// Use it in place of `?` on that call, not on a call made after it:
     ///
     /// ```no_run
-    /// # use concord::auth::{Exchange, RenewalError, TokenPair};
-    /// # use concord::Secret;
+    /// # use concord_api::auth::{Exchange, RenewalError, TokenPair};
+    /// # use concord_api::Secret;
     /// # #[derive(serde::Deserialize)] struct Reply { access_token: String, refresh_token: String, expires_in: u64 }
-    /// concord::api! {
+    /// concord_api::api! {
     ///     client Tokens {
     ///         base "https://identity.example.test";
     ///         POST refresh(refresh_token: Secret) -> Reply {
     ///             path "token";
-    ///             body concord::form { "grant_type" = "refresh_token"; refresh_token; }
-    ///             read concord::Json;
+    ///             body concord_api::form { "grant_type" = "refresh_token"; refresh_token; }
+    ///             read concord_api::Json;
     ///         }
     ///     }
     /// }
@@ -452,8 +452,8 @@ impl StdError for RenewalError {
 /// clone, `with_token` included, changes every clone. Configure it fully, then clone.
 ///
 /// ```no_run
-/// use concord::auth::{AccessToken, Renewed};
-/// let base: concord::Base = "https://api.example.test/v2".parse()?;
+/// use concord_api::auth::{AccessToken, Renewed};
+/// let base: concord_api::Base = "https://api.example.test/v2".parse()?;
 /// let auth = Renewed::new(&base, || async {
 ///     AccessToken::expires_in("token", std::time::Duration::from_secs(300))
 /// });
@@ -475,8 +475,8 @@ impl Renewed {
     /// the payload, and lets the next call renew again.
     ///
     /// ```no_run
-    /// # use concord::auth::{Renewed, AccessToken};
-    /// let base: concord::Base = "https://api.example.test".parse()?;
+    /// # use concord_api::auth::{Renewed, AccessToken};
+    /// let base: concord_api::Base = "https://api.example.test".parse()?;
     /// let auth = Renewed::new(&base, || async {
     ///     AccessToken::expires_in("token", std::time::Duration::from_secs(300))
     /// });
@@ -532,7 +532,7 @@ impl Renewed {
     /// renewal fails with `RenewalError::Expired`.
     ///
     /// ```no_run
-    /// fn configure(auth: concord::auth::Renewed) -> concord::auth::Renewed {
+    /// fn configure(auth: concord_api::auth::Renewed) -> concord_api::auth::Renewed {
     ///     auth.early_by(std::time::Duration::from_secs(20))
     /// }
     /// ```
@@ -547,7 +547,7 @@ impl Renewed {
     /// Zero fails with `InvalidPolicy` before any renewal.
     ///
     /// ```no_run
-    /// fn configure(auth: concord::auth::Renewed) -> concord::auth::Renewed {
+    /// fn configure(auth: concord_api::auth::Renewed) -> concord_api::auth::Renewed {
     ///     auth.renewal_timeout(std::time::Duration::from_secs(5))
     /// }
     /// ```
@@ -572,7 +572,7 @@ impl Renewed {
     /// the behaviour without it.
     ///
     /// ```no_run
-    /// # async fn start(auth: concord::auth::Renewed) {
+    /// # async fn start(auth: concord_api::auth::Renewed) {
     /// tokio::spawn(auth.driver());
     /// # }
     /// ```
@@ -591,8 +591,8 @@ impl Renewed {
     /// Returns `RenewalError::Expired` if the token has already expired; that is the only error.
     ///
     /// ```no_run
-    /// fn seed(auth: concord::auth::Renewed, token: concord::auth::AccessToken)
-    ///     -> Result<concord::auth::Renewed, concord::auth::RenewalError> { auth.with_token(token) }
+    /// fn seed(auth: concord_api::auth::Renewed, token: concord_api::auth::AccessToken)
+    ///     -> Result<concord_api::auth::Renewed, concord_api::auth::RenewalError> { auth.with_token(token) }
     /// ```
     #[must_use = "use the returned credential or handle the error"]
     pub fn with_token(self, first: AccessToken) -> Result<Self, RenewalError> {
@@ -616,7 +616,7 @@ impl Renewed {
     /// not used; the next call can renew again.
     ///
     /// ```no_run
-    /// fn configure(auth: concord::auth::Renewed) -> concord::auth::Renewed {
+    /// fn configure(auth: concord_api::auth::Renewed) -> concord_api::auth::Renewed {
     ///     auth.on_renewed(|token| { let expiry = std::time::SystemTime::now().checked_add(token.remaining()); })
     /// }
     /// ```
@@ -635,9 +635,9 @@ impl Renewed {
     /// of the renewal error.
     ///
     /// ```no_run
-    /// fn configure(auth: concord::auth::Renewed) -> concord::auth::Renewed {
-    ///     auth.header(concord::http::HeaderName::from_static("x-api-key"), |token| {
-    ///         concord::http::HeaderValue::from_str(&token.expose())
+    /// fn configure(auth: concord_api::auth::Renewed) -> concord_api::auth::Renewed {
+    ///     auth.header(concord_api::http::HeaderName::from_static("x-api-key"), |token| {
+    ///         concord_api::http::HeaderValue::from_str(&token.expose())
     ///     })
     /// }
     /// ```
@@ -711,7 +711,7 @@ impl Renewed {
     /// ```no_run
     /// #[derive(serde::Deserialize)]
     /// struct Envelope { ok: bool, error: Option<String> }
-    /// fn configure(auth: concord::auth::Renewed) -> concord::auth::Renewed {
+    /// fn configure(auth: concord_api::auth::Renewed) -> concord_api::auth::Renewed {
     ///     auth.rejected_when(|seen| {
     ///         seen.status() == 200
     ///             && serde_json::from_slice::<Envelope>(seen.body()).is_ok_and(|reply| {
@@ -802,7 +802,7 @@ impl Middleware for Renewed {
 /// mark a POST as safe to repeat; see [`replay_after_401`] for both.
 ///
 /// ```no_run
-/// use concord::{Retry, auth::after_401};
+/// use concord_api::{Retry, auth::after_401};
 /// let normal = Retry::<()>::standard().when(after_401);
 /// let recovery_only = Retry::<()>::none().tries(2).when(after_401);
 /// // Only when this API promises that 401 means the operation was not applied:
@@ -824,7 +824,7 @@ pub fn after_401<P>(tried: &Tried<'_, P>) -> Option<Duration> {
 /// sent again.
 ///
 /// ```no_run
-/// use concord::{Retry, auth::replay_after_401};
+/// use concord_api::{Retry, auth::replay_after_401};
 /// let retry = replay_after_401(Retry::<()>::standard());
 /// let replay_only = replay_after_401(Retry::<()>::none().tries(2));
 /// ```

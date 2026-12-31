@@ -4,9 +4,9 @@
 mod common;
 
 use common::engine::*;
-use concord::error::{Class, Kind};
-use concord::transport::{Transport, TransportError, TryInfo};
-use concord::{reqwest, Retry};
+use concord_api::error::{Class, Kind};
+use concord_api::transport::{Transport, TransportError, TryInfo};
+use concord_api::{reqwest, Retry};
 use concord_testkit::server::Server;
 use concord_testkit::Script;
 use http::HeaderValue;
@@ -66,9 +66,9 @@ async fn a_type_of_the_caller_is_a_transport() {
 
 #[tokio::test(start_paused = true)]
 async fn a_fake_gives_a_whole_answer() {
-    let fake = concord::fake(|request| {
+    let fake = concord_api::fake(|request| {
         assert_eq!(request.url().path(), "/api/tasks/7");
-        Ok(concord::reply_with(
+        Ok(concord_api::reply_with(
             200,
             &[("content-type", "application/json")],
             TASK,
@@ -77,7 +77,7 @@ async fn a_fake_gives_a_whole_answer() {
     let task = success(clients::Tasks::new().with_transport(fake).get(7).await);
     assert_eq!(task.id, 7);
 
-    let fake = concord::fake(|_| Ok(concord::reply(404, "gone")));
+    let fake = concord_api::fake(|_| Ok(concord_api::reply(404, "gone")));
     let error = failure(clients::Tasks::new().with_transport(fake).get(7).await);
     assert!(error.is_status(404));
     assert_eq!(error.body(), Some(&b"gone"[..]));
@@ -85,7 +85,7 @@ async fn a_fake_gives_a_whole_answer() {
 
 #[tokio::test(start_paused = true)]
 async fn a_fake_gives_a_failure_before_any_head() {
-    let fake = concord::fake(|_| Err(TransportError::connect()));
+    let fake = concord_api::fake(|_| Err(TransportError::connect()));
     let error = failure(clients::Tasks::new().with_transport(fake).get(7).await);
     assert_eq!(error.kind(), Kind::Transport);
     assert_eq!(error.class(), Some(Class::Connect));
@@ -112,9 +112,9 @@ async fn a_fake_gives_a_body_in_pieces_where_a_piece_fails_or_never_comes() {
         })
         .await,
     ));
-    let fake = concord::fake(move |_| {
+    let fake = concord_api::fake(move |_| {
         let body = body.lock().unwrap().take().expect("one try");
-        Ok(concord::reply(200, body))
+        Ok(concord_api::reply(200, body))
     });
     let error = failure(clients::Tasks::new().with_transport(fake).get(7).await);
     assert_eq!(error.class(), Some(Class::Body));
@@ -126,9 +126,9 @@ async fn a_fake_gives_a_body_in_pieces_where_a_piece_fails_or_never_comes() {
         })
         .await,
     ));
-    let fake = concord::fake(move |_| {
+    let fake = concord_api::fake(move |_| {
         let body = body.lock().unwrap().take().expect("one try");
-        Ok(concord::reply(200, body))
+        Ok(concord_api::reply(200, body))
     });
     let start = Instant::now();
     let error = failure(clients::Tasks::new().with_transport(fake).get(7).await);
@@ -302,7 +302,7 @@ async fn try_info_names_the_endpoint_as_an_error_prints_it_and_counts_from_1() {
 
 #[tokio::test(start_paused = true)]
 async fn blocked_is_a_failure_of_class_blocked_and_the_result() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.fail(TransportError::blocked());
     script.answer(200);
 
@@ -417,12 +417,12 @@ fn task_url() -> String {
 #[derive(Clone, Default)]
 struct SeesUrls(std::sync::Arc<Mutex<Vec<(String, String)>>>);
 
-impl concord::Middleware for SeesUrls {
+impl concord_api::Middleware for SeesUrls {
     async fn handle(
         &self,
         request: reqwest::Request,
         info: TryInfo,
-        next: concord::Next<'_>,
+        next: concord_api::Next<'_>,
     ) -> Result<reqwest::Response, TransportError> {
         let sent = request.url().to_string();
         let answer = next.send(request, info).await?;
@@ -439,8 +439,8 @@ async fn a_middleware_sees_the_request_url_on_an_answer_that_has_none() {
     // "an answer with no URL of its own, as a transport of the caller, a `fake` or a
     // `tower` service makes it from an `http::Response`, is taken to come from the URL of
     // its request". A middleware gets the answer of `next.send` with that URL already.
-    let fake = concord::fake(|_| {
-        Ok(concord::reply_with(
+    let fake = concord_api::fake(|_| {
+        Ok(concord_api::reply_with(
             200,
             &[("content-type", "application/json")],
             TASK,
@@ -483,7 +483,7 @@ async fn an_answer_whose_url_only_looks_like_the_placeholder_keeps_it() {
         "https://tasks.example.com/elsewhere",
     ] {
         let url: reqwest::Url = own.parse().expect("a URL");
-        let fake = concord::fake(move |_| {
+        let fake = concord_api::fake(move |_| {
             let answer = http::Response::builder()
                 .status(200)
                 .url(url.clone())
@@ -506,7 +506,7 @@ async fn an_answer_whose_url_only_looks_like_the_placeholder_keeps_it() {
     }
 
     // The placeholder itself is no URL of its own.
-    let fake = concord::fake(|_| Ok(concord::reply(200, "")));
+    let fake = concord_api::fake(|_| Ok(concord_api::reply(200, "")));
     let response = success(
         clients::Tasks::new()
             .with_transport(fake)

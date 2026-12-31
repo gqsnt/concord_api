@@ -37,12 +37,12 @@ struct Part {
 /// Match failures with a fallback arm, so that future causes remain compatible.
 ///
 /// ```compile_fail
-/// # mod concord { pub use concord_extras::MultipartError; }
-/// fn exhaustive(error: concord::MultipartError) {
+/// # mod concord_api { pub use concord_extras::MultipartError; }
+/// fn exhaustive(error: concord_api::MultipartError) {
 ///     match error {
-///         concord::MultipartError::Name => (),
-///         concord::MultipartError::ContentType(_) => (),
-///         concord::MultipartError::Randomness => (),
+///         concord_api::MultipartError::Name => (),
+///         concord_api::MultipartError::ContentType(_) => (),
+///         concord_api::MultipartError::Randomness => (),
 ///     }
 /// }
 /// ```
@@ -69,8 +69,8 @@ impl MultipartError {
     /// Finds a `MultipartError` in this error or its chain of sources.
     ///
     /// ```no_run
-    /// fn inspect(error: &concord::Error) {
-    ///     if let Some(concord::MultipartError::ContentType(_)) = concord::MultipartError::find(error) {
+    /// fn inspect(error: &concord_api::Error) {
+    ///     if let Some(concord_api::MultipartError::ContentType(_)) = concord_api::MultipartError::find(error) {
     ///         // A content type given to `file` is not a valid header value.
     ///     }
     /// }
@@ -101,8 +101,8 @@ impl Multipart {
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # mod concord { pub use concord_extras::multipart; }
-    /// concord::multipart().text("a", "b");
+    /// # mod concord_api { pub use concord_extras::multipart; }
+    /// concord_api::multipart().text("a", "b");
     /// ```
     #[must_use]
     pub fn text(mut self, name: &str, value: impl ToString) -> Self {
@@ -123,8 +123,8 @@ impl Multipart {
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # mod concord { pub use concord_extras::multipart; }
-    /// concord::multipart().file("f", "x", "text/plain", "body");
+    /// # mod concord_api { pub use concord_extras::multipart; }
+    /// concord_api::multipart().file("f", "x", "text/plain", "body");
     /// ```
     #[must_use]
     pub fn file(

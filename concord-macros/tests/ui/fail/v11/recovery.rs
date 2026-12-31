@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     pub client Api {
         base "https://example.test";
         GET first();

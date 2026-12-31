@@ -7,11 +7,11 @@ mod types;
 pub use support::*;
 pub use types::*;
 
-use concord::read::Stream;
-use concord::{json, Binary, ByteStream, Json, Secret};
+use concord_api::read::Stream;
+use concord_api::{json, Binary, ByteStream, Json, Secret};
 use std::time::Duration;
 
-concord::api! {
+concord_api::api! {
     /// The Telegram Bot API: messages, files, and updates by long poll or by webhook.
     pub client Telegram(token: Secret) {
         base "https://api.telegram.org/bot{token}";

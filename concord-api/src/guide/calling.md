@@ -4,10 +4,10 @@ One level of the tree is one method call. Required inputs are its arguments, opt
 setters with the same name, and `.await` sends the request.
 
 ```rust,no_run
-# use concord::{by_link, Json, Secret};
+# use concord_api::{by_link, Json, Secret};
 # #[derive(serde::Deserialize)] pub struct Repository { pub stargazers_count: u64 }
 # #[derive(serde::Deserialize)] pub struct Issue { pub number: u64, pub title: String }
-# concord::api! { pub client Github(user_agent: String, token?: Secret) {
+# concord_api::api! { pub client Github(user_agent: String, token?: Secret) {
 #     base "https://api.github.com"; read Json;
 #     headers { "user-agent" = user_agent; "authorization" = "Bearer {token}"; }
 #     scope repo(owner: String, name: String) { path "repos/{owner}/{name}";
@@ -61,9 +61,9 @@ A setting on a call replaces the client's for that call.
 `.await` returns the endpoint's type. Other methods return more, or less:
 
 ```rust,no_run
-# use concord::Json;
+# use concord_api::Json;
 # #[derive(serde::Deserialize)] pub struct Repository { pub stargazers_count: u64 }
-# concord::api! { pub client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { pub client Github { base "https://api.github.com"; read Json;
 #     scope repo(owner: String, name: String) { path "repos/{owner}/{name}";
 #         GET get() -> Repository; } } }
 # async fn example(rust: github::Repo) -> github::Result<()> {
@@ -91,8 +91,8 @@ follows no redirect, resends nothing on its own, and leaves bodies compressed. A
 
 ```rust
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-# concord::api! { client Github { base "https://api.github.com"; GET ping() { path "zen"; } } }
-let http = concord::Http::with(|builder| builder.user_agent("my-app").https_only(true))?;
+# concord_api::api! { client Github { base "https://api.github.com"; GET ping() { path "zen"; } } }
+let http = concord_api::Http::with(|builder| builder.user_agent("my-app").https_only(true))?;
 
 let github = Github::new().with_transport(http.clone()); // clients can share one connection pool
 # let _ = github; Ok(()) }

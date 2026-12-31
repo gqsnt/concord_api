@@ -48,7 +48,7 @@ proptest = { version = "1.12", default-features = false, features = ["std"] }
 serde_json.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 # Rustdoc examples use the same facade and macro as applications.
-concord = { package = "concord-api", path = "../concord-api", default-features = false, features = ["json", "form", "auth", "rotating", "sign", "limit", "multipart", "gzip-body"] }
+concord-api = { path = "../concord-api", default-features = false, features = ["json", "form", "auth", "rotating", "sign", "limit", "multipart", "gzip-body"] }
 
 [features]
 default = ["json", "form"]

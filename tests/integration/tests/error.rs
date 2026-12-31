@@ -5,10 +5,10 @@ mod common;
 
 use common::engine::*;
 use common::stream;
-use concord::error::{Class, Kept, Kind};
-use concord::page::Call as _;
-use concord::transport::TransportError;
-use concord::Retry;
+use concord_api::error::{Class, Kept, Kind};
+use concord_api::page::Call as _;
+use concord_api::transport::TransportError;
+use concord_api::Retry;
 use concord_testkit::Script;
 
 /// The texts of an error and of every source below it, joined.
@@ -148,7 +148,7 @@ async fn an_error_that_concord_makes_has_no_source() {
 #[tokio::test]
 async fn the_source_of_a_failure_of_the_http_library_holds_no_url() {
     let (_bound, port) = refusing_port();
-    let http = concord::Http::with(|builder| builder.no_proxy()).unwrap();
+    let http = concord_api::Http::with(|builder| builder.no_proxy()).unwrap();
 
     let error = failure(
         clients::Tasks::new()
@@ -220,7 +220,7 @@ async fn map_problem_keeps_everything_but_the_problem() {
 fn a_reqwest_error_about_a_status_keeps_no_source() {
     // "A `reqwest` error that is about a status or about decoding keeps no
     // source." Its text holds the reason phrase of the answer.
-    let library = concord::reply(418, "").error_for_status().unwrap_err();
+    let library = concord_api::reply(418, "").error_for_status().unwrap_err();
     assert!(library.is_status());
     let failure = TransportError::from(library);
     assert!(std::error::Error::source(&failure).is_none());
@@ -229,8 +229,8 @@ fn a_reqwest_error_about_a_status_keeps_no_source() {
 #[tokio::test(start_paused = true)]
 async fn through_a_call_a_reqwest_error_about_a_status_keeps_no_source() {
     // The same, as a transport of the caller's own gives it with `?`.
-    let fake = concord::fake(|_| {
-        let library = concord::reply(418, "").error_for_status().unwrap_err();
+    let fake = concord_api::fake(|_| {
+        let library = concord_api::reply(418, "").error_for_status().unwrap_err();
         Err(TransportError::from(library))
     });
     let error = failure(clients::Tasks::new().with_transport(fake).get(7).await);
@@ -253,7 +253,7 @@ async fn through_a_call_a_reqwest_error_about_a_status_keeps_no_source() {
 fn text<T: Send + 'static>(
     row: &'static str,
     expected: &'static str,
-    send: impl std::future::Future<Output = Result<T, concord::Error>> + Send + 'static,
+    send: impl std::future::Future<Output = Result<T, concord_api::Error>> + Send + 'static,
 ) -> Cell {
     cell(row, "printed text", async move {
         match send.await {
@@ -270,7 +270,7 @@ fn text<T: Send + 'static>(
 fn riot_text<T: Send + 'static>(
     row: &'static str,
     expected: &'static str,
-    send: impl std::future::Future<Output = Result<T, concord::Error<clients::RiotProblem>>>
+    send: impl std::future::Future<Output = Result<T, concord_api::Error<clients::RiotProblem>>>
         + Send
         + 'static,
 ) -> Cell {
@@ -331,7 +331,7 @@ async fn the_texts_of_messages_section_2() {
         "A body that is a one-shot stream, sent a second time",
         "printed text",
         async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             script.answer(200).read_upload();
             script.answer(200).read_upload();
             let call = files(&script).upload("a.bin", stream("abc"));
@@ -400,7 +400,7 @@ async fn the_texts_of_messages_section_2() {
             let script = Script::new();
             script
                 .answer(200)
-                .declare_length(10 * concord::MIB as u64 + 1)
+                .declare_length(10 * concord_api::MIB as u64 + 1)
                 .stall();
             let line = failure(tasks(&script).get(7).await).to_string();
             check(
@@ -449,7 +449,7 @@ async fn the_texts_of_messages_section_2() {
             script.answer(200).body("a").cut();
             let mut stream = success(files(&script).download(clients::FileId::from("f")).await);
             let _ = stream.try_next().await;
-            // "`ByteStream::try_next()` gives a `concord::read::StreamError`".
+            // "`ByteStream::try_next()` gives a `concord_api::read::StreamError`".
             let line = stream_failure(stream.try_next().await).to_string();
             check(
                 line == "transport error: the response body could not be read after status 200, in files.download",
@@ -537,7 +537,7 @@ async fn the_texts_of_messages_section_2() {
 #[tokio::test]
 async fn a_connection_that_was_refused() {
     let (_bound, port) = refusing_port();
-    let http = concord::Http::with(|builder| builder.no_proxy()).unwrap();
+    let http = concord_api::Http::with(|builder| builder.no_proxy()).unwrap();
 
     let error = failure(
         clients::Tasks::new()
@@ -600,7 +600,7 @@ async fn debug_shows_the_names_and_needs_no_bound_on_the_problem() {
     struct NoDebug;
     let script = Script::new();
     script.answer(404).body("body-value-77e0");
-    let error: concord::Error<NoDebug> =
+    let error: concord_api::Error<NoDebug> =
         failure(tasks(&script).get(7).await).map_problem(|()| NoDebug);
 
     let debug = format!("{error:?}");
@@ -629,13 +629,13 @@ struct LooksLikeEntries(std::collections::BTreeMap<String, serde_json::Value>);
 
 /// `POST tasks.create` with `body json { filters; }`, written as the macro writes a body of
 /// entries (as the shared client writes `files.search`), with `filters` this value.
-fn body_of_entries<T: serde::Serialize>(filters: &T) -> concord::Error {
-    use concord::__private::{AdaptValue as _, ValueRef};
+fn body_of_entries<T: serde::Serialize>(filters: &T) -> concord_api::Error {
+    use concord_api::__private::{AdaptValue as _, ValueRef};
     let value = ValueRef(filters);
-    let mut entries = concord::body::Entries::new();
+    let mut entries = concord_api::body::Entries::new();
     entries.__push("filters", (&value).adapt());
     let mut draft = common::draft(http::Method::POST, "https://tasks.example.com/api/tasks");
-    draft.body(concord::json(entries));
+    draft.body(concord_api::json(entries));
     match common::finish(draft, "tasks.create") {
         Ok(_) => panic!("a value nested 200 deep is written"),
         Err(error) => error,
@@ -711,7 +711,7 @@ async fn a_clock_length_prints_its_decimal_part() {
 #[tokio::test(start_paused = true)]
 async fn the_reason_of_an_arm_is_never_printed() {
     // "Never text that came from the author's or the caller's code." `shapes.create`:
-    // `3xx => Err(concord::mismatch("a redirect is not a receipt"))?`. The reason is behind
+    // `3xx => Err(concord_api::mismatch("a redirect is not a receipt"))?`. The reason is behind
     // `reason()` and `details()` only.
     let script = Script::new();
     script.answer(302).header("location", "/elsewhere");
@@ -823,7 +823,7 @@ impl std::error::Error for Outer {
 #[tokio::test(start_paused = true)]
 async fn details_prints_every_cause_of_the_chain() {
     // "the `source()` error with its own chain".
-    let fake = concord::fake(|_| {
+    let fake = concord_api::fake(|_| {
         Err(TransportError::new(Class::Other)
             .with_source(Outer(std::io::Error::other("inner-cause-9b2"))))
     });
@@ -875,11 +875,11 @@ async fn the_name_of_an_endpoint_is_the_tree_joined_with_dots() {
 #[test]
 fn an_error_is_one_pointer_wide() {
     assert_eq!(
-        std::mem::size_of::<concord::Error>(),
+        std::mem::size_of::<concord_api::Error>(),
         std::mem::size_of::<usize>()
     );
     assert_eq!(
-        std::mem::size_of::<concord::Error<clients::RiotProblem>>(),
+        std::mem::size_of::<concord_api::Error<clients::RiotProblem>>(),
         std::mem::size_of::<usize>()
     );
 }
@@ -909,7 +909,7 @@ fn heads_that_cannot_be_read() -> Vec<(&'static str, Vec<u8>)> {
 /// `Shapes` on this base, through Concord's own client, with the standard rule.
 fn shapes_on(base: &str) -> clients::Shapes {
     clients::Shapes::new()
-        .with_transport(concord::Http::with(|builder| builder.no_proxy()).unwrap())
+        .with_transport(concord_api::Http::with(|builder| builder.no_proxy()).unwrap())
         .with_base(base)
         .with_retry(Retry::standard())
 }
@@ -955,7 +955,7 @@ async fn a_request_body_that_fails_is_class_other_and_keeps_its_source() {
 
     let error = failure(
         shapes_on(&base)
-            .upload(concord::Body::stream(BreaksAfterOnePiece(0)).content_type("text/plain"))
+            .upload(concord_api::Body::stream(BreaksAfterOnePiece(0)).content_type("text/plain"))
             .await,
     );
 

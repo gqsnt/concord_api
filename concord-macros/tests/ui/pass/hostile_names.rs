@@ -1,18 +1,18 @@
 // Names that a module where `api!` is written may well declare: a trait whose methods every
 // type has, named like those that generated code calls; `const client`, `const status`,
 // `const outer`, `const etag`, `const retry`; `type str`; modules named `core`, `std`,
-// `concord`, `clippy`, `diagnostic`; the names of the prelude. None of them reaches what the macro
+// `concord_api`, `clippy`, `diagnostic`; the names of the prelude. None of them reaches what the macro
 // writes: the hostile module's client sends the same requests as the clean one. A client
 // named `Diagnostic`, with a scope `diagnostic`, compiles too.
 #![allow(dead_code, non_upper_case_globals, non_camel_case_types, unused_imports, unused)]
 
 pub mod clean {
-    ::concord::api! {
-        pub client Probe(key: ::concord::Secret, region?: ::std::string::String) {
+    ::concord_api::api! {
+        pub client Probe(key: ::concord_api::Secret, region?: ::std::string::String) {
             base "https://api.test";
             headers { "authorization" = "Bearer {key}"; }
             query { region; }
-            read ::concord::Json;
+            read ::concord_api::Json;
             scope outer(id: u64) {
                 path "items/{id}";
                 GET get(n: u32, tag?: ::std::string::String) -> ::std::vec::Vec<u32> {
@@ -20,8 +20,8 @@ pub mod clean {
                     headers { tag; }
                     status { 410 { status } => { let _ = status; ::std::vec::Vec::new() } }
                 }
-                POST create(count: u64, note?: ::std::string::String) { body ::concord::json { count; note; } }
-                GET list(start?: u32) -> ::std::vec::Vec<u32> { query { start; } paginate ::concord::by_offset(start); }
+                POST create(count: u64, note?: ::std::string::String) { body ::concord_api::json { count; note; } }
+                GET list(start?: u32) -> ::std::vec::Vec<u32> { query { start; } paginate ::concord_api::by_offset(start); }
                 METHOD "PURGE" purge();
             }
         }
@@ -76,7 +76,7 @@ pub mod hostile {
     pub type str = u32;
     pub mod clippy {}
     pub mod diagnostic {}
-    pub mod concord {}
+    pub mod concord_api {}
     pub mod core {}
     pub mod std {}
     pub type Option = ();
@@ -96,12 +96,12 @@ pub mod hostile {
     pub trait Future {}
     pub trait IntoFuture {}
 
-    ::concord::api! {
-        pub client Probe(key: ::concord::Secret, region?: ::std::string::String) {
+    ::concord_api::api! {
+        pub client Probe(key: ::concord_api::Secret, region?: ::std::string::String) {
             base "https://api.test";
             headers { "authorization" = "Bearer {key}"; }
             query { region; }
-            read ::concord::Json;
+            read ::concord_api::Json;
             scope outer(id: u64) {
                 path "items/{id}";
                 GET get(n: u32, tag?: ::std::string::String) -> ::std::vec::Vec<u32> {
@@ -109,8 +109,8 @@ pub mod hostile {
                     headers { tag; }
                     status { 410 { status } => { let _ = status; ::std::vec::Vec::new() } }
                 }
-                POST create(count: u64, note?: ::std::string::String) { body ::concord::json { count; note; } }
-                GET list(start?: u32) -> ::std::vec::Vec<u32> { query { start; } paginate ::concord::by_offset(start); }
+                POST create(count: u64, note?: ::std::string::String) { body ::concord_api::json { count; note; } }
+                GET list(start?: u32) -> ::std::vec::Vec<u32> { query { start; } paginate ::concord_api::by_offset(start); }
                 METHOD "PURGE" purge();
             }
         }
@@ -118,7 +118,7 @@ pub mod hostile {
 }
 
 pub mod named {
-    concord::api! {
+    concord_api::api! {
         pub client Diagnostic {
             base "https://api.test";
             GET ping();
@@ -127,7 +127,7 @@ pub mod named {
     }
 }
 
-fn sent(request: concord::reqwest::Request) -> String {
+fn sent(request: concord_api::reqwest::Request) -> String {
     let mut headers: Vec<String> = request
         .headers()
         .iter()
@@ -169,7 +169,7 @@ fn main() {
     for status_code in [200, 410] {
         let (clean, hostile) = both!(|P| {
             let call = P::new("k").outer(5).get(3);
-            let read = call.read_response(concord::reply(status_code, "[1, 2]"));
+            let read = call.read_response(concord_api::reply(status_code, "[1, 2]"));
             format!("{:?}", runtime.block_on(read).map_err(|e| e.to_string()))
         });
         assert_eq!(clean, hostile);

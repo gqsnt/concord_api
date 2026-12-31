@@ -2,7 +2,7 @@
 #![allow(dead_code, unused_variables)]
 
 use clients::*;
-use concord::{Retry, Secret};
+use concord_api::{Retry, Secret};
 use std::future::IntoFuture;
 use std::time::Duration;
 
@@ -88,9 +88,9 @@ async fn set_client_retries_and_call_timeout(
 // Use fake and reply from the facade.
 #[tokio::test]
 async fn fake_transport_matches_the_riot_request() -> riot::Result<()> {
-    let riot = Riot::new("test-key").with_transport(concord::fake(|request| {
+    let riot = Riot::new("test-key").with_transport(concord_api::fake(|request| {
         assert_eq!(request.url().path(), "/lol/match/v5/matches/EUW1_1");
-        Ok(concord::reply(200, r#"{ "id": "EUW1_1" }"#))
+        Ok(concord_api::reply(200, r#"{ "id": "EUW1_1" }"#))
     }));
 
     let game = riot.matches(Europe).get(MatchId::from("EUW1_1")).await?;
@@ -102,11 +102,11 @@ async fn use_file_endpoint_response_shapes(
     files: &Files,
     doc: DocId,
     id: FileId,
-    body: concord::Body,
+    body: concord_api::Body,
 ) -> files::Result<()> {
     let exists: bool = files.exists(&doc).await?;
     let readme: String = files.readme("concord").await?;
-    let mut download: concord::ByteStream = files.download(&id).await?;
+    let mut download: concord_api::ByteStream = files.download(&id).await?;
     while let Some(chunk) = download.try_next().await? {
         let size = chunk.len();
     }
@@ -224,7 +224,7 @@ fn a_list_option_writes_its_key_once_for_each_item() {
 }
 
 // Every client has the same five settings, including text and parsed bases.
-fn client_settings(http: reqwest::Client, base: concord::Base) {
+fn client_settings(http: reqwest::Client, base: concord_api::Base) {
     let tasks = Tasks::new()
         .with_retry(Retry::none())
         .with_timeout(Duration::from_secs(10))
@@ -232,28 +232,28 @@ fn client_settings(http: reqwest::Client, base: concord::Base) {
         .with_base("http://localhost:8080")
         .with_base(&base)
         .with_transport(http.clone())
-        .with_transport(concord::fake(|_| Ok(concord::reply(204, ""))));
+        .with_transport(concord_api::fake(|_| Ok(concord_api::reply(204, ""))));
     let riot = Riot::new("key")
         .with_retry(Retry::none())
         .with_timeout(Duration::from_secs(10))
         .with_idle_timeout(Duration::from_secs(1))
         .with_base(base.clone())
         .with_transport(http.clone())
-        .with_transport(concord::fake(|_| Ok(concord::reply(204, ""))));
+        .with_transport(concord_api::fake(|_| Ok(concord_api::reply(204, ""))));
     let files = Files::new("test-key")
         .with_retry(Retry::none())
         .with_timeout(Duration::from_secs(10))
         .with_idle_timeout(Duration::from_secs(1))
         .with_base(String::from("http://localhost:8080"))
         .with_transport(http.clone())
-        .with_transport(concord::fake(|_| Ok(concord::reply(204, ""))));
+        .with_transport(concord_api::fake(|_| Ok(concord_api::reply(204, ""))));
     let feed = Feed::new()
         .with_retry(Retry::none())
         .with_timeout(Duration::from_secs(10))
         .with_idle_timeout(Duration::from_secs(1))
         .with_base(base)
         .with_transport(http)
-        .with_transport(concord::fake(|_| Ok(concord::reply(204, ""))));
+        .with_transport(concord_api::fake(|_| Ok(concord_api::reply(204, ""))));
     cloneable(&tasks);
     cloneable(&riot);
     cloneable(&files);
@@ -271,18 +271,19 @@ async fn surface_taskslist(call: tasks::Call<tasks::List>) -> tasks::Result<()> 
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, ()> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, ()> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<Vec<Task>> = {
-        let sending: concord::Sending<concord::Answer<Vec<Task>>, ()> = call.clone().send_full();
+    let full: concord_api::Answer<Vec<Task>> = {
+        let sending: concord_api::Sending<concord_api::Answer<Vec<Task>>, ()> =
+            call.clone().send_full();
         sending.await?
     };
     let sent: Vec<Task> = {
-        let sending: concord::Sending<Vec<Task>, ()> = call.clone().send();
+        let sending: concord_api::Sending<Vec<Task>, ()> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<Vec<Task>, ()> = call.clone().into_future();
+    let future: concord_api::Sending<Vec<Task>, ()> = call.clone().into_future();
     owned_send(future);
     let awaited: Vec<Task> = call.await?;
     Ok(())
@@ -299,18 +300,18 @@ async fn surface_taskscreate(call: tasks::Call<tasks::Create>) -> tasks::Result<
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, ()> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, ()> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<Task> = {
-        let sending: concord::Sending<concord::Answer<Task>, ()> = call.clone().send_full();
+    let full: concord_api::Answer<Task> = {
+        let sending: concord_api::Sending<concord_api::Answer<Task>, ()> = call.clone().send_full();
         sending.await?
     };
     let sent: Task = {
-        let sending: concord::Sending<Task, ()> = call.clone().send();
+        let sending: concord_api::Sending<Task, ()> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<Task, ()> = call.clone().into_future();
+    let future: concord_api::Sending<Task, ()> = call.clone().into_future();
     owned_send(future);
     let awaited: Task = call.await?;
     Ok(())
@@ -327,18 +328,18 @@ async fn surface_tasksget(call: tasks::Call<tasks::Get>) -> tasks::Result<()> {
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, ()> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, ()> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<Task> = {
-        let sending: concord::Sending<concord::Answer<Task>, ()> = call.clone().send_full();
+    let full: concord_api::Answer<Task> = {
+        let sending: concord_api::Sending<concord_api::Answer<Task>, ()> = call.clone().send_full();
         sending.await?
     };
     let sent: Task = {
-        let sending: concord::Sending<Task, ()> = call.clone().send();
+        let sending: concord_api::Sending<Task, ()> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<Task, ()> = call.clone().into_future();
+    let future: concord_api::Sending<Task, ()> = call.clone().into_future();
     owned_send(future);
     let awaited: Task = call.await?;
     Ok(())
@@ -355,18 +356,18 @@ async fn surface_tasksdelete(call: tasks::Call<tasks::Delete>) -> tasks::Result<
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, ()> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, ()> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<()> = {
-        let sending: concord::Sending<concord::Answer<()>, ()> = call.clone().send_full();
+    let full: concord_api::Answer<()> = {
+        let sending: concord_api::Sending<concord_api::Answer<()>, ()> = call.clone().send_full();
         sending.await?
     };
     let sent: () = {
-        let sending: concord::Sending<(), ()> = call.clone().send();
+        let sending: concord_api::Sending<(), ()> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<(), ()> = call.clone().into_future();
+    let future: concord_api::Sending<(), ()> = call.clone().into_future();
     owned_send(future);
     let awaited: () = call.await?;
     Ok(())
@@ -383,19 +384,19 @@ async fn surface_riotmatchesids(call: riot::Call<riot::matches::Ids>) -> riot::R
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, RiotProblem> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, RiotProblem> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<Vec<MatchId>> = {
-        let sending: concord::Sending<concord::Answer<Vec<MatchId>>, RiotProblem> =
+    let full: concord_api::Answer<Vec<MatchId>> = {
+        let sending: concord_api::Sending<concord_api::Answer<Vec<MatchId>>, RiotProblem> =
             call.clone().send_full();
         sending.await?
     };
     let sent: Vec<MatchId> = {
-        let sending: concord::Sending<Vec<MatchId>, RiotProblem> = call.clone().send();
+        let sending: concord_api::Sending<Vec<MatchId>, RiotProblem> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<Vec<MatchId>, RiotProblem> = call.clone().send();
+    let future: concord_api::Sending<Vec<MatchId>, RiotProblem> = call.clone().send();
     owned_send(future);
     let awaited: Vec<MatchId> = call.send().await?;
     Ok(())
@@ -412,19 +413,19 @@ async fn surface_riotmatchesget(call: riot::Call<riot::matches::Get>) -> riot::R
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, RiotProblem> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, RiotProblem> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<Match> = {
-        let sending: concord::Sending<concord::Answer<Match>, RiotProblem> =
+    let full: concord_api::Answer<Match> = {
+        let sending: concord_api::Sending<concord_api::Answer<Match>, RiotProblem> =
             call.clone().send_full();
         sending.await?
     };
     let sent: Match = {
-        let sending: concord::Sending<Match, RiotProblem> = call.clone().send();
+        let sending: concord_api::Sending<Match, RiotProblem> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<Match, RiotProblem> = call.clone().into_future();
+    let future: concord_api::Sending<Match, RiotProblem> = call.clone().into_future();
     owned_send(future);
     let awaited: Match = call.await?;
     Ok(())
@@ -443,19 +444,19 @@ async fn surface_riotaccountbyriotid(
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, RiotProblem> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, RiotProblem> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<Option<Account>> = {
-        let sending: concord::Sending<concord::Answer<Option<Account>>, RiotProblem> =
+    let full: concord_api::Answer<Option<Account>> = {
+        let sending: concord_api::Sending<concord_api::Answer<Option<Account>>, RiotProblem> =
             call.clone().send_full();
         sending.await?
     };
     let sent: Option<Account> = {
-        let sending: concord::Sending<Option<Account>, RiotProblem> = call.clone().send();
+        let sending: concord_api::Sending<Option<Account>, RiotProblem> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<Option<Account>, RiotProblem> = call.clone().into_future();
+    let future: concord_api::Sending<Option<Account>, RiotProblem> = call.clone().into_future();
     owned_send(future);
     let awaited: Option<Account> = call.await?;
     Ok(())
@@ -472,19 +473,19 @@ async fn surface_riotaccountme(call: riot::Call<riot::account::Me>) -> riot::Res
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, RiotProblem> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, RiotProblem> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<Account> = {
-        let sending: concord::Sending<concord::Answer<Account>, RiotProblem> =
+    let full: concord_api::Answer<Account> = {
+        let sending: concord_api::Sending<concord_api::Answer<Account>, RiotProblem> =
             call.clone().send_full();
         sending.await?
     };
     let sent: Account = {
-        let sending: concord::Sending<Account, RiotProblem> = call.clone().send();
+        let sending: concord_api::Sending<Account, RiotProblem> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<Account, RiotProblem> = call.clone().into_future();
+    let future: concord_api::Sending<Account, RiotProblem> = call.clone().into_future();
     owned_send(future);
     let awaited: Account = call.await?;
     Ok(())
@@ -501,18 +502,18 @@ async fn surface_filesexists(call: files::Call<files::Exists>) -> files::Result<
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, ()> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, ()> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<bool> = {
-        let sending: concord::Sending<concord::Answer<bool>, ()> = call.clone().send_full();
+    let full: concord_api::Answer<bool> = {
+        let sending: concord_api::Sending<concord_api::Answer<bool>, ()> = call.clone().send_full();
         sending.await?
     };
     let sent: bool = {
-        let sending: concord::Sending<bool, ()> = call.clone().send();
+        let sending: concord_api::Sending<bool, ()> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<bool, ()> = call.clone().into_future();
+    let future: concord_api::Sending<bool, ()> = call.clone().into_future();
     owned_send(future);
     let awaited: bool = call.await?;
     Ok(())
@@ -529,18 +530,19 @@ async fn surface_filesreadme(call: files::Call<files::Readme>) -> files::Result<
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, ()> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, ()> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<String> = {
-        let sending: concord::Sending<concord::Answer<String>, ()> = call.clone().send_full();
+    let full: concord_api::Answer<String> = {
+        let sending: concord_api::Sending<concord_api::Answer<String>, ()> =
+            call.clone().send_full();
         sending.await?
     };
     let sent: String = {
-        let sending: concord::Sending<String, ()> = call.clone().send();
+        let sending: concord_api::Sending<String, ()> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<String, ()> = call.clone().into_future();
+    let future: concord_api::Sending<String, ()> = call.clone().into_future();
     owned_send(future);
     let awaited: String = call.await?;
     Ok(())
@@ -557,21 +559,21 @@ async fn surface_filesdownload(call: files::Call<files::Download>) -> files::Res
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, ()> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, ()> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<concord::ByteStream> = {
-        let sending: concord::Sending<concord::Answer<concord::ByteStream>, ()> =
+    let full: concord_api::Answer<concord_api::ByteStream> = {
+        let sending: concord_api::Sending<concord_api::Answer<concord_api::ByteStream>, ()> =
             call.clone().send_full();
         sending.await?
     };
-    let sent: concord::ByteStream = {
-        let sending: concord::Sending<concord::ByteStream, ()> = call.clone().send();
+    let sent: concord_api::ByteStream = {
+        let sending: concord_api::Sending<concord_api::ByteStream, ()> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<concord::ByteStream, ()> = call.clone().into_future();
+    let future: concord_api::Sending<concord_api::ByteStream, ()> = call.clone().into_future();
     owned_send(future);
-    let awaited: concord::ByteStream = call.await?;
+    let awaited: concord_api::ByteStream = call.await?;
     Ok(())
 }
 
@@ -586,18 +588,18 @@ async fn surface_filesupload(call: files::Call<files::Upload>) -> files::Result<
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, ()> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, ()> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<()> = {
-        let sending: concord::Sending<concord::Answer<()>, ()> = call.clone().send_full();
+    let full: concord_api::Answer<()> = {
+        let sending: concord_api::Sending<concord_api::Answer<()>, ()> = call.clone().send_full();
         sending.await?
     };
     let sent: () = {
-        let sending: concord::Sending<(), ()> = call.clone().send();
+        let sending: concord_api::Sending<(), ()> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<(), ()> = call.clone().into_future();
+    let future: concord_api::Sending<(), ()> = call.clone().into_future();
     owned_send(future);
     let awaited: () = call.await?;
     Ok(())
@@ -614,18 +616,18 @@ async fn surface_filessearch(call: files::Call<files::Search>) -> files::Result<
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, ()> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, ()> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<Page> = {
-        let sending: concord::Sending<concord::Answer<Page>, ()> = call.clone().send_full();
+    let full: concord_api::Answer<Page> = {
+        let sending: concord_api::Sending<concord_api::Answer<Page>, ()> = call.clone().send_full();
         sending.await?
     };
     let sent: Page = {
-        let sending: concord::Sending<Page, ()> = call.clone().send();
+        let sending: concord_api::Sending<Page, ()> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<Page, ()> = call.clone().into_future();
+    let future: concord_api::Sending<Page, ()> = call.clone().into_future();
     owned_send(future);
     let awaited: Page = call.await?;
     Ok(())
@@ -642,18 +644,18 @@ async fn surface_feedlist(call: feed::Call<feed::List>) -> feed::Result<()> {
     let request: reqwest::Request = call.request()?;
     let taken: reqwest::Request = call.clone().into_request()?;
     let raw: reqwest::Response = {
-        let sending: concord::Sending<reqwest::Response, ()> = call.clone().send_raw();
+        let sending: concord_api::Sending<reqwest::Response, ()> = call.clone().send_raw();
         sending.await?
     };
-    let full: concord::Answer<Page> = {
-        let sending: concord::Sending<concord::Answer<Page>, ()> = call.clone().send_full();
+    let full: concord_api::Answer<Page> = {
+        let sending: concord_api::Sending<concord_api::Answer<Page>, ()> = call.clone().send_full();
         sending.await?
     };
     let sent: Page = {
-        let sending: concord::Sending<Page, ()> = call.clone().send();
+        let sending: concord_api::Sending<Page, ()> = call.clone().send();
         sending.await?
     };
-    let future: concord::Sending<Page, ()> = call.clone().send();
+    let future: concord_api::Sending<Page, ()> = call.clone().send();
     owned_send(future);
     let awaited: Page = call.send().await?;
     Ok(())
@@ -661,25 +663,25 @@ async fn surface_feedlist(call: feed::Call<feed::List>) -> feed::Result<()> {
 
 // A description uses ordinary Rust imports, in both function and macro namespaces.
 mod authored_expressions {
-    use concord::{json, Binary, Json, Text};
+    use concord_api::{json, Binary, Json, Text};
     use serde_json::json;
 
     // The author's own function can be used in a body statement too.
-    fn own_json(task: &clients::NewTask) -> Result<concord::Body, std::io::Error> {
-        Ok(concord::Body::new(task.title.clone(), "text/plain"))
+    fn own_json(task: &clients::NewTask) -> Result<concord_api::Body, std::io::Error> {
+        Ok(concord_api::Body::new(task.title.clone(), "text/plain"))
     }
 
     fn check(task: &clients::NewTask) {
-        let _: Result<concord::Body, concord::body::WriteError> = json(task);
-        let _: Result<concord::Body, concord::body::WriteError> = json(json!({ "a": 1 }));
-        fn reader<R: concord::Reader<T>, T>(_: R) {}
+        let _: Result<concord_api::Body, concord_api::body::WriteError> = json(task);
+        let _: Result<concord_api::Body, concord_api::body::WriteError> = json(json!({ "a": 1 }));
+        fn reader<R: concord_api::Reader<T>, T>(_: R) {}
         reader::<_, clients::Task>(Json);
         reader::<_, String>(Text);
-        reader::<_, concord::bytes::Bytes>(Binary);
-        fn body(_: impl concord::body::IntoBody) {}
+        reader::<_, concord_api::bytes::Bytes>(Binary);
+        fn body(_: impl concord_api::body::IntoBody) {}
         body(own_json(task));
         body(json(task));
-        let body_value = concord::Body::new("hello", "text/plain");
+        let body_value = concord_api::Body::new("hello", "text/plain");
         body(&body_value);
         body(body_value);
     }
@@ -707,9 +709,9 @@ fn expanded_arguments() {
 }
 
 fn response_types(
-    answer: concord::Answer<()>,
-    incoming: concord::read::Incoming,
-    tried: concord::retry::Tried<'_, RiotProblem>,
+    answer: concord_api::Answer<()>,
+    incoming: concord_api::read::Incoming,
+    tried: concord_api::retry::Tried<'_, RiotProblem>,
     error: riot::Error,
     plain_error: tasks::Error,
 ) {
@@ -717,16 +719,16 @@ fn response_types(
     let _: http::StatusCode = incoming.status();
     let _: Option<http::StatusCode> = tried.status();
     let _: Option<http::StatusCode> = error.status();
-    let _: concord::Error<()> = plain_error;
+    let _: concord_api::Error<()> = plain_error;
     let _: bool = error.is_status(404);
-    let _: Option<concord::error::Kept> = error.kept();
+    let _: Option<concord_api::error::Kept> = error.kept();
     let _: Option<&[u8]> = error.body();
     let _: Option<Duration> = error.retry_after();
     let _: Result<RiotProblem, riot::Error> = error.into_problem();
-    let _: (http::StatusCode, concord::Headers, ()) = answer.into_parts();
+    let _: (http::StatusCode, concord_api::Headers, ()) = answer.into_parts();
 }
 
-fn stream_types(riot: &Riot, feed: &Feed, bytes: concord::ByteStream) {
+fn stream_types(riot: &Riot, feed: &Feed, bytes: concord_api::ByteStream) {
     fn stream<S: futures_core::Stream<Item = I>, I>(value: S) {}
     stream::<_, Result<Vec<MatchId>, riot::Error>>(
         riot.matches(Europe).ids(Puuid::from("p-1")).pages(),
@@ -736,46 +738,46 @@ fn stream_types(riot: &Riot, feed: &Feed, bytes: concord::ByteStream) {
     );
     stream::<_, Result<Page, feed::Error>>(feed.list().pages());
     stream::<_, Result<FileEntry, feed::Error>>(feed.list().pages().items());
-    // "`ByteStream::try_next()` gives a `concord::read::StreamError`".
-    stream::<_, Result<bytes::Bytes, concord::read::StreamError>>(bytes);
+    // "`ByteStream::try_next()` gives a `concord_api::read::StreamError`".
+    stream::<_, Result<bytes::Bytes, concord_api::read::StreamError>>(bytes);
 }
 
 struct LoggedTransport {
     http: reqwest::Client,
 }
 
-impl concord::Transport for LoggedTransport {
+impl concord_api::Transport for LoggedTransport {
     async fn send(
         &self,
         request: reqwest::Request,
-        info: concord::transport::TryInfo,
-    ) -> Result<reqwest::Response, concord::transport::TransportError> {
+        info: concord_api::transport::TryInfo,
+    ) -> Result<reqwest::Response, concord_api::transport::TransportError> {
         let endpoint = info.endpoint();
         let number = info.number();
-        concord::Transport::send(&self.http, request, info).await
+        concord_api::Transport::send(&self.http, request, info).await
     }
 }
 
 fn transport_future(transport: &LoggedTransport, request: reqwest::Request) {
     fn sendable<F: std::future::Future + Send>(future: F) {}
-    let info = concord::transport::TryInfo::new("tasks.get", 1);
-    sendable(concord::Transport::send(transport, request, info));
+    let info = concord_api::transport::TryInfo::new("tasks.get", 1);
+    sendable(concord_api::Transport::send(transport, request, info));
 }
 
 // The type of a pager no longer exposes its generated call type.
 fn explicit_pager_types(riot: &Riot, feed: &Feed) {
-    let _: concord::Pages<Vec<MatchId>, RiotProblem> =
+    let _: concord_api::Pages<Vec<MatchId>, RiotProblem> =
         riot.matches(Europe).ids(Puuid::from("p-1")).pages();
-    let _: concord::Items<MatchId, RiotProblem> =
+    let _: concord_api::Items<MatchId, RiotProblem> =
         riot.matches(Europe).ids(Puuid::from("p-1")).pages().items();
-    let _: concord::Pages<Page, ()> = feed.list().pages();
-    let _: concord::Items<FileEntry, ()> = feed.list().pages().items();
+    let _: concord_api::Pages<Page, ()> = feed.list().pages();
+    let _: concord_api::Items<FileEntry, ()> = feed.list().pages().items();
 }
 
 // A Basic credential is a value, suitable for an ordinary header entry.
-fn credential_values(key: &concord::Secret, borrowed: &str, owned: String) {
-    let _: concord::Secret = concord::basic("user", key);
-    let _: concord::Secret = concord::basic(borrowed, owned);
+fn credential_values(key: &concord_api::Secret, borrowed: &str, owned: String) {
+    let _: concord_api::Secret = concord_api::basic("user", key);
+    let _: concord_api::Secret = concord_api::basic(borrowed, owned);
 }
 
 struct EmptyChunks;
@@ -791,8 +793,8 @@ impl futures_core::Stream for EmptyChunks {
 }
 
 fn renamed_values() {
-    let _: concord::Body = concord::Body::stream(EmptyChunks);
-    let _: concord::read::ReadError = concord::read::ReadError::wrong_content_type();
+    let _: concord_api::Body = concord_api::Body::stream(EmptyChunks);
+    let _: concord_api::read::ReadError = concord_api::read::ReadError::wrong_content_type();
 }
 
 #[test]
@@ -810,39 +812,39 @@ fn debug_only_shows_type_and_endpoint_names() {
 
 // The two additional descriptions exercise ordinary pager factories as calls.
 async fn ordinary_pager_functions(feed: &Feed) -> feed::Result<()> {
-    let mut pages: concord::Pages<Page, ()> = feed.by_cursor().starting_after("next").pages();
+    let mut pages: concord_api::Pages<Page, ()> = feed.by_cursor().starting_after("next").pages();
     while let Some(page) = pages.try_next().await? {
         for item in page {
             let _ = item;
         }
     }
-    let mut items: concord::Items<FileEntry, ()> = feed.linked().pages().items();
+    let mut items: concord_api::Items<FileEntry, ()> = feed.linked().pages().items();
     while let Some(item) = items.try_next().await? {
         let _ = item;
     }
-    let call = concord::page::Call::at_url(feed.linked(), "/linked-items?page=2");
+    let call = concord_api::page::Call::at_url(feed.linked(), "/linked-items?page=2");
     let _: feed::Call<feed::Linked> = call.clone();
     let _: Page = call.send().await?;
     Ok(())
 }
 
 // The generated constructor installs its middleware; replacing the sender keeps it.
-fn signed_files_constructor(key: concord::Secret) {
-    let _: Files = Files::new(key).with_transport(concord::fake(|_| {
-        Ok(concord::reqwest::Response::from(
-            concord::http::Response::new(""),
+fn signed_files_constructor(key: concord_api::Secret) {
+    let _: Files = Files::new(key).with_transport(concord_api::fake(|_| {
+        Ok(concord_api::reqwest::Response::from(
+            concord_api::http::Response::new(""),
         ))
     }));
 }
 
 #[tokio::test]
 async fn signature_covers_the_actual_method_and_path() {
-    use concord::transport::{Transport, TryInfo};
-    use concord::{http, reqwest};
-    use concord::{Middleware, Next};
+    use concord_api::transport::{Transport, TryInfo};
+    use concord_api::{http, reqwest};
+    use concord_api::{Middleware, Next};
 
     let signed = Signed::new("test-key");
-    let transport = concord::fake(|request| {
+    let transport = concord_api::fake(|request| {
         let mut response = http::Response::new("");
         response
             .headers_mut()
@@ -908,9 +910,9 @@ async fn signature_covers_the_actual_method_and_path() {
 
 #[tokio::test]
 async fn the_transport_below_receives_the_signed_request() {
-    use concord::transport::TryInfo;
-    use concord::{http, reqwest};
-    use concord::{Middleware, Next};
+    use concord_api::transport::TryInfo;
+    use concord_api::{http, reqwest};
+    use concord_api::{Middleware, Next};
     use std::sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -919,7 +921,7 @@ async fn the_transport_below_receives_the_signed_request() {
     let called = Arc::new(AtomicBool::new(false));
     let seen = called.clone();
     let signed = Signed::new("test-key");
-    let transport = concord::fake(move |request| {
+    let transport = concord_api::fake(move |request| {
         let signature = &request.headers()["x-signature"];
         assert!(signature.is_sensitive());
         assert_eq!(signature.to_str().unwrap(), "2e65ac4a944b7759");
@@ -944,8 +946,8 @@ async fn the_transport_below_receives_the_signed_request() {
 
 #[tokio::test]
 async fn two_middlewares_reach_the_fake_in_order_and_unwind_in_reverse() {
-    use concord::transport::{TransportError, TryInfo};
-    use concord::{http, reqwest, Middleware, Next};
+    use concord_api::transport::{TransportError, TryInfo};
+    use concord_api::{http, reqwest, Middleware, Next};
     use std::sync::{Arc, Mutex};
 
     struct Record {
@@ -981,7 +983,7 @@ async fn two_middlewares_reach_the_fake_in_order_and_unwind_in_reverse() {
 
     let events = Arc::new(Mutex::new(Vec::new()));
     let sent = events.clone();
-    let transport = concord::fake(move |request| {
+    let transport = concord_api::fake(move |request| {
         let order: Vec<_> = request
             .headers()
             .get_all("x-order")
@@ -992,7 +994,7 @@ async fn two_middlewares_reach_the_fake_in_order_and_unwind_in_reverse() {
         sent.lock().unwrap().push("transport".into());
         Ok(reqwest::Response::from(http::Response::new("")))
     });
-    let core = concord::__private::Core::<()>::default()
+    let core = concord_api::__private::Core::<()>::default()
         .add_middleware(Record {
             name: "description",
             events: events.clone(),
@@ -1031,8 +1033,8 @@ async fn two_middlewares_reach_the_fake_in_order_and_unwind_in_reverse() {
 
 #[tokio::test]
 async fn a_middleware_can_send_twice_through_the_same_remainder() {
-    use concord::transport::{TransportError, TryInfo};
-    use concord::{http, reqwest, Middleware, Next};
+    use concord_api::transport::{TransportError, TryInfo};
+    use concord_api::{http, reqwest, Middleware, Next};
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
         Arc,
@@ -1077,7 +1079,7 @@ async fn a_middleware_can_send_twice_through_the_same_remainder() {
 
     let sends = Arc::new(AtomicUsize::new(0));
     let seen = sends.clone();
-    let transport = concord::fake(move |request| {
+    let transport = concord_api::fake(move |request| {
         let count = seen.fetch_add(1, Ordering::SeqCst) + 1;
         assert_eq!(request.headers()["x-count"], count.to_string());
         assert_eq!(request.body().unwrap().as_bytes().unwrap(), b"payload");
@@ -1093,7 +1095,7 @@ async fn a_middleware_can_send_twice_through_the_same_remainder() {
         };
         Ok(reqwest::Response::from(response))
     });
-    let core = concord::__private::Core::<()>::default()
+    let core = concord_api::__private::Core::<()>::default()
         .add_middleware(Renew)
         .add_middleware(Count(AtomicUsize::new(0)));
     let mut request = reqwest::Request::new(
@@ -1112,8 +1114,8 @@ async fn a_middleware_can_send_twice_through_the_same_remainder() {
 
 #[tokio::test]
 async fn a_middleware_can_block_without_sending() {
-    use concord::transport::{TransportError, TryInfo};
-    use concord::{http, reqwest, Middleware, Next};
+    use concord_api::transport::{TransportError, TryInfo};
+    use concord_api::{http, reqwest, Middleware, Next};
 
     struct Block;
     impl Middleware for Block {
@@ -1126,8 +1128,8 @@ async fn a_middleware_can_block_without_sending() {
             Err(TransportError::blocked())
         }
     }
-    let transport = concord::fake(|_| panic!("a blocked request must not reach the transport"));
-    let core = concord::__private::Core::<()>::default().add_middleware(Block);
+    let transport = concord_api::fake(|_| panic!("a blocked request must not reach the transport"));
+    let core = concord_api::__private::Core::<()>::default().add_middleware(Block);
     let request = reqwest::Request::new(
         http::Method::HEAD,
         "https://files.example.com/a".parse().unwrap(),
@@ -1137,7 +1139,7 @@ async fn a_middleware_can_block_without_sending() {
         .send(request, TryInfo::new("files.exists", 1))
         .await
         .unwrap_err();
-    assert_eq!(error.class(), concord::error::Class::Blocked);
+    assert_eq!(error.class(), concord_api::error::Class::Blocked);
 }
 
 // Reading an independently obtained response uses every endpoint's own value and
@@ -1145,7 +1147,7 @@ async fn a_middleware_can_block_without_sending() {
 #[tokio::test]
 async fn read_independent_responses() -> Result<(), AnyError> {
     fn response(body: &'static str) -> reqwest::Response {
-        concord::reply_with(200, &[("content-type", "application/json")], body)
+        concord_api::reply_with(200, &[("content-type", "application/json")], body)
     }
     let tasks = Tasks::new();
     let _: Vec<Task> = tasks.list().read_response(response(r#"[]"#)).await?;
@@ -1194,12 +1196,12 @@ async fn read_independent_responses() -> Result<(), AnyError> {
         .readme("concord")
         .read_response(response("read me"))
         .await?;
-    let _: concord::ByteStream = files
+    let _: concord_api::ByteStream = files
         .download(FileId::from("file-1"))
         .read_response(response("bytes"))
         .await?;
     let _: () = files
-        .upload("file.txt", concord::Body::new("text", "text/plain"))
+        .upload("file.txt", concord_api::Body::new("text", "text/plain"))
         .read_response(response(""))
         .await?;
     let _: Page = files
@@ -1229,7 +1231,7 @@ fn read_response_is_send(call: &tasks::Call<tasks::List>, response: reqwest::Res
 
 #[test]
 fn customized_http_transport() -> Result<(), reqwest::Error> {
-    let http = concord::Http::with(|builder| {
+    let http = concord_api::Http::with(|builder| {
         builder
             .connect_timeout(Duration::from_secs(5))
             .referer(true)
@@ -1242,14 +1244,14 @@ fn customized_http_transport() -> Result<(), reqwest::Error> {
 
 #[test]
 fn concord_http_can_be_constructed() {
-    let http = concord::Http::new().expect("Concord's default HTTP client should build");
-    fn transport<T: concord::Transport>(_: &T) {}
+    let http = concord_api::Http::new().expect("Concord's default HTTP client should build");
+    fn transport<T: concord_api::Transport>(_: &T) {}
     transport(&http);
 }
 
 #[test]
 fn optional_string_lists_accept_text_arrays_and_slices() {
-    use concord::arg::Arg;
+    use concord_api::arg::Arg;
     fn labels(input: impl Arg<Option<Vec<String>>>) -> Option<Vec<String>> {
         input.into_input()
     }
@@ -1260,20 +1262,20 @@ fn optional_string_lists_accept_text_arrays_and_slices() {
     assert_eq!(labels(None), None);
 }
 
-fn borrowed_reader_and_secret(reader: &impl concord::Reader<Task>, key: &Secret) {
-    fn reader_bound(_: impl concord::Reader<Task>) {}
-    reader_bound(concord::__private::reader::<Task, _>(reader));
-    fn value_bound(_: impl concord::__private::Value) {}
+fn borrowed_reader_and_secret(reader: &impl concord_api::Reader<Task>, key: &Secret) {
+    fn reader_bound(_: impl concord_api::Reader<Task>) {}
+    reader_bound(concord_api::__private::reader::<Task, _>(reader));
+    fn value_bound(_: impl concord_api::__private::Value) {}
     value_bound(key);
 }
 
 // Generated placements adapt every value, including optional secrets, before the
 // draft sees it. These compile-only checks deliberately never build a request.
 fn optional_secret_header_and_template(
-    draft: &mut concord::__private::Draft,
+    draft: &mut concord_api::__private::Draft,
     token: Option<Secret>,
 ) {
-    use concord::__private::{AdaptValue as _, Piece, ValueRef};
+    use concord_api::__private::{AdaptValue as _, Piece, ValueRef};
     draft.header(
         "x-token",
         &[Piece::Val("x-token", &(&ValueRef(&token)).adapt())],
@@ -1298,18 +1300,18 @@ fn owner_views_lend_inputs_to_expressions(key: &Secret, scope_token: &Option<Sec
     let scope = Scope { token: scope_token };
     let _: &Secret = client.key;
     let _: &Option<Secret> = scope.token;
-    let _: Secret = concord::basic(client.key, "");
+    let _: Secret = concord_api::basic(client.key, "");
 }
 
 // An expression containing `?` runs inside a boxed-error closure. The hidden
 // helper preserves that error as the Build error's source, in the engine.
 fn fallible_entry_expression(
-    draft: &mut concord::__private::Draft,
+    draft: &mut concord_api::__private::Draft,
     limit: &str,
-) -> Result<(), concord::Error> {
-    use concord::__private::{AdaptValue as _, Piece, ValueRef};
+) -> Result<(), concord_api::Error> {
+    use concord_api::__private::{AdaptValue as _, Piece, ValueRef};
     let value = (|| -> Result<_, AnyError> { Ok(limit.parse::<u32>()?) })().map_err(|source| {
-        concord::__private::Draft::entry_error("example.list", "limit", source)
+        concord_api::__private::Draft::entry_error("example.list", "limit", source)
     })?;
     draft.query("limit", &[Piece::Val("limit", &(&ValueRef(value)).adapt())]);
     Ok(())
@@ -1319,35 +1321,35 @@ fn fallible_entry_expression(
 // A HEAD with an arrow still needs an explicit success arm.
 async fn result_arrow_without_a_matching_arm(
     response: reqwest::Response,
-    info: concord::transport::TryInfo,
-) -> Result<Result<u32, String>, concord::Error> {
+    info: concord_api::transport::TryInfo,
+) -> Result<Result<u32, String>, concord_api::Error> {
     match response.status() {
         http::StatusCode::OK => Ok(Ok(7)),
-        status if status.is_success() => concord::__private::read_body(
-            &concord::__private::reader::<u32, _>(concord::Json),
+        status if status.is_success() => concord_api::__private::read_body(
+            &concord_api::__private::reader::<u32, _>(concord_api::Json),
             response,
             &info,
         )
         .await
         .map(Ok),
-        _ => Err(concord::__private::refused_plain(response, &info).await),
+        _ => Err(concord_api::__private::refused_plain(response, &info).await),
     }
 }
 
 async fn head_arrow_without_a_matching_arm(
     response: reqwest::Response,
-    info: concord::transport::TryInfo,
-) -> Result<bool, concord::Error> {
+    info: concord_api::transport::TryInfo,
+) -> Result<bool, concord_api::Error> {
     match response.status() {
         http::StatusCode::OK => Ok(true),
-        status if status.is_success() => Err(concord::__private::no_arm(response, &info).await),
-        _ => Err(concord::__private::refused_plain(response, &info).await),
+        status if status.is_success() => Err(concord_api::__private::no_arm(response, &info).await),
+        _ => Err(concord_api::__private::refused_plain(response, &info).await),
     }
 }
 
 #[test]
 fn the_value_adapter_accepts_owned_and_borrowed_secret_shapes() {
-    use concord::__private::{AdaptValue as _, Piece, ValueRef};
+    use concord_api::__private::{AdaptValue as _, Piece, ValueRef};
     // This test only creates template pieces: it never calls the engine's writer.
     let token = Secret::new("private-token");
     let optional = Some(token.clone());
@@ -1394,20 +1396,21 @@ fn the_value_adapter_accepts_owned_and_borrowed_secret_shapes() {
 
 // GET and HEAD retain headers on a conditional result, including nested arrows.
 fn conditional_send_types(tasks: &Tasks, files: &Files, riot: &Riot, feed: &Feed) {
-    let _: concord::Sending<concord::Answer<Option<Task>>> =
+    let _: concord_api::Sending<concord_api::Answer<Option<Task>>> =
         tasks.get(1).send_if_none_match("etag");
-    let _: concord::Sending<concord::Answer<Option<bool>>> =
+    let _: concord_api::Sending<concord_api::Answer<Option<bool>>> =
         files.exists(DocId::from("a")).send_if_none_match("etag");
-    let _: concord::Sending<concord::Answer<Option<Option<Account>>>, RiotProblem> = riot
+    let _: concord_api::Sending<concord_api::Answer<Option<Option<Account>>>, RiotProblem> = riot
         .account(Europe)
         .by_riot_id("a", "b")
         .send_if_none_match("etag");
-    let _: concord::Sending<concord::Answer<Option<Page>>> = feed.list().send_if_none_match("etag");
+    let _: concord_api::Sending<concord_api::Answer<Option<Page>>> =
+        feed.list().send_if_none_match("etag");
 }
 
 #[test]
 fn optional_optional_inputs_keep_absent_null_and_value_apart() {
-    use concord::arg::Arg;
+    use concord_api::arg::Arg;
     fn milestone(value: impl Arg<Option<Option<u64>>>) -> Option<Option<u64>> {
         value.into_input()
     }
@@ -1420,7 +1423,7 @@ fn optional_optional_inputs_keep_absent_null_and_value_apart() {
 
 #[test]
 fn inherited_ordinary_values_and_path_holes_pass_before_erasure() {
-    use concord::__private::{inherited, AdaptValue, Piece, Value, ValueRef};
+    use concord_api::__private::{inherited, AdaptValue, Piece, Value, ValueRef};
     let number = 7_u32;
     let ordinary = Some("text");
     let _: &dyn Value = &inherited((&ValueRef(&number)).adapt());
@@ -1429,8 +1432,8 @@ fn inherited_ordinary_values_and_path_holes_pass_before_erasure() {
 
 #[tokio::test]
 async fn caller_order_and_description_order_are_each_preserved() {
-    use concord::transport::{TransportError, TryInfo};
-    use concord::{Middleware, Next};
+    use concord_api::transport::{TransportError, TryInfo};
+    use concord_api::{Middleware, Next};
     struct Append(&'static str);
     impl Middleware for Append {
         async fn handle(
@@ -1446,12 +1449,12 @@ async fn caller_order_and_description_order_are_each_preserved() {
         }
     }
     // Even an interleaved setup keeps callers before the description's own order.
-    let core = concord::__private::Core::<()>::default()
+    let core = concord_api::__private::Core::<()>::default()
         .add_middleware(Append("description-1"))
         .with_middleware(Append("caller-1"))
         .add_middleware(Append("description-2"))
         .with_middleware(Append("caller-2"));
-    let transport = concord::fake(|request| {
+    let transport = concord_api::fake(|request| {
         let order: Vec<_> = request
             .headers()
             .get_all("x-order")
@@ -1477,29 +1480,29 @@ async fn caller_order_and_description_order_are_each_preserved() {
 #[allow(clippy::redundant_closure_call)]
 fn read_closures_can_borrow_inputs(input: &str) {
     struct Borrowing<'a>(&'a str);
-    impl concord::Reader<String> for Borrowing<'_> {
+    impl concord_api::Reader<String> for Borrowing<'_> {
         async fn read(
             &self,
-            _: concord::read::Incoming,
-        ) -> Result<String, concord::read::ReadError> {
+            _: concord_api::read::Incoming,
+        ) -> Result<String, concord_api::read::ReadError> {
             Ok(self.0.to_owned())
         }
     }
-    fn accepts(_: impl concord::Reader<String>) {}
+    fn accepts(_: impl concord_api::Reader<String>) {}
     accepts((|| {
-        concord::__private::reader::<String, _>(Borrowing(input))
+        concord_api::__private::reader::<String, _>(Borrowing(input))
     })());
 }
 
 fn fixture_tasks() -> Tasks {
-    Tasks::new().with_transport(concord::fake(|request| {
+    Tasks::new().with_transport(concord_api::fake(|request| {
         let body = if request.url().path() == "/api/tasks" && request.method() == http::Method::GET
         {
             r#"[{"id":1,"title":"A task","done":false}]"#
         } else {
             r#"{"id":1,"title":"A task","done":false}"#
         };
-        Ok(concord::reply_with(
+        Ok(concord_api::reply_with(
             200,
             &[("content-type", "application/json")],
             body,
@@ -1507,7 +1510,7 @@ fn fixture_tasks() -> Tasks {
     }))
 }
 fn fixture_riot() -> Riot {
-    Riot::new("key").with_transport(concord::fake(|request| {
+    Riot::new("key").with_transport(concord_api::fake(|request| {
         let path = request.url().path();
         let body = if path.ends_with("/ids") {
             r#"["EUW1_1"]"#
@@ -1516,7 +1519,7 @@ fn fixture_riot() -> Riot {
         } else {
             r#"{"puuid":"p-1","gameName":"Faker","tagLine":"KR1"}"#
         };
-        Ok(concord::reply_with(
+        Ok(concord_api::reply_with(
             200,
             &[("content-type", "application/json")],
             body,
@@ -1524,13 +1527,13 @@ fn fixture_riot() -> Riot {
     }))
 }
 fn fixture_files() -> Files {
-    Files::new("key").with_transport(concord::fake(|request| {
+    Files::new("key").with_transport(concord_api::fake(|request| {
         let body = if request.url().path() == "/search" {
             r#"{"data":[],"next_cursor":null}"#
         } else {
             "bytes"
         };
-        Ok(concord::reply_with(
+        Ok(concord_api::reply_with(
             200,
             &[("content-type", "application/json")],
             body,
@@ -1557,10 +1560,10 @@ async fn c3_c10_every_non_page_surface_now_runs() -> Result<(), AnyError> {
     surface_filesexists(files.exists(DocId::from("doc"))).await?;
     surface_filesreadme(files.readme("repo")).await?;
     surface_filesdownload(files.download(FileId::from("file"))).await?;
-    surface_filesupload(files.upload("f", concord::Body::new("bytes", "text/plain"))).await?;
+    surface_filesupload(files.upload("f", concord_api::Body::new("bytes", "text/plain"))).await?;
     surface_filessearch(files.search("needle")).await?;
-    let feed = Feed::new().with_transport(concord::fake(|_| {
-        Ok(concord::reply(200, r#"{"data":[],"next_cursor":null}"#))
+    let feed = Feed::new().with_transport(concord_api::fake(|_| {
+        Ok(concord_api::reply(200, r#"{"data":[],"next_cursor":null}"#))
     }));
     surface_feedlist(feed.list()).await?;
     Ok(())
@@ -1578,7 +1581,7 @@ async fn calls_without_pages_run() -> Result<(), AnyError> {
         &files,
         DocId::from("doc"),
         FileId::from("file"),
-        concord::Body::new("bytes", "text/plain"),
+        concord_api::Body::new("bytes", "text/plain"),
     )
     .await?;
     set_client_retries_and_call_timeout(Secret::new("key"), &files, FileId::from("file")).await?;
@@ -1589,19 +1592,19 @@ async fn calls_without_pages_run() -> Result<(), AnyError> {
 
 #[tokio::test]
 async fn c5_result_and_head_without_matching_arms_now_run() {
-    let info = concord::transport::TryInfo::new("test.read", 0);
+    let info = concord_api::transport::TryInfo::new("test.read", 0);
     assert_eq!(
-        result_arrow_without_a_matching_arm(concord::reply(201, "7"), info.clone())
+        result_arrow_without_a_matching_arm(concord_api::reply(201, "7"), info.clone())
             .await
             .unwrap(),
         Ok(7)
     );
     assert!(
-        head_arrow_without_a_matching_arm(concord::reply(204, ""), info)
+        head_arrow_without_a_matching_arm(concord_api::reply(204, ""), info)
             .await
             .unwrap_err()
             .kind()
-            == concord::error::Kind::Mismatch
+            == concord_api::error::Kind::Mismatch
     );
 }
 
@@ -1670,7 +1673,7 @@ async fn unless_reads_the_typed_problem_through_the_clients_retry() {
             .problem()
             .is_some_and(|p| p.status.message == "maintenance")
     });
-    let script = concord_testkit::Script::new();
+    let script = concord_testkit::Script::new().lenient();
     script
         .answer(503)
         .header("content-type", "application/json")
@@ -1692,7 +1695,7 @@ async fn unless_reads_the_typed_problem_through_the_clients_retry() {
     let _: tasks::Retry = tasks::Retry::standard();
     let _: files::Retry = files::Retry::none();
     let _: feed::Retry = feed::Retry::standard().tries(2);
-    let _: concord::Retry<ShapesProblem> = shapes::Retry::standard();
+    let _: concord_api::Retry<ShapesProblem> = shapes::Retry::standard();
 }
 
 // `ids` writes the optional start, count, queue and start_time inputs as query pairs.
@@ -1738,7 +1741,7 @@ async fn a_riot_refusal_keeps_its_bytes_and_its_problem() {
         .get(MatchId::from("EUW1_1"))
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), concord::error::Kind::Refused);
+    assert_eq!(error.kind(), concord_api::error::Kind::Refused);
     assert_eq!(error.problem().unwrap().status.message, "slow down");
     assert_eq!(error.body(), Some(body.as_bytes()));
 }
@@ -1764,13 +1767,14 @@ async fn a_declared_signer_runs_after_the_callers_layer_and_clones_share_both() 
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct Count(AtomicUsize);
-    impl concord::Middleware for Count {
+    impl concord_api::Middleware for Count {
         async fn handle(
             &self,
-            mut request: concord::reqwest::Request,
-            info: concord::transport::TryInfo,
-            next: concord::Next<'_>,
-        ) -> Result<concord::reqwest::Response, concord::transport::TransportError> {
+            mut request: concord_api::reqwest::Request,
+            info: concord_api::transport::TryInfo,
+            next: concord_api::Next<'_>,
+        ) -> Result<concord_api::reqwest::Response, concord_api::transport::TransportError>
+        {
             assert!(!request.headers().contains_key("x-signature"));
             let count = self.0.fetch_add(1, Ordering::SeqCst) + 1;
             request.headers_mut().insert("x-count", count.into());
@@ -1781,13 +1785,13 @@ async fn a_declared_signer_runs_after_the_callers_layer_and_clones_share_both() 
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let counts = seen.clone();
     let files = clients::Files::new("test-key")
-        .with_transport(concord::fake(|_| panic!("this transport was replaced")))
+        .with_transport(concord_api::fake(|_| panic!("this transport was replaced")))
         .with_middleware(Count(AtomicUsize::new(0)))
-        .with_transport(concord::fake(move |request| {
+        .with_transport(concord_api::fake(move |request| {
             assert!(request.headers()["x-signature"].is_sensitive());
             let count = request.headers()["x-count"].to_str().unwrap().to_owned();
             counts.lock().unwrap().push(count);
-            Ok(concord::reply(200, ""))
+            Ok(concord_api::reply(200, ""))
         }));
     for client in [&files, &files.clone()] {
         assert!(client.exists(clients::DocId::from("a")).await.unwrap());

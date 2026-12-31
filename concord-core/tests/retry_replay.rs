@@ -46,7 +46,6 @@ fn assert_refused(result: Result<Answer<()>, Error>, status: StatusCode, tries: 
 async fn post_without_retry_opt_in_stops_after_503() {
     let script = Script::new();
     script.answer(503);
-    script.answer(200);
     let mut request = draft(Method::POST);
     request.body(Body::from("repeatable payload"));
 
@@ -69,8 +68,10 @@ async fn get_retries_503_up_to_the_configured_attempt_limit() -> Result<(), Erro
         let script = Script::new();
         script.answer(503);
         script.answer(503);
-        script.answer(503);
-        script.answer(200);
+        if max_attempts == 4 {
+            script.answer(503);
+            script.answer(200);
+        }
 
         let result = send(&script, draft(Method::GET), max_attempts).await;
         if max_attempts == 2 {
@@ -93,7 +94,6 @@ async fn get_does_not_retry_400_or_404() {
     for status in [StatusCode::BAD_REQUEST, StatusCode::NOT_FOUND] {
         let script = Script::new();
         script.answer(status.as_u16());
-        script.answer(200);
 
         assert_refused(send(&script, draft(Method::GET), 3).await, status, 1);
         assert_eq!(script.requests().len(), 1, "status {status}");

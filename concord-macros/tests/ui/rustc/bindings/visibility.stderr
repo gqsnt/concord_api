@@ -7,9 +7,9 @@ error[E0603]: struct `Relative` is private
 note: the struct `Relative` is defined here
   --> tests/ui/rustc/bindings/visibility.rs:3:9
    |
- 3 |         concord::api! {
-   |         ^^^^^^^^^^^^^
-   = note: this error originates in the macro `concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
+ 3 |         concord_api::api! {
+   |         ^^^^^^^^^^^^^^^^^
+   = note: this error originates in the macro `concord_api::api` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0603]: module `relative` is private
   --> tests/ui/rustc/bindings/visibility.rs:14:38
@@ -22,6 +22,6 @@ error[E0603]: module `relative` is private
 note: the module `relative` is defined here
   --> tests/ui/rustc/bindings/visibility.rs:3:9
    |
- 3 |         concord::api! {
-   |         ^^^^^^^^^^^^^
-   = note: this error originates in the macro `concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
+ 3 |         concord_api::api! {
+   |         ^^^^^^^^^^^^^^^^^
+   = note: this error originates in the macro `concord_api::api` (in Nightly builds, run with -Z macro-backtrace for more info)

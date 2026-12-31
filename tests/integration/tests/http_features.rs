@@ -2,14 +2,14 @@
 
 #[cfg(any(feature = "gzip", feature = "deflate"))]
 mod compressed {
-    use concord::bytes::Bytes;
+    use concord_api::bytes::Bytes;
     use concord_testkit::Server;
     use std::io::Write;
 
-    concord::api! {
+    concord_api::api! {
         client Encoded {
             base "https://encoded.example";
-            read concord::Binary;
+            read concord_api::Binary;
             GET bytes() -> Bytes;
         }
     }
@@ -31,7 +31,7 @@ mod compressed {
             .reply(200)
             .header("content-encoding", "gzip")
             .body(encoded.clone());
-        let http = concord::Http::with(|builder| builder.no_proxy()).unwrap();
+        let http = concord_api::Http::with(|builder| builder.no_proxy()).unwrap();
         let client = Encoded::new().with_transport(http).with_base(server.url());
         let answer = client.bytes().send_full().await.unwrap();
         assert_eq!(answer.value().as_ref(), encoded.as_slice());
@@ -49,7 +49,7 @@ mod compressed {
             .reply(200)
             .header("content-encoding", "gzip")
             .body(gzip(body));
-        let http = concord::Http::with(|builder| builder.no_proxy().gzip(true)).unwrap();
+        let http = concord_api::Http::with(|builder| builder.no_proxy().gzip(true)).unwrap();
         let client = Encoded::new().with_transport(http).with_base(server.url());
         assert_eq!(client.bytes().send().await.unwrap().as_ref(), body);
         let requests = server.requests();
@@ -73,7 +73,7 @@ mod compressed {
             .reply(200)
             .header("content-encoding", "deflate")
             .body(encoded);
-        let http = concord::Http::with(|builder| builder.no_proxy().deflate(true)).unwrap();
+        let http = concord_api::Http::with(|builder| builder.no_proxy().deflate(true)).unwrap();
         let client = Encoded::new().with_transport(http).with_base(server.url());
         assert_eq!(client.bytes().send().await.unwrap().as_ref(), body);
         let requests = server.requests();
@@ -88,6 +88,6 @@ mod compressed {
 #[cfg(feature = "socks")]
 #[test]
 fn socks_proxy_is_accepted_without_connecting_to_a_proxy() {
-    let proxy = concord::reqwest::Proxy::all("socks5://127.0.0.1:1080").unwrap();
-    assert!(concord::Http::with(|builder| builder.no_proxy().proxy(proxy)).is_ok());
+    let proxy = concord_api::reqwest::Proxy::all("socks5://127.0.0.1:1080").unwrap();
+    assert!(concord_api::Http::with(|builder| builder.no_proxy().proxy(proxy)).is_ok());
 }

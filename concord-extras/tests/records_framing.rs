@@ -7,7 +7,7 @@ use concord_testkit::Script;
 use futures_util::TryStreamExt;
 use std::error::Error;
 
-concord::api! {
+concord_api::api! {
     client RecordsApi {
         base "https://records.test";
         GET json_lines() -> RecordStream<u32> {

@@ -64,7 +64,7 @@ async fn a_routed_attempt_waits_for_its_request_and_the_others_keep_their_order(
 
 #[tokio::test(start_paused = true)]
 async fn a_script_matches_headers_queries_and_json_in_memory() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .on("POST", "/tasks")
         .with_header("X-Team", "blue")
@@ -136,7 +136,7 @@ async fn a_server_matches_repeats_and_reads_json() {
 
 #[test]
 fn assert_exhausted_names_what_is_left_and_where_it_was_written() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     script.on("GET", "/tasks/8").answer(503);
     let text = panic_of(|| script.assert_exhausted());
@@ -152,7 +152,7 @@ fn assert_exhausted_names_what_is_left_and_where_it_was_written() {
 
 #[tokio::test]
 async fn a_server_names_its_unused_rules() {
-    let server = Server::start().await;
+    let server = Server::start().await.lenient();
     server.assert_exhausted();
     server.on("DELETE", "/tasks/8").reply(204);
     server.on("GET", "/").close();

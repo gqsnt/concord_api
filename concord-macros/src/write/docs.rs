@@ -120,7 +120,7 @@ impl Writer<'_> {
                                 | "std"
                                 | "core"
                                 | "alloc"
-                                | "concord"
+                                | "concord_api"
                                 | "String"
                                 | "Vec"
                                 | "Box"
@@ -159,8 +159,8 @@ impl Writer<'_> {
                 } else if path.path.leading_colon.is_some() {
                     // A path that starts with `::` names a crate. It is linked as a shortcut
                     // with its `::`, which rustdoc resolves past a module of the author's with
-                    // the crate's name (`mod concord`, `mod std`); written as the target of a
-                    // link, `(::concord::Secret)`, it would not resolve.
+                    // the crate's name (`mod concord_api`, `mod std`); written as the target of a
+                    // link, `(::concord_api::Secret)`, it would not resolve.
                     format!("[`::{spelling}`]")
                 } else {
                     format!("[`{shown}`]")
@@ -241,9 +241,9 @@ impl Writer<'_> {
             // intra-doc link cannot reach it, and an author's `cargo doc --no-deps` resolves no
             // link into the facade: link the published page of its module, for this release.
             text.push_str(concat!(
-                " Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/",
+                " Text and list conversions: [`concord_api::arg::Arg`](https://docs.rs/concord-api/",
                 env!("CARGO_PKG_VERSION"),
-                "/concord/arg/index.html)."
+                "/concord_api/arg/index.html)."
             ));
         }
         text

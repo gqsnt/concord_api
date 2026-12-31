@@ -10,7 +10,7 @@ publish = false
 unsafe_code = "forbid"
 
 [dev-dependencies]
-concord = { package = "concord-api", path = "../concord-api", features = ["auth", "limit"] }
+concord-api = { path = "../concord-api", features = ["auth", "limit"] }
 concord-testkit = { path = "../concord-testkit" }
 serde.workspace = true
 tokio = { workspace = true, features = ["fs", "test-util"] }

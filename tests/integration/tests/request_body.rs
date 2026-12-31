@@ -4,9 +4,9 @@
 mod common;
 
 use common::*;
-use concord::__private::{AdaptValue as _, Core, Draft, Options, ValueRef};
-use concord::body::Entries;
-use concord::{form, json, multipart, Body, Multipart, MultipartError, Secret};
+use concord_api::__private::{AdaptValue as _, Core, Draft, Options, ValueRef};
+use concord_api::body::Entries;
+use concord_api::{form, json, multipart, Body, Multipart, MultipartError, Secret};
 use serde::Serialize;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -163,7 +163,7 @@ fn an_err_is_a_build_error_with_that_error_as_its_source() {
     let mut draft = post();
     draft.body(Err::<Body, _>(std::io::Error::other("the writer refused")));
     let error = finish(draft, "tasks.create").expect_err("a Build error");
-    assert_eq!(error.kind(), concord::error::Kind::Build);
+    assert_eq!(error.kind(), concord_api::error::Kind::Build);
     // the existing text; the author's error is `source()`, not printed.
     assert_eq!(error.to_string(), NOT_WRITTEN);
     let source = std::error::Error::source(&error).expect("the writer's error is the source");
@@ -232,7 +232,7 @@ fn multipart_builds_a_multipart_body() {
 
 #[tokio::test(start_paused = true)]
 async fn a_build_error_means_that_nothing_was_sent() {
-    let script = concord_testkit::Script::new();
+    let script = concord_testkit::Script::new().lenient();
     script.answer(200).body("ok");
     let core = Core::<()>::default().with_transport(script.clone());
     let options = Options::<()>::default();
@@ -266,7 +266,7 @@ async fn a_build_error_means_that_nothing_was_sent() {
         let error = draft
             .finish_for_send(&core, &options, "tasks.get")
             .expect_err("a Build error");
-        assert_eq!(error.kind(), concord::error::Kind::Build);
+        assert_eq!(error.kind(), concord_api::error::Kind::Build);
     }
     assert!(
         script.requests().is_empty(),
@@ -315,7 +315,7 @@ async fn a_send_whose_build_fails_reaches_no_middleware_and_no_transport() {
         failure(shapes.clone().with_base("not a url").again(1).await),
     ];
     for error in failing {
-        assert_eq!(error.kind(), concord::error::Kind::Build, "{error}");
+        assert_eq!(error.kind(), concord_api::error::Kind::Build, "{error}");
         assert_eq!(error.tries(), 0, "{error}");
     }
     assert!(log.events().is_empty(), "no middleware saw a request");
@@ -690,7 +690,7 @@ async fn an_expression_that_makes_a_new_stream_each_time_gives_each_take_its_own
 #[test]
 fn as_bytes_and_into_stream_are_public() {
     let as_bytes: fn(&Body) -> Option<&[u8]> = Body::as_bytes;
-    let into_stream: fn(Body) -> Result<concord::body::BodyStream, std::io::Error> =
+    let into_stream: fn(Body) -> Result<concord_api::body::BodyStream, std::io::Error> =
         Body::into_stream;
     assert_eq!(as_bytes(&Body::from("x")), Some(b"x".as_slice()));
     assert!(into_stream(Body::from("x")).is_ok());
@@ -847,12 +847,12 @@ fn the_error_of_finish_is_found_in_a_build_error_with_its_cause() {
     let mut draft = post();
     draft.body(multipart().file("f", "a.bin", "a\nb", vec![0u8]).finish());
     let error = finish(draft, "tasks.create").expect_err("a Build error");
-    assert_eq!(error.kind(), concord::error::Kind::Build);
+    assert_eq!(error.kind(), concord_api::error::Kind::Build);
     let found = MultipartError::find(&error).expect("the writer's error is in the chain");
     assert!(matches!(found, MultipartError::ContentType(_)), "{found:?}");
     let cause = std::error::Error::source(found).expect("the header error is the source");
     assert!(cause
-        .downcast_ref::<concord::http::header::InvalidHeaderValue>()
+        .downcast_ref::<concord_api::http::header::InvalidHeaderValue>()
         .is_some());
     // The other causes keep no lower-level error.
     assert!(std::error::Error::source(&MultipartError::Name).is_none());
@@ -1117,7 +1117,7 @@ async fn the_label_of_a_body_is_a_header_value() {
             } else {
                 Body::new("abc", label)
             };
-            let script = concord_testkit::Script::new();
+            let script = concord_testkit::Script::new().lenient();
             script.answer(200);
             let shapes = engine::shapes(&script);
             let call = shapes.upload(body);
@@ -1129,7 +1129,7 @@ async fn the_label_of_a_body_is_a_header_value() {
                 );
             }
             let error = engine::failure(call.await);
-            assert_eq!(error.kind(), concord::error::Kind::Build, "{label:?}");
+            assert_eq!(error.kind(), concord_api::error::Kind::Build, "{label:?}");
             assert_eq!(error.to_string(), LABEL, "{label:?}");
             assert_eq!(error.tries(), 0);
             assert!(std::error::Error::source(&error).is_none());

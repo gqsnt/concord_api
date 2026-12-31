@@ -10,8 +10,8 @@ use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::Router;
 use bytes::Bytes;
-use concord::error::{Class, Kind};
-use concord::read::{
+use concord_api::error::{Class, Kind};
+use concord_api::read::{
     JsonLine, JsonLines, RecordError, RecordFail, RecordStream, Sse as SseReader, SseEvent, Step,
 };
 use serde::Deserialize;
@@ -43,7 +43,7 @@ fn line(line: JsonLine) -> Result<Step<u32>, RecordFail<()>> {
     })
 }
 
-concord::api! {
+concord_api::api! {
     client Live {
         base "http://live.test";
         GET events() -> RecordStream<SseEvent> { path "events"; read SseReader::new(1024); }

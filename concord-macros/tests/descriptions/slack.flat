@@ -183,8 +183,8 @@ problem SlackProblem @slack:11:9
 problem_read Json @slack:10:14
 endpoint slack.files.upload POST -> ()
 input client.token: Secret @Slack:6:9
-input upload.upload_url: concord :: Base @upload:132:25
-input upload.file: concord :: Body @upload:132:52
+input upload.upload_url: concord_api :: Base @upload:132:25
+input upload.file: concord_api :: Body @upload:132:56
 base upload_url @slack.files.upload:133:17
 body file @slack.files.upload:136:22
 read Json @slack:10:14

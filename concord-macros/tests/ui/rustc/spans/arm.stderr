@@ -1,7 +1,7 @@
 error: no reader applies to this response body
        label: no `read` is declared here or inherited
        help: declare the intended reader with `read` on this endpoint or an ancestor
- --> tests/ui/rustc/spans/arm.rs:1:64
+ --> tests/ui/rustc/spans/arm.rs:1:68
   |
-1 | concord::api! { client C { base "https://span.test"; GET get() -> u32 {
-  |                                                                ^^^^^^
+1 | concord_api::api! { client C { base "https://span.test"; GET get() -> u32 {
+  |                                                                    ^^^^^^

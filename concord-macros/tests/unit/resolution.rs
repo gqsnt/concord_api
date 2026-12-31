@@ -4,7 +4,7 @@ use std::{fs, path::PathBuf};
 
 fn parse_source(source: &str) -> parse::Parsed {
     let tokens: proc_macro2::TokenStream = source.parse().unwrap();
-    if source.trim_start().starts_with("concord") {
+    if source.trim_start().starts_with("concord_api") {
         let group = tokens.clone().into_iter().last().unwrap();
         if let proc_macro2::TokenTree::Group(group) = group {
             return parse::parse(group.stream());

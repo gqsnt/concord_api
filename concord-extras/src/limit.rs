@@ -10,14 +10,14 @@
 //! client that spends the same budget. The state lives in one process.
 //!
 //! ```no_run
-//! use concord::limit::Limit;
-//! concord::api! {
+//! use concord_api::limit::Limit;
+//! concord_api::api! {
 //!     client Data {
 //!         base "https://data.example.test";
-//!         GET get() -> String { path "data"; read concord::Text; }
+//!         GET get() -> String { path "data"; read concord_api::Text; }
 //!     }
 //! }
-//! async fn get() -> Result<String, concord::Error> {
+//! async fn get() -> Result<String, concord_api::Error> {
 //!     Data::new().with_middleware(Limit::new()).get().await
 //! }
 //! ```
@@ -37,7 +37,7 @@
 //! been read to the end, fails or is dropped, so the place stays taken while the body is unread:
 //!
 //! ```no_run
-//! let limit = concord::limit::Limit::new().max_in_flight(4);
+//! let limit = concord_api::limit::Limit::new().max_in_flight(4);
 //! ```
 //!
 //! # The longest wait
@@ -46,7 +46,7 @@
 //! with `max_hold`; the call timeout still applies on its own:
 //!
 //! ```no_run
-//! let limit = concord::limit::Limit::new()
+//! let limit = concord_api::limit::Limit::new()
 //!     .max_hold(std::time::Duration::from_secs(10));
 //! ```
 //!
@@ -57,7 +57,7 @@
 //! of the bucket:
 //!
 //! ```no_run
-//! use concord::limit::{Bucket, Limit, Window};
+//! use concord_api::limit::{Bucket, Limit, Window};
 //! use std::time::Duration;
 //! let limit = Limit::new().bucket(Bucket::new(|_| Some("requests".into()))
 //!     .window(Window::rolling(10, Duration::from_secs(1))));
@@ -70,7 +70,7 @@
 //! own cost (one by default).
 //!
 //! ```no_run
-//! use concord::limit::{Bucket, Limit, counts};
+//! use concord_api::limit::{Bucket, Limit, counts};
 //! let limit = Limit::new().bucket(Bucket::new(|_| Some("requests".into()))
 //!     .learn(counts("x-limit", "x-count")));
 //! ```
@@ -81,14 +81,14 @@
 //! returned by two different buckets still names two separate budgets.
 //!
 //! ```no_run
-//! use concord::limit::{Bucket, Limit, counts};
-//! concord::api! {
+//! use concord_api::limit::{Bucket, Limit, counts};
+//! concord_api::api! {
 //!     client Matches {
 //!         base "https://matches.example.test";
-//!         GET recent() -> String { path "matches"; read concord::Text; }
+//!         GET recent() -> String { path "matches"; read concord_api::Text; }
 //!     }
 //! }
-//! async fn recent() -> Result<String, concord::Error> {
+//! async fn recent() -> Result<String, concord_api::Error> {
 //!     let application = Bucket::new(|call| Some(format!("{} application", call.request().url().host_str()?)))
 //!         .learn(counts("x-app-rate-limit", "x-app-rate-limit-count"))
 //!         .hit_when(|seen| seen.header("x-rate-limit-type") == Some("application"));
@@ -186,7 +186,7 @@ type Hit = dyn Fn(&Seen<'_>) -> bool + Send + Sync;
 /// More inputs may be added later.
 ///
 /// ```no_run
-/// fn endpoint(call: &concord::limit::RequestInfo<'_>) -> &'static str { call.info().endpoint() }
+/// fn endpoint(call: &concord_api::limit::RequestInfo<'_>) -> &'static str { call.info().endpoint() }
 /// ```
 pub struct RequestInfo<'a> {
     request: &'a Request,
@@ -197,7 +197,7 @@ impl RequestInfo<'_> {
     /// Returns the built request, read-only: the function cannot change it.
     ///
     /// ```no_run
-    /// fn host(call: &concord::limit::RequestInfo<'_>) -> Option<String> {
+    /// fn host(call: &concord_api::limit::RequestInfo<'_>) -> Option<String> {
     ///     Some(call.request().url().host_str()?.to_owned())
     /// }
     /// ```
@@ -208,7 +208,7 @@ impl RequestInfo<'_> {
     /// Returns the endpoint's identity and the number of this attempt.
     ///
     /// ```no_run
-    /// fn attempt(call: &concord::limit::RequestInfo<'_>) -> u32 { call.info().number() }
+    /// fn attempt(call: &concord_api::limit::RequestInfo<'_>) -> u32 { call.info().number() }
     /// ```
     pub fn info(&self) -> &TryInfo {
         self.info
@@ -236,7 +236,7 @@ impl fmt::Debug for RequestInfo<'_> {
 /// another. What a bucket has spent and learned belongs to the `Limit` it is added to.
 ///
 /// ```no_run
-/// use concord::limit::{Bucket, Window};
+/// use concord_api::limit::{Bucket, Window};
 /// let bucket = Bucket::new(|call| Some(call.info().endpoint().into()))
 ///     .window(Window::rolling(10, std::time::Duration::from_secs(1)));
 /// let same_definition = bucket.clone();
@@ -266,7 +266,7 @@ impl Bucket {
     /// the exception: nothing can be learned, so its cap is its limit.
     ///
     /// ```no_run
-    /// let bucket = concord::limit::Bucket::new(|call| Some(call.info().endpoint().into()));
+    /// let bucket = concord_api::limit::Bucket::new(|call| Some(call.info().endpoint().into()));
     /// ```
     #[must_use = "attach the configured value to its bucket or client"]
     pub fn new(key: impl Fn(&RequestInfo<'_>) -> Option<String> + Send + Sync + 'static) -> Self {
@@ -295,8 +295,8 @@ impl Bucket {
     /// teaches it its windows.
     ///
     /// ```no_run
-    /// let bucket = concord::limit::Bucket::new(|_| Some("requests".into()))
-    ///     .window(concord::limit::Window::rolling(10, std::time::Duration::from_secs(1)));
+    /// let bucket = concord_api::limit::Bucket::new(|_| Some("requests".into()))
+    ///     .window(concord_api::limit::Window::rolling(10, std::time::Duration::from_secs(1)));
     /// ```
     #[must_use = "attach the configured value to its bucket or client"]
     pub fn window(mut self, window: Window) -> Self {
@@ -328,18 +328,18 @@ impl Bucket {
     /// at once with `TooManyKeys`.
     ///
     /// ```no_run
-    /// use concord::limit::{Bucket, Limit};
-    /// concord::api! {
+    /// use concord_api::limit::{Bucket, Limit};
+    /// concord_api::api! {
     ///     client Books {
     ///         base "https://books.example.test";
     ///         GET invoices(tenant: String) -> String {
     ///             path "invoices";
     ///             headers { "tenant-id" = tenant; }
-    ///             read concord::Text;
+    ///             read concord_api::Text;
     ///         }
     ///     }
     /// }
-    /// async fn invoices(tenant: String) -> Result<String, concord::Error> {
+    /// async fn invoices(tenant: String) -> Result<String, concord_api::Error> {
     ///     // Five calls in progress at once for each tenant, whatever the other tenants do.
     ///     let per_tenant = Bucket::new(|call| {
     ///         Some(call.request().headers().get("tenant-id")?.to_str().ok()?.to_owned())
@@ -383,7 +383,7 @@ impl Bucket {
     /// apply.
     ///
     /// ```no_run
-    /// use concord::limit::{Bucket, Window};
+    /// use concord_api::limit::{Bucket, Window};
     /// let bucket = Bucket::new(|_| Some("requests".into())).learn(|seen| {
     ///     let Some(left) = seen.header("x-left").and_then(|v| v.parse().ok()) else { return vec![]; };
     ///     vec![Window::rolling(10, std::time::Duration::from_secs(1)).remaining(left)]
@@ -405,7 +405,7 @@ impl Bucket {
     /// through, without blocking other calls.
     ///
     /// ```no_run
-    /// let bucket = concord::limit::Bucket::new(|_| Some("points".into())).cost(|call| {
+    /// let bucket = concord_api::limit::Bucket::new(|_| Some("points".into())).cost(|call| {
     ///     if call.info().endpoint().ends_with(".search") { 20 } else { 1 }
     /// });
     /// ```
@@ -427,7 +427,7 @@ impl Bucket {
     /// response is still returned. Other calls go on.
     ///
     /// ```no_run
-    /// let bucket = concord::limit::Bucket::new(|_| Some("application".into()))
+    /// let bucket = concord_api::limit::Bucket::new(|_| Some("application".into()))
     ///     .hit_when(|seen| seen.header("x-rate-limit-type") == Some("application"));
     /// ```
     #[must_use = "attach the configured value to its bucket or client"]
@@ -466,15 +466,15 @@ impl fmt::Debug for Bucket {
 /// A rate known in advance needs no function to read the response headers:
 ///
 /// ```no_run
-/// use concord::limit::{Bucket, Limit, Window};
+/// use concord_api::limit::{Bucket, Limit, Window};
 /// use std::time::Duration;
-/// concord::api! {
+/// concord_api::api! {
 ///     client Search {
 ///         base "https://search.example.test";
-///         GET find() -> String { path "find"; read concord::Text; }
+///         GET find() -> String { path "find"; read concord_api::Text; }
 ///     }
 /// }
-/// async fn find() -> Result<String, concord::Error> {
+/// async fn find() -> Result<String, concord_api::Error> {
 ///     let limit = Limit::new().bucket(Bucket::new(|_| Some("requests".into()))
 ///         .window(Window::rolling(10, Duration::from_secs(1))));
 ///     Search::new().with_middleware(limit).find().await
@@ -500,7 +500,7 @@ impl Window {
     /// A rolling window: at most `capacity` units in any `period`. Both must be positive.
     ///
     /// ```no_run
-    /// let window = concord::limit::Window::rolling(10, std::time::Duration::from_secs(1));
+    /// let window = concord_api::limit::Window::rolling(10, std::time::Duration::from_secs(1));
     /// ```
     #[must_use = "attach the configured value to its bucket or client"]
     pub fn rolling(capacity: u64, period: Duration) -> Self {
@@ -521,7 +521,7 @@ impl Window {
     /// [`Window`]). The capacity must be positive; a `resets_in` of zero refills at once.
     ///
     /// ```no_run
-    /// let window = concord::limit::Window::fixed(5000, std::time::Duration::from_secs(60));
+    /// let window = concord_api::limit::Window::fixed(5000, std::time::Duration::from_secs(60));
     /// ```
     #[must_use = "attach the configured value to its bucket or client"]
     pub fn fixed(capacity: u64, resets_in: Duration) -> Self {
@@ -540,7 +540,7 @@ impl Window {
     /// units already spent.
     ///
     /// ```no_run
-    /// let window = concord::limit::Window::fixed(5000, std::time::Duration::from_secs(60)).remaining(4200);
+    /// let window = concord_api::limit::Window::fixed(5000, std::time::Duration::from_secs(60)).remaining(4200);
     /// ```
     #[must_use = "attach the configured value to its bucket or client"]
     pub fn remaining(self, n: u64) -> Self {
@@ -564,7 +564,7 @@ impl fmt::Debug for Window {
 /// any header value.
 ///
 /// ```no_run
-/// fn left(seen: &concord::limit::Seen<'_>) -> Option<u64> { seen.header("x-left")?.parse().ok() }
+/// fn left(seen: &concord_api::limit::Seen<'_>) -> Option<u64> { seen.header("x-left")?.parse().ok() }
 /// ```
 pub struct Seen<'a> {
     key: &'a str,
@@ -577,7 +577,7 @@ impl Seen<'_> {
     /// Returns the key that this bucket's key function returned for the request.
     ///
     /// ```no_run
-    /// fn key(seen: &concord::limit::Seen<'_>) -> String { seen.key().to_owned() }
+    /// fn key(seen: &concord_api::limit::Seen<'_>) -> String { seen.key().to_owned() }
     /// ```
     pub fn key(&self) -> &str {
         self.key
@@ -586,7 +586,7 @@ impl Seen<'_> {
     /// Returns the response status. The body is not read.
     ///
     /// ```no_run
-    /// fn refused(seen: &concord::limit::Seen<'_>) -> bool { seen.status() == 429 }
+    /// fn refused(seen: &concord_api::limit::Seen<'_>) -> bool { seen.status() == 429 }
     /// ```
     pub fn status(&self) -> StatusCode {
         self.status
@@ -595,7 +595,7 @@ impl Seen<'_> {
     /// Returns the response headers.
     ///
     /// ```no_run
-    /// fn names(seen: &concord::limit::Seen<'_>) -> usize { seen.headers().len() }
+    /// fn names(seen: &concord_api::limit::Seen<'_>) -> usize { seen.headers().len() }
     /// ```
     pub fn headers(&self) -> &HeaderMap {
         self.headers
@@ -609,7 +609,7 @@ impl Seen<'_> {
     /// repeated header.
     ///
     /// ```no_run
-    /// fn method(seen: &concord::limit::Seen<'_>) -> bool { seen.header("x-rate-limit-type") == Some("method") }
+    /// fn method(seen: &concord_api::limit::Seen<'_>) -> bool { seen.header("x-rate-limit-type") == Some("method") }
     /// ```
     pub fn header(&self, name: &str) -> Option<&str> {
         let mut values = self.headers.get_all(name).iter();
@@ -623,7 +623,7 @@ impl Seen<'_> {
     /// Returns the wall-clock time read when the response was received.
     ///
     /// ```no_run
-    /// fn now(seen: &concord::limit::Seen<'_>) -> std::time::SystemTime { seen.now() }
+    /// fn now(seen: &concord_api::limit::Seen<'_>) -> std::time::SystemTime { seen.now() }
     /// ```
     pub fn now(&self) -> SystemTime {
         self.now
@@ -635,7 +635,7 @@ impl Seen<'_> {
     /// The limit itself waits on its internal timer, not on the wall clock.
     ///
     /// ```no_run
-    /// fn reset(seen: &concord::limit::Seen<'_>) -> Option<std::time::Duration> {
+    /// fn reset(seen: &concord_api::limit::Seen<'_>) -> Option<std::time::Duration> {
     ///     seen.until_unix(seen.header("x-reset")?.parse().ok()?)
     /// }
     /// ```
@@ -671,7 +671,7 @@ impl Seen<'_> {
     /// days) ahead, as an HTTP date's two-digit year is never read further ahead.
     ///
     /// ```no_run
-    /// fn reset(seen: &concord::limit::Seen<'_>) -> Option<std::time::Duration> {
+    /// fn reset(seen: &concord_api::limit::Seen<'_>) -> Option<std::time::Duration> {
     ///     seen.until_rfc3339(seen.header("x-reset")?)
     /// }
     /// ```
@@ -702,8 +702,8 @@ impl fmt::Debug for Seen<'_> {
 /// a `Limit` returns no error for learning or for reading headers.
 ///
 /// ```no_run
-/// use concord::limit::LimitError;
-/// fn inspect<P: 'static>(err: &concord::Error<P>) {
+/// use concord_api::limit::LimitError;
+/// fn inspect<P: 'static>(err: &concord_api::Error<P>) {
 ///     let limit = LimitError::find(err);
 ///     if let Some(LimitError::MaxHold { required, retry_after, waited, .. }) = limit {
 ///         let given_wait = (required, retry_after, waited);
@@ -732,14 +732,14 @@ pub enum LimitError {
     /// then call again:
     ///
     /// ```no_run
-    /// use concord::limit::LimitError;
-    /// concord::api! {
+    /// use concord_api::limit::LimitError;
+    /// concord_api::api! {
     ///     client Data {
     ///         base "https://data.example.test";
-    ///         GET get() -> String { path "data"; read concord::Text; }
+    ///         GET get() -> String { path "data"; read concord_api::Text; }
     ///     }
     /// }
-    /// async fn get(api: &Data) -> Result<String, concord::Error> {
+    /// async fn get(api: &Data) -> Result<String, concord_api::Error> {
     ///     match api.get().await {
     ///         Err(error) => {
     ///             if let Some(LimitError::MaxHold { required: Some(wait), .. }) = LimitError::find(&error) {
@@ -771,9 +771,9 @@ impl LimitError {
     /// Returns `None` when there is none, also when the chain is cyclic.
     ///
     /// ```no_run
-    /// fn inspect(error: &concord::Error) {
-    ///     if let Some(concord::limit::LimitError::MaxHold { required, .. }) =
-    ///         concord::limit::LimitError::find(error)
+    /// fn inspect(error: &concord_api::Error) {
+    ///     if let Some(concord_api::limit::LimitError::MaxHold { required, .. }) =
+    ///         concord_api::limit::LimitError::find(error)
     ///     {
     ///         let still_to_wait = required;
     ///     }
@@ -841,7 +841,7 @@ impl std::error::Error for LimitError {
 /// every clone. Configure it fully, then clone.
 ///
 /// ```no_run
-/// let limit = concord::limit::Limit::new().max_in_flight(4).max_keys(64);
+/// let limit = concord_api::limit::Limit::new().max_in_flight(4).max_keys(64);
 /// let shared = limit.clone();
 /// ```
 #[derive(Clone)]
@@ -862,7 +862,7 @@ impl Limit {
     /// request.
     ///
     /// ```no_run
-    /// let limit = concord::limit::Limit::new();
+    /// let limit = concord_api::limit::Limit::new();
     /// ```
     #[must_use = "attach the configured value to its bucket or client"]
     pub fn new() -> Self {
@@ -879,7 +879,7 @@ impl Limit {
     /// `MaxHold.retry_after` stays `None`; `required` reports the wait.
     ///
     /// ```no_run
-    /// let limit = concord::limit::Limit::new()
+    /// let limit = concord_api::limit::Limit::new()
     ///     .without_retry_after(std::time::Duration::from_secs(1));
     /// ```
     #[must_use = "attach the configured limit to the client"]
@@ -894,7 +894,7 @@ impl Limit {
     /// By default there is no cap. A cap of zero fails the first call with `InvalidPolicy`.
     ///
     /// ```no_run
-    /// let limit = concord::limit::Limit::new().max_in_flight(4);
+    /// let limit = concord_api::limit::Limit::new().max_in_flight(4);
     /// ```
     #[must_use = "attach the configured value to its bucket or client"]
     pub fn max_in_flight(self, n: usize) -> Self {
@@ -922,7 +922,7 @@ impl Limit {
     /// whose wait and `max_hold` are both shorter than that can be refused after waiting.
     ///
     /// ```no_run
-    /// let limit = concord::limit::Limit::new().max_hold(std::time::Duration::from_secs(10));
+    /// let limit = concord_api::limit::Limit::new().max_hold(std::time::Duration::from_secs(10));
     /// ```
     #[must_use = "attach the configured value to its bucket or client"]
     pub fn max_hold(self, longest: Duration) -> Self {
@@ -940,7 +940,7 @@ impl Limit {
     /// computes the most memory kept for each key.
     ///
     /// ```no_run
-    /// let limit = concord::limit::Limit::new().max_keys(64);
+    /// let limit = concord_api::limit::Limit::new().max_keys(64);
     /// ```
     #[must_use = "attach the configured value to its bucket or client"]
     pub fn max_keys(self, n: usize) -> Self {
@@ -951,8 +951,8 @@ impl Limit {
     /// Adds a bucket with its whole definition; call it again to add more.
     ///
     /// ```no_run
-    /// let limit = concord::limit::Limit::new()
-    ///     .bucket(concord::limit::Bucket::new(|call| Some(call.info().endpoint().into())));
+    /// let limit = concord_api::limit::Limit::new()
+    ///     .bucket(concord_api::limit::Bucket::new(|call| Some(call.info().endpoint().into())));
     /// ```
     #[must_use = "attach the configured value to its bucket or client"]
     pub fn bucket(self, bucket: Bucket) -> Self {
@@ -1012,8 +1012,8 @@ impl Middleware for Limit {
 /// of these functions, for four headers.
 ///
 /// ```no_run
-/// let bucket = concord::limit::Bucket::new(|_| Some("application".into()))
-///     .learn(concord::limit::counts("x-limit", "x-count"));
+/// let bucket = concord_api::limit::Bucket::new(|_| Some("application".into()))
+///     .learn(concord_api::limit::counts("x-limit", "x-count"));
 /// ```
 #[must_use = "attach the configured value to its bucket or client"]
 #[allow(clippy::type_complexity)]
@@ -1033,14 +1033,14 @@ pub fn counts(
 /// reset: not a guessed repeating period, nor a continuous rate of refill.
 ///
 /// ```no_run
-/// use concord::limit::{Bucket, Limit, remaining};
-/// concord::api! {
+/// use concord_api::limit::{Bucket, Limit, remaining};
+/// concord_api::api! {
 ///     client Queries {
 ///         base "https://queries.example.test";
-///         GET search() -> String { path "search"; read concord::Text; }
+///         GET search() -> String { path "search"; read concord_api::Text; }
 ///     }
 /// }
-/// async fn search() -> Result<String, concord::Error> {
+/// async fn search() -> Result<String, concord_api::Error> {
 ///     let limit = Limit::new().bucket(Bucket::new(|_| Some("points".into()))
 ///         .cost(|_| 20)
 ///         .learn(remaining("x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset")));
@@ -1077,14 +1077,14 @@ pub fn remaining(
 /// can still name one refill twice.
 ///
 /// ```no_run
-/// use concord::limit::{remaining_rfc3339, Bucket, Limit};
-/// concord::api! {
+/// use concord_api::limit::{remaining_rfc3339, Bucket, Limit};
+/// concord_api::api! {
 ///     client Messages {
 ///         base "https://messages.example.test";
-///         POST create() -> String { path "messages"; read concord::Text; }
+///         POST create() -> String { path "messages"; read concord_api::Text; }
 ///     }
 /// }
-/// async fn create() -> Result<String, concord::Error> {
+/// async fn create() -> Result<String, concord_api::Error> {
 ///     let limit = Limit::new().bucket(Bucket::new(|_| Some("requests".into())).learn(remaining_rfc3339(
 ///         "x-requests-limit",
 ///         "x-requests-remaining",

@@ -1,4 +1,4 @@
-use concord::Json;
+use concord_api::Json;
 
 type E = String;
 type T = u32;
@@ -13,7 +13,7 @@ macro_rules! problem_type {
     };
 }
 
-concord::api! {
+concord_api::api! {
     pub client Named {
         base "https://names.test/";
         problem problem_type!() read Json;
@@ -40,7 +40,7 @@ fn main() {
 }
 
 impl named::Call<named::Inspect> {
-    fn renamed_request(self) -> named::Result<concord::reqwest::Request> {
+    fn renamed_request(self) -> named::Result<concord_api::reqwest::Request> {
         self.into_request()
     }
 }
@@ -53,7 +53,7 @@ fn block_scoped_client() {
     #[allow(non_upper_case_globals)]
     const etag: usize = 2;
     type ScopedProblem = [u8; retry + etag];
-    concord::api! {
+    concord_api::api! {
         client BlockScoped {
             base "https://names.test/";
             problem ScopedProblem read Json;
@@ -71,10 +71,10 @@ fn block_scoped_client() {
         .any(|(k, v)| k == "author" && v == call));
     let _ = BlockScoped::new()
         .get()
-        .with_retry(concord::Retry::<ScopedProblem>::none())
+        .with_retry(concord_api::Retry::<ScopedProblem>::none())
         .send_if_none_match("tag");
 
-    concord::api! {
+    concord_api::api! {
         client DirectProblem {
             base "https://names.test/";
             problem [u8; retry + etag] read Json;
@@ -83,6 +83,6 @@ fn block_scoped_client() {
     }
     let _ = DirectProblem::new()
         .get()
-        .with_retry(concord::Retry::<ScopedProblem>::none())
+        .with_retry(concord_api::Retry::<ScopedProblem>::none())
         .send_if_none_match("tag");
 }

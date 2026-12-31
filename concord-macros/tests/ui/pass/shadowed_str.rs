@@ -3,7 +3,7 @@
 #![allow(non_camel_case_types)]
 pub type str = u32;
 
-concord::api! {
+concord_api::api! {
     pub client Own {
         base "https://a.test";
         GET check();

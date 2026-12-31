@@ -1,4 +1,4 @@
-use concord::ByteStream;
+use concord_api::ByteStream;
 use std::io;
 
 /// Application errors from either Concord or the MIME parser.
@@ -36,7 +36,7 @@ pub fn parts(body: ByteStream, max_bytes: u64) -> Result<multer::Multipart<'stat
     let limits = multer::Constraints::new().size_limit(
         multer::SizeLimit::new()
             .whole_stream(max_bytes)
-            .per_field(256 * concord::KIB as u64),
+            .per_field(256 * concord_api::KIB as u64),
     );
     Ok(multer::Multipart::with_constraints(body, boundary, limits))
 }

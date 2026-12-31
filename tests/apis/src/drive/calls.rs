@@ -1,5 +1,5 @@
 use super::*;
-use concord::Body;
+use concord_api::Body;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 

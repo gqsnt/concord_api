@@ -2,16 +2,16 @@
 //! belongs to this read.
 #![cfg(feature = "gzip")]
 
-use concord::bytes::Bytes;
-use concord::error::Kind;
-use concord::MIB;
+use concord_api::bytes::Bytes;
+use concord_api::error::Kind;
+use concord_api::MIB;
 use concord_testkit::Server;
 use std::io::Write;
 
-concord::api! {
+concord_api::api! {
     client Compressed {
         base "https://compressed.example";
-        read concord::Binary;
+        read concord_api::Binary;
         GET bytes() -> Bytes;
     }
 }
@@ -51,7 +51,7 @@ async fn gzip_limit_counts_decoded_bytes_without_allocating_the_expanded_body() 
         .reply(200)
         .header("content-encoding", "gzip")
         .body(encoded);
-    let http = concord::Http::with(|builder| builder.no_proxy().gzip(true)).unwrap();
+    let http = concord_api::Http::with(|builder| builder.no_proxy().gzip(true)).unwrap();
     let client = Compressed::new()
         .with_transport(http)
         .with_base(server.url());

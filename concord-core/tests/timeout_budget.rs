@@ -59,7 +59,7 @@ async fn slow_response_times_out_at_the_call_deadline() {
 #[tokio::test(start_paused = true)]
 async fn retry_after_that_exceeds_the_remaining_budget_returns_the_429() {
     let response_delay = Duration::from_millis(1500);
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(429)
         .after(response_delay)

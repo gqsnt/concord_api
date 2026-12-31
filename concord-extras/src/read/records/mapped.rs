@@ -29,7 +29,7 @@ use std::task::{Context, Poll};
 /// `Debug` prints the name of the variant, never its value.
 ///
 /// ```no_run
-/// use concord::read::{RecordFail, RecordStream, Sse, SseEvent, Step};
+/// use concord_api::read::{RecordFail, RecordStream, Sse, SseEvent, Step};
 /// use serde::Deserialize;
 ///
 /// /// `{"type": "error", "error": {"type": "overloaded_error", "message": "…"}}`.
@@ -66,14 +66,14 @@ use std::task::{Context, Poll};
 ///     })
 /// }
 ///
-/// concord::api! {
+/// concord_api::api! {
 ///     pub client Chat {
 ///         base "https://chat.example.test/v1";
-///         problem ApiProblem read concord::Json;
+///         problem ApiProblem read concord_api::Json;
 ///
 ///         POST stream() -> RecordStream<StreamEvent, chat::Error> {
 ///             path "messages";
-///             read Sse::new(64 * concord::KIB).try_map(event).until_last_record();
+///             read Sse::new(64 * concord_api::KIB).try_map(event).until_last_record();
 ///         }
 ///     }
 /// }
@@ -139,7 +139,7 @@ impl<T> fmt::Debug for Step<T> {
 /// `Debug` prints the kind of failure, never the problem.
 ///
 /// ```no_run
-/// use concord::read::{JsonLine, RecordFail, Step};
+/// use concord_api::read::{JsonLine, RecordFail, Step};
 /// use serde::Deserialize;
 ///
 /// #[derive(Debug, Deserialize)]
@@ -173,7 +173,7 @@ impl<P> RecordFail<P> {
     /// is `problem`, with the status and the headers of the response.
     ///
     /// ```no_run
-    /// use concord::read::RecordFail;
+    /// use concord_api::read::RecordFail;
     /// struct Status { code: u16 }
     /// let fail = RecordFail::problem(Status { code: 410 });
     /// ```
@@ -187,10 +187,10 @@ impl<P> RecordFail<P> {
     /// the stream ends with the Mismatch `record 7 does not fit the stream`, whose `reason()`
     /// and `details()` give `reason`. It is never printed in the error's text, `Debug` or cause.
     /// The reason is a fixed sentence of your program and must hold nothing of the response, as
-    /// the reason of [`concord::mismatch`](concord_core::mismatch) in an arm.
+    /// the reason of [`concord_api::mismatch`](concord_core::mismatch) in an arm.
     ///
     /// ```no_run
-    /// use concord::read::RecordFail;
+    /// use concord_api::read::RecordFail;
     /// let fail: RecordFail<()> = RecordFail::mismatch("message_stop before message_start");
     /// ```
     pub fn mismatch(reason: &'static str) -> Self {
@@ -243,8 +243,8 @@ impl<P> fmt::Debug for RecordFail<P> {
 /// `Debug` prints no text.
 ///
 /// ```no_run
-/// use concord::read::JsonLine;
-/// fn id(line: &JsonLine) -> Result<u64, concord::read::RecordError> {
+/// use concord_api::read::JsonLine;
+/// fn id(line: &JsonLine) -> Result<u64, concord_api::read::RecordError> {
 ///     line.json()
 /// }
 /// ```
@@ -265,7 +265,7 @@ impl JsonLine {
     /// the column of the decoder; `?` in a mapping turns it into a [`RecordFail`].
     ///
     /// ```no_run
-    /// use concord::read::{JsonLine, RecordFail, Step};
+    /// use concord_api::read::{JsonLine, RecordFail, Step};
     /// fn id(line: JsonLine) -> Result<Step<u64>, RecordFail<()>> {
     ///     Ok(Step::Next(line.json()?))
     /// }
@@ -277,7 +277,7 @@ impl JsonLine {
     /// Returns the text of the line, without its line end.
     ///
     /// ```no_run
-    /// fn text(line: &concord::read::JsonLine) -> &str {
+    /// fn text(line: &concord_api::read::JsonLine) -> &str {
     ///     line.text()
     /// }
     /// ```
@@ -299,7 +299,7 @@ impl fmt::Debug for JsonLine {
 /// and the description does not compile.
 ///
 /// The finished reader reads as the reader that it maps does, with the same bound, and gives a
-/// `RecordStream<T, concord::Error<P>>`, read only by a client whose problem type is `P`. Each
+/// `RecordStream<T, concord_api::Error<P>>`, read only by a client whose problem type is `P`. Each
 /// record is held to the bound of the reader, and the mapping receives it whole; nothing is held
 /// beyond one record and the value that the mapping returns. The mapping runs inside
 /// `try_next`, to its end: dropping a `try_next` never leaves a record half mapped. All the
@@ -399,14 +399,14 @@ impl Sse {
     /// fails ([`RecordFail`]). Finish the reader with one of the two words of [`TryMap`].
     ///
     /// ```no_run
-    /// use concord::read::{RecordFail, RecordStream, Sse, Step};
+    /// use concord_api::read::{RecordFail, RecordStream, Sse, Step};
     ///
-    /// concord::api! {
+    /// concord_api::api! {
     ///     client Feed {
     ///         base "https://feed.example.test";
     ///         GET lines() -> RecordStream<String, feed::Error> {
     ///             path "lines";
-    ///             read Sse::new(16 * concord::KIB)
+    ///             read Sse::new(16 * concord_api::KIB)
     ///                 .try_map(|event| Ok(match event.event.as_str() {
     ///                     "keepalive" => Step::Skip,
     ///                     _ => Step::Next(event.data),
@@ -432,7 +432,7 @@ impl JsonLines {
     /// of the two words of [`TryMap`].
     ///
     /// ```no_run
-    /// use concord::read::{JsonLine, JsonLines, RecordFail, Step};
+    /// use concord_api::read::{JsonLine, JsonLines, RecordFail, Step};
     /// use serde::Deserialize;
     ///
     /// #[derive(Deserialize)]
@@ -442,7 +442,7 @@ impl JsonLines {
     ///     let line: Line = line.json()?;
     ///     Ok(if line.done { Step::Last(line.id) } else { Step::Next(line.id) })
     /// }
-    /// let reader = JsonLines::new(4 * concord::KIB).try_map(line).until_last_record();
+    /// let reader = JsonLines::new(4 * concord_api::KIB).try_map(line).until_last_record();
     /// ```
     pub fn try_map<T, P, F>(self, map: F) -> TryMap<JsonLines, F>
     where
@@ -460,12 +460,12 @@ impl<F> TryMap<Sse, F> {
     /// never taken for a whole one.
     ///
     /// ```no_run
-    /// use concord::read::{RecordFail, Sse, SseEvent, Step};
+    /// use concord_api::read::{RecordFail, Sse, SseEvent, Step};
     ///
     /// fn text(event: SseEvent) -> Result<Step<String>, RecordFail<()>> {
     ///     Ok(if event.data == "[DONE]" { Step::End } else { Step::Next(event.data) })
     /// }
-    /// let reader = Sse::new(16 * concord::KIB).try_map(text).until_last_record();
+    /// let reader = Sse::new(16 * concord_api::KIB).try_map(text).until_last_record();
     /// ```
     pub fn until_last_record<T, P>(
         self,
@@ -483,12 +483,12 @@ impl<F> TryMap<Sse, F> {
     /// stream that the server ends when it is done, such as a watch.
     ///
     /// ```no_run
-    /// use concord::read::{RecordFail, Sse, SseEvent, Step};
+    /// use concord_api::read::{RecordFail, Sse, SseEvent, Step};
     ///
     /// fn text(event: SseEvent) -> Result<Step<String>, RecordFail<()>> {
     ///     Ok(Step::Next(event.data))
     /// }
-    /// let reader = Sse::new(16 * concord::KIB).try_map(text).until_end_of_body();
+    /// let reader = Sse::new(16 * concord_api::KIB).try_map(text).until_end_of_body();
     /// ```
     pub fn until_end_of_body<T, P>(
         self,
@@ -517,11 +517,11 @@ impl<F> TryMap<JsonLines, F> {
     /// `the body ended before its last record`.
     ///
     /// ```no_run
-    /// use concord::read::{JsonLine, JsonLines, RecordFail, Step};
+    /// use concord_api::read::{JsonLine, JsonLines, RecordFail, Step};
     /// fn id(line: JsonLine) -> Result<Step<u64>, RecordFail<()>> {
     ///     Ok(Step::Last(line.json()?))
     /// }
-    /// let reader = JsonLines::new(4 * concord::KIB).try_map(id).until_last_record();
+    /// let reader = JsonLines::new(4 * concord_api::KIB).try_map(id).until_last_record();
     /// ```
     pub fn until_last_record<T, P>(
         self,
@@ -538,11 +538,11 @@ impl<F> TryMap<JsonLines, F> {
     /// ends. A [`Step::Last`] or a [`Step::End`] still ends the stream before the body does.
     ///
     /// ```no_run
-    /// use concord::read::{JsonLine, JsonLines, RecordFail, Step};
+    /// use concord_api::read::{JsonLine, JsonLines, RecordFail, Step};
     /// fn id(line: JsonLine) -> Result<Step<u64>, RecordFail<()>> {
     ///     Ok(Step::Next(line.json()?))
     /// }
-    /// let reader = JsonLines::new(4 * concord::KIB).try_map(id).until_end_of_body();
+    /// let reader = JsonLines::new(4 * concord_api::KIB).try_map(id).until_end_of_body();
     /// ```
     pub fn until_end_of_body<T, P>(
         self,

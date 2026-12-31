@@ -91,7 +91,7 @@ impl Headers {
     /// Returns the value of a header, if it is present and is valid text.
     ///
     /// A repeated header returns its first value. The `header` method of
-    /// `concord::limit::Seen`, which a rate limit reads, differs: it returns a value only
+    /// `concord_api::limit::Seen`, which a rate limit reads, differs: it returns a value only
     /// when the header appears exactly once.
     pub fn get(&self, name: &str) -> Option<&str> {
         self.0.get(name).and_then(|v| v.to_str().ok())
@@ -113,7 +113,7 @@ impl Headers {
     /// When the header appears several times, a proxy having added its own for example, the
     /// longest of its valid values counts: it satisfies each of them.
     ///
-    /// The retry policy and `concord::limit::Limit` read the header with this method too.
+    /// The retry policy and `concord_api::limit::Limit` read the header with this method too.
     ///
     /// This is the header only. [`Error::retry_after`](crate::Error::retry_after) is the wait
     /// that Concord recorded when it decided about another attempt: the longer of this header

@@ -3,10 +3,10 @@
 // Test fixtures intentionally fail on invalid URLs, headers or error types, and index fixed tables.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use concord::limit::{remaining, remaining_rfc3339, Bucket, Limit, LimitError, Seen};
-use concord::reqwest::{Method, Request, Response};
-use concord::transport::{TransportError, TryInfo};
-use concord::{Middleware, Next};
+use concord_api::limit::{remaining, remaining_rfc3339, Bucket, Limit, LimitError, Seen};
+use concord_api::reqwest::{Method, Request, Response};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{Middleware, Next};
 use concord_testkit::Script;
 use std::error::Error as _;
 use std::sync::{Arc, Mutex};
@@ -590,7 +590,7 @@ async fn a_consumed_reset_survives_a_window_without_a_date() {
             .max_hold(sec(120))
             .bucket(Bucket::new(|_| Some("requests".into())).learn(move |seen| {
                 if seen.header("plain") == Some("1") {
-                    vec![concord::limit::Window::fixed(1, sec(1)).remaining(0)]
+                    vec![concord_api::limit::Window::fixed(1, sec(1)).remaining(0)]
                 } else {
                     dated(seen)
                 }
@@ -633,7 +633,7 @@ async fn through_an_undated_window(replay: Option<u64>) -> Vec<Duration> {
             .max_hold(sec(120))
             .bucket(Bucket::new(|_| Some("requests".into())).learn(move |seen| {
                 if seen.header("undated").is_some() {
-                    vec![concord::limit::Window::fixed(2, sec(8)).remaining(2)]
+                    vec![concord_api::limit::Window::fixed(2, sec(8)).remaining(2)]
                 } else {
                     dated(seen)
                 }
@@ -699,11 +699,11 @@ fn resizing(target: usize) -> Limit {
                 if mode == "all-dated" || (mode == "replay" && at == target) {
                     windows.extend(dated(seen));
                 } else if mode == "single-unit" {
-                    windows.push(concord::limit::Window::fixed(1, sec(1)).remaining(0));
+                    windows.push(concord_api::limit::Window::fixed(1, sec(1)).remaining(0));
                 } else if at == target {
-                    windows.push(concord::limit::Window::fixed(2, sec(8)).remaining(1));
+                    windows.push(concord_api::limit::Window::fixed(2, sec(8)).remaining(1));
                 } else {
-                    windows.push(concord::limit::Window::fixed(20, sec(8)).remaining(20));
+                    windows.push(concord_api::limit::Window::fixed(20, sec(8)).remaining(20));
                 }
             }
             windows
@@ -796,7 +796,7 @@ fn spent_until_four(script: &Script, after: u64) {
 }
 
 /// The learner that `remaining_rfc3339` returns.
-type Reader = Box<dyn Fn(&Seen<'_>) -> Vec<concord::limit::Window> + Send + Sync>;
+type Reader = Box<dyn Fn(&Seen<'_>) -> Vec<concord_api::limit::Window> + Send + Sync>;
 
 fn reader() -> Reader {
     remaining_rfc3339("x-limit", "x-remaining", "x-reset")
@@ -821,7 +821,7 @@ async fn declared(replay: bool) -> Vec<Duration> {
             .window(window)
             .learn(reader()),
     );
-    let script = Script::new();
+    let script = Script::new().lenient();
     if replay {
         spent_until_four(&script, 1);
     } else {
@@ -853,7 +853,7 @@ async fn straddling(replay: bool) -> Vec<Duration> {
     use futures_util::FutureExt;
     use std::sync::atomic::{AtomicBool, Ordering};
     let start = Instant::now();
-    let script = Script::new();
+    let script = Script::new().lenient();
     let first = AtomicBool::new(true);
     let read = reader();
     // The first head is learned from only after its own reset has passed.

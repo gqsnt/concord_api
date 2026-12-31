@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     pub client ObjectStore(region: String, credentials: Credentials) {
         read Xml;
         problem crate::model::S3Problem;

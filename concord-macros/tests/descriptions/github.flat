@@ -705,7 +705,7 @@ header wire=0 "user-agent" = user_agent ; cross_base=false @github:5:13
 header wire=2 "x-github-api-version" = "2026-03-10" ; cross_base=false @github:7:13
 header wire=3 "authorization" = "Bearer {token}" ; cross_base=false @github:8:13
 header wire=1 "accept" = "application/vnd.github.raw+json" ; cross_base=false @github.repo.contents.raw:170:31
-read Binary . limit (100 * concord :: MIB) @github.repo.contents.raw:171:26
+read Binary . limit (100 * concord_api :: MIB) @github.repo.contents.raw:171:26
 problem GithubProblem @github:11:9
 problem_read Json @github:10:14
 endpoint github.repo.contents.create_or_update PUT -> ContentWrite
@@ -896,9 +896,9 @@ input repo.owner: String @repo:73:20
 input repo.name: String @repo:73:35
 input release.id: u64 @release:187:31
 input asset.name: String @asset:194:25
-input asset.file: concord :: Body @asset:194:39
-input asset.size: u64 @asset:194:60
-input asset.label?: String @asset:194:71
+input asset.file: concord_api :: Body @asset:194:39
+input asset.size: u64 @asset:194:64
+input asset.label?: String @asset:194:75
 base "https://uploads.github.com" @github.repo.releases.release.asset:196:25
 path text="repos/" cross_base=true @github.repo:74:18
 path hole={owner} cross_base=true @github.repo:74:18

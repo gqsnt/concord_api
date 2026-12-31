@@ -1,7 +1,7 @@
 fn comma(values: &[String]) -> String { values.join(",") }
 mod headers {
     use super::comma;
-    concord::api! { pub client Legal { base "https://legal.test";
+    concord_api::api! { pub client Legal { base "https://legal.test";
         scope things(comma?:bool) { headers { "x-comma"=comma; }
             GET list(tags:Vec<String>) { headers { "x-tags"=comma(tags); } }
         }
@@ -9,15 +9,15 @@ mod headers {
 }
 mod body {
     use super::comma;
-    concord::api! { pub client Legal { base "https://legal.test";
-        part options(comma?:bool) { body concord::json { "comma"=comma; } }
-        part tagged(tags:Vec<String>) { body concord::json { "tags"=comma(tags); } }
+    concord_api::api! { pub client Legal { base "https://legal.test";
+        part options(comma?:bool) { body concord_api::json { "comma"=comma; } }
+        part tagged(tags:Vec<String>) { body concord_api::json { "tags"=comma(tags); } }
         POST list(..options, ..tagged);
     } }
 }
 mod path {
     use super::comma;
-    concord::api! { pub client Legal { base "https://legal.test";
+    concord_api::api! { pub client Legal { base "https://legal.test";
         scope things(comma:String) { path "{comma}";
             GET list(tags:Vec<String>) { query { "tags"=comma(tags); } }
         }

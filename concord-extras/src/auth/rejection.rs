@@ -28,7 +28,7 @@ pub(super) type Rejects = dyn Fn(&Seen<'_>) -> bool + Send + Sync;
 /// ```no_run
 /// #[derive(serde::Deserialize)]
 /// struct Envelope { ok: bool, error: Option<String> }
-/// fn rejects_the_token(seen: &concord::auth::Seen<'_>) -> bool {
+/// fn rejects_the_token(seen: &concord_api::auth::Seen<'_>) -> bool {
 ///     seen.status() == 200
 ///         && serde_json::from_slice::<Envelope>(seen.body()).is_ok_and(|reply| {
 ///             !reply.ok && matches!(reply.error.as_deref(), Some("token_expired" | "token_revoked"))
@@ -45,7 +45,7 @@ impl Seen<'_> {
     /// Returns the response status.
     ///
     /// ```no_run
-    /// fn ok(seen: &concord::auth::Seen<'_>) -> bool { seen.status().is_success() }
+    /// fn ok(seen: &concord_api::auth::Seen<'_>) -> bool { seen.status().is_success() }
     /// ```
     pub fn status(&self) -> StatusCode {
         self.status
@@ -54,7 +54,7 @@ impl Seen<'_> {
     /// Returns the response headers.
     ///
     /// ```no_run
-    /// fn json(seen: &concord::auth::Seen<'_>) -> bool {
+    /// fn json(seen: &concord_api::auth::Seen<'_>) -> bool {
     ///     seen.headers().get("content-type").is_some_and(|value| value.as_bytes().starts_with(b"application/json"))
     /// }
     /// ```
@@ -65,7 +65,7 @@ impl Seen<'_> {
     /// Returns the whole body, as it was received.
     ///
     /// ```no_run
-    /// fn empty(seen: &concord::auth::Seen<'_>) -> bool { seen.body().is_empty() }
+    /// fn empty(seen: &concord_api::auth::Seen<'_>) -> bool { seen.body().is_empty() }
     /// ```
     pub fn body(&self) -> &[u8] {
         self.body

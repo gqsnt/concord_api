@@ -2,8 +2,8 @@
 //!
 //! `cargo run -p examples --example token_renewal` (no network, on a virtual clock)
 
-use concord::auth::{after_401, AccessToken, Renewed};
-use concord::{Base, Json, Retry, Secret};
+use concord_api::auth::{after_401, AccessToken, Renewed};
+use concord_api::{Base, Json, Retry, Secret};
 use concord_testkit::Script;
 use serde::Deserialize;
 use std::time::Duration;
@@ -18,7 +18,7 @@ struct Repositories {
     total_count: u64,
 }
 
-concord::api! {
+concord_api::api! {
     /// Signed in as the app itself.
     client App(jwt: Secret) {
         base "https://api.github.com";
@@ -31,7 +31,7 @@ concord::api! {
     }
 }
 
-concord::api! {
+concord_api::api! {
     /// Acting on the repositories where the app is installed.
     client Github {
         base "https://api.github.com";

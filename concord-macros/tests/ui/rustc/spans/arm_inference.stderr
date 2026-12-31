@@ -1,8 +1,8 @@
 error[E0277]: the trait bound `!: serde::Deserialize<'de>` is not satisfied
- --> tests/ui/rustc/spans/arm_inference.rs:1:59
+ --> tests/ui/rustc/spans/arm_inference.rs:1:63
   |
-1 | concord::api! { client C { base "https://span.test"; read concord::Json;
-  |                                                           ^^^^^^^ the trait `for<'de> serde_core::de::Deserialize<'de>` is not implemented for `!`
+1 | concord_api::api! { client C { base "https://span.test"; read concord_api::Json;
+  |                                                               ^^^^^^^^^^^ the trait `for<'de> serde_core::de::Deserialize<'de>` is not implemented for `!`
   |
   = note: for local types consider adding `#[derive(serde::Deserialize)]` to your `!` type
   = note: for types from other crates check whether the crate offers a `serde` feature flag
@@ -19,10 +19,10 @@ error[E0277]: the trait bound `!: serde::Deserialize<'de>` is not satisfied
   = note: this error might have been caused by changes to Rust's type-inference algorithm (see issue #148922 <https://github.com/rust-lang/rust/issues/148922> for more information)
   = help: you might have intended to use the type `()` here instead
   = note: required for `!` to implement `serde_core::de::DeserializeOwned`
-  = note: required for `Json` to implement `concord::Reader<!>`
-note: required by a bound in `concord::__private::reader_for_response`
+  = note: required for `Json` to implement `concord_api::Reader<!>`
+note: required by a bound in `concord_api::__private::reader_for_response`
  --> $WORKSPACE/concord-core/src/__private/answer.rs
   |
   | pub fn reader_for_response<T, R: Reader<T>>(value: R) -> impl Reader<T> {
   |                                  ^^^^^^^^^ required by this bound in `reader_for_response`
-  = note: this error originates in the macro `concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
+  = note: this error originates in the macro `concord_api::api` (in Nightly builds, run with -Z macro-backtrace for more info)

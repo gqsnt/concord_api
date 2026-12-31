@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
 /// The Riot Games API (League of Legends subset).
 ///
 /// # Example

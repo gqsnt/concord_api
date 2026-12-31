@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     pub client Kubernetes(cluster: Base, token: Secret) {
         base cluster;
         headers { "authorization" = "Bearer {token}"; "accept" = "application/json"; }

@@ -1,6 +1,6 @@
 use super::*;
-use concord::bytes::Bytes;
-use concord::Fail;
+use concord_api::bytes::Bytes;
+use concord_api::Fail;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -34,7 +34,7 @@ impl<T> SlackPage<T> {
     }
 }
 
-impl<T: Send> concord::page::IntoItems for SlackPage<T> {
+impl<T: Send> concord_api::page::IntoItems for SlackPage<T> {
     type Item = T;
     fn into_items(self) -> Vec<T> {
         self.items
@@ -56,11 +56,11 @@ pub fn slack_response<T: DeserializeOwned>(body: Bytes) -> Result<T, Fail<SlackP
     struct Head {
         ok: bool,
     }
-    let head: Head = concord::Json::decode(&body).map_err(Fail::from_read)?;
+    let head: Head = concord_api::Json::decode(&body).map_err(Fail::from_read)?;
     if head.ok {
-        concord::Json::decode(&body).map_err(Fail::from_read)
+        concord_api::Json::decode(&body).map_err(Fail::from_read)
     } else {
-        let problem: SlackProblem = concord::Json::decode(&body).map_err(Fail::from_read)?;
+        let problem: SlackProblem = concord_api::Json::decode(&body).map_err(Fail::from_read)?;
         Err(problem)?
     }
 }

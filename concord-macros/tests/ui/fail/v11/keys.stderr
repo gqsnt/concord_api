@@ -13,5 +13,5 @@ error: query and header keys are literal; put placeholders in the value or use `
 error: an arm with `read` must bind `body`; add `{ body }` or remove the reader
  --> tests/ui/fail/v11/keys.rs:8:62
   |
-8 |         GET wrong() -> String { status exhaustive { 200 read concord::Text => String::new() } }
-  |                                                              ^^^^^^^^^^^^^
+8 |         GET wrong() -> String { status exhaustive { 200 read concord_api::Text => String::new() } }
+  |                                                              ^^^^^^^^^^^^^^^^^

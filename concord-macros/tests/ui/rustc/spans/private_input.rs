@@ -1,7 +1,7 @@
 #[derive(Clone)]
 struct Private;
 
-concord::api! {
+concord_api::api! {
     pub client Api {
         base "https://example.invalid";
         GET narrow(id: u64, hidden: Private) {

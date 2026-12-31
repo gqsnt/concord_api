@@ -5,9 +5,9 @@ mod common;
 
 use common::engine::*;
 use common::stream;
-use concord::error::{Class, Kind};
-use concord::transport::TransportError;
-use concord::Retry;
+use concord_api::error::{Class, Kind};
+use concord_api::transport::TransportError;
+use concord_api::Retry;
 use concord_testkit::Script;
 use http::HeaderValue;
 use tokio::time::Instant;
@@ -105,7 +105,7 @@ async fn an_edit_runs_once_for_send_raw_send_full_and_send_if_none_match() {
 }
 
 /// A send of `tasks.get`, its value left out.
-type Sent = std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), concord::Error>>>>;
+type Sent = std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), concord_api::Error>>>>;
 
 /// A way of sending `tasks.get`.
 type Way = fn(clients::tasks::Call<clients::tasks::Get>) -> Sent;
@@ -126,7 +126,7 @@ async fn each_try_sends_a_copy_of_the_same_bytes() {
 
     success(
         upload_retry(&script)
-            .upload("a.txt", concord::Body::new("abc", "text/plain"))
+            .upload("a.txt", concord_api::Body::new("abc", "text/plain"))
             .await,
     );
 
@@ -139,7 +139,7 @@ async fn each_try_sends_a_copy_of_the_same_bytes() {
 
 #[tokio::test(start_paused = true)]
 async fn a_stream_body_gets_one_try() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503).read_upload();
     script.answer(200).read_upload();
 
@@ -158,7 +158,7 @@ async fn a_stream_body_gets_one_try() {
 
 #[tokio::test(start_paused = true)]
 async fn a_middleware_that_blocks_ends_the_tries() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     json(&script, 200, TASK);
     let count = Count::default();
 
@@ -184,7 +184,7 @@ async fn a_middleware_that_blocks_ends_the_tries() {
 
 #[tokio::test(start_paused = true)]
 async fn a_transport_that_blocks_ends_the_tries() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.fail(TransportError::blocked());
     json(&script, 200, TASK);
 
@@ -199,7 +199,7 @@ async fn a_transport_that_blocks_ends_the_tries() {
 #[tokio::test(start_paused = true)]
 async fn blocked_after_a_refusal_is_the_result_not_the_refusal() {
     // withdrew "the result is the error of the try before".
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503);
     json(&script, 200, TASK);
 
@@ -291,7 +291,7 @@ async fn the_descriptions_middlewares_run_in_the_order_written_and_back() {
     let script = Script::new();
     script.answer(200);
     let log = Log::default();
-    let core = concord::__private::Core::<()>::default()
+    let core = concord_api::__private::Core::<()>::default()
         .add_middleware(Logs {
             log: log.clone(),
             name: "first",
@@ -304,14 +304,17 @@ async fn the_descriptions_middlewares_run_in_the_order_written_and_back() {
             log: log.clone(),
             name: "caller",
         });
-    let request = concord::reqwest::Request::new(
-        concord::reqwest::Method::GET,
+    let request = concord_api::reqwest::Request::new(
+        concord_api::reqwest::Method::GET,
         "https://example.test/a".parse().unwrap(),
     );
 
     let answer = core
         .next(&script)
-        .send(request, concord::transport::TryInfo::new("tasks.get", 1))
+        .send(
+            request,
+            concord_api::transport::TryInfo::new("tasks.get", 1),
+        )
         .await;
 
     assert!(answer.is_ok());
@@ -355,8 +358,8 @@ async fn a_body_that_breaks_while_it_is_read_is_the_outcome_of_its_try() {
 
 #[tokio::test(start_paused = true)]
 async fn with_read_stream_the_try_ends_at_the_head() {
-    // "`ByteStream::try_next()` gives a `concord::read::StreamError`".
-    let script = Script::new();
+    // "`ByteStream::try_next()` gives a `concord_api::read::StreamError`".
+    let script = Script::new().lenient();
     script.answer(200).body("ab").cut();
     script.answer(200).body("never");
 
@@ -371,7 +374,7 @@ async fn with_read_stream_the_try_ends_at_the_head() {
         stream_success(stream.try_next().await).as_deref(),
         Some(&b"ab"[..])
     );
-    let error: concord::read::StreamError = stream_failure(stream.try_next().await);
+    let error: concord_api::read::StreamError = stream_failure(stream.try_next().await);
     assert_eq!(error.kind(), Kind::Transport);
     assert_eq!(error.class(), Some(Class::Body));
     assert_eq!(script.requests().len(), 1, "no other try after the head");
@@ -380,7 +383,7 @@ async fn with_read_stream_the_try_ends_at_the_head() {
 
 #[tokio::test(start_paused = true)]
 async fn for_send_raw_the_try_ends_at_the_head() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).body("ab").cut();
     json(&script, 200, TASK);
 
@@ -404,7 +407,7 @@ async fn for_send_raw_the_try_ends_at_the_head() {
 
 #[tokio::test(start_paused = true)]
 async fn a_mismatch_is_final() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     json(&script, 200, "not json");
     json(&script, 200, TASK);
     let asked = Count::default();
@@ -427,7 +430,7 @@ async fn a_mismatch_is_final() {
 
 #[tokio::test(start_paused = true)]
 async fn a_build_error_is_final() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     json(&script, 200, TASK);
 
     let error = failure(
@@ -450,7 +453,7 @@ fn always() -> Retry {
 #[tokio::test(start_paused = true)]
 async fn for_send_raw_a_head_below_400_is_final_like_a_value() {
     for status in [200, 302, 399] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(status);
         script.answer(200);
 
@@ -532,7 +535,7 @@ async fn for_send_raw_a_head_of_400_or_above_is_looked_at_by_the_policy() {
 async fn for_send_raw_a_request_that_may_not_be_repeated_is_sent_once() {
     // "a head of `400` or above is looked at by the policy, as a refusal is"; the
     // policy does not decide alone: an unmarked `POST` may not be repeated.
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503);
     script.answer(200);
     let response = success(
@@ -564,7 +567,7 @@ async fn for_send_raw_a_request_that_may_not_be_repeated_is_sent_once() {
 
 #[tokio::test(start_paused = true)]
 async fn no_request_is_handed_to_the_transport_after_timeout_has_ended() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     json(&script, 200, TASK);
     let start = Instant::now();
 
@@ -593,7 +596,7 @@ async fn no_request_is_handed_to_the_transport_after_timeout_has_ended() {
 #[tokio::test(start_paused = true)]
 async fn a_timeout_of_zero_hands_no_request_to_the_transport() {
     // Building is not a wait and finishes; then the instant has passed.
-    let script = Script::new();
+    let script = Script::new().lenient();
     json(&script, 200, TASK);
 
     let error = failure(tasks(&script).get(7).with_timeout(secs(0)).await);
@@ -660,14 +663,14 @@ async fn read_response_has_no_clock() {
         .header("content-type", "application/json")
         .pause(secs(100))
         .body(TASK);
-    let request = concord::reqwest::Request::new(
-        concord::reqwest::Method::GET,
+    let request = concord_api::reqwest::Request::new(
+        concord_api::reqwest::Method::GET,
         "http://tasks.test/7".parse().unwrap(),
     );
-    let answer = concord::Transport::send(
+    let answer = concord_api::Transport::send(
         &source,
         request,
-        concord::transport::TryInfo::new("source", 1),
+        concord_api::transport::TryInfo::new("source", 1),
     )
     .await
     .unwrap();

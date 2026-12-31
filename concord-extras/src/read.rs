@@ -49,7 +49,7 @@ impl std::fmt::Debug for Json {
     }
 }
 
-/// The `Json` reader as a value, for a description to name: `read Json.limit(50 * concord::MIB);`.
+/// The `Json` reader as a value, for a description to name: `read Json.limit(50 * concord_api::MIB);`.
 #[cfg(feature = "json")]
 #[cfg_attr(docsrs, doc(cfg(feature = "json")))]
 #[allow(non_upper_case_globals)]
@@ -104,10 +104,10 @@ impl Json {
     /// twice.
     ///
     /// ```
-    /// use concord::{bytes::Bytes, error::Kind, fake, reply, Binary, Fail, Json};
+    /// use concord_api::{bytes::Bytes, error::Kind, fake, reply, Binary, Fail, Json};
     /// use serde::{de::DeserializeOwned, Deserialize};
     ///
-    /// concord::api! {
+    /// concord_api::api! {
     ///     pub client Chat {
     ///         base "https://chat.example.test/api";
     ///         read Binary;
@@ -221,7 +221,7 @@ impl std::fmt::Debug for Text {
     }
 }
 
-/// The `Text` reader as a value, for a description to name: `read Text.limit(concord::MIB);`.
+/// The `Text` reader as a value, for a description to name: `read Text.limit(concord_api::MIB);`.
 #[allow(non_upper_case_globals)]
 pub const Text: Text = Text { limit: None };
 
@@ -260,7 +260,7 @@ impl std::fmt::Debug for Binary {
     }
 }
 
-/// The `Binary` reader as a value, for a description to name: `read Binary.limit(100 * concord::MIB);`.
+/// The `Binary` reader as a value, for a description to name: `read Binary.limit(100 * concord_api::MIB);`.
 #[allow(non_upper_case_globals)]
 pub const Binary: Binary = Binary { limit: None };
 

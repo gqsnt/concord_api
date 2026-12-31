@@ -235,15 +235,19 @@ impl Writer<'_> {
         }
     }
 
-    pub(super) fn call_declarations(&self) -> TokenStream {
-        let api = &self.api;
-        let vis = self.visibility(1);
-        let seals = self.nodes.iter().filter(|node| matches!(node.node.kind, NodeKind::Endpoint(_))).map(|node| {
+    pub(super) fn seals(&self) -> TokenStream {
+        self.nodes.iter().filter(|node| matches!(node.node.kind, NodeKind::Endpoint(_))).map(|node| {
             let marker = Ident::new(&name::type_name(&node.node.name.to_string()), node.node.name.span());
             let modules = node.modules.iter().skip(1);
             let attrs = node.endpoint_impl_attrs();
             emit!(#attrs #[allow(deprecated)] impl __sealed::Sealed for #(#modules::)* #marker {})
-        });
+        }).collect()
+    }
+
+    pub(super) fn call_declarations(&self) -> TokenStream {
+        let api = &self.api;
+        let vis = self.visibility(1);
+        let seals = self.seals();
         let call_vis = located(vis.clone(), self.client_span);
         let call = quote::quote_spanned!(self.client_span=>
             /// A call to the endpoint named by its type argument.
@@ -272,8 +276,8 @@ impl Writer<'_> {
         };
         emit! {
             #storage
-            mod __sealed { pub trait Sealed: #api::__private::EndpointStorage<#key> {} }
-            #(#seals)*
+            pub(crate) mod __sealed { pub trait Sealed: #api::__private::EndpointStorage<#key> {} }
+            #seals
             impl __sealed::Sealed for #api::__private::ClientKey {}
             #[doc(hidden)]
             impl Endpoint for #api::__private::ClientKey {
@@ -424,7 +428,6 @@ impl Writer<'_> {
             )
         } else {
             let parent = self.node_type(parent_index, key.clone());
-            let id = self.node_id(self.nodes.len() + index);
             let fields = input_fields.clone().map(|(input, ty)| {
                 let field = &input.input.name;
                 let ty = stored(input.input, ty.clone());
@@ -434,7 +437,7 @@ impl Writer<'_> {
                 let field = &input.input.name;
                 emit!(#field: ::core::clone::Clone::clone(&self.#field),)
             });
-            let storage = emit!(
+            emit!(
                 #(#cfg)* const _: () = {
                     #[doc(hidden)]
                     pub struct __State {
@@ -446,18 +449,11 @@ impl Writer<'_> {
                             Self { __parent: ::core::clone::Clone::clone(&self.__parent), #(#clones)* }
                         }
                     }
-                    #[doc(hidden)] impl #api::__private::EndpointType<#id> for #key {
-                        type Value = __State;
+                    #[allow(deprecated)] #[doc(hidden)]
+                    impl<__Key> #api::__private::EndpointStorage<__Key> for #storage_marker {
+                        type Data = __State;
                     }
                 };
-            );
-            let state = self.data_type(index);
-            emit!(
-                #storage
-                #(#cfg)* #[allow(deprecated)] #[doc(hidden)]
-                impl #api::__private::EndpointStorage<#key> for #storage_marker {
-                    type Data = #state;
-                }
             )
         };
         let allow = node.deprecated.then(|| emit!(#[allow(deprecated)]));
@@ -717,13 +713,13 @@ impl Writer<'_> {
             }
             impl<E: Endpoint> Call<E> {
                 #[doc(hidden)]
-                pub(super) fn __new(data: E::Data) -> Self {
+                pub(crate) fn __new(data: E::Data) -> Self {
                     Self { __data: data, __options: #api::__private::Options::default() }
                 }
                 #[doc(hidden)]
-                pub(super) fn __data(&self) -> &E::Data { &self.__data }
+                pub(crate) fn __data(&self) -> &E::Data { &self.__data }
                 #[doc(hidden)]
-                pub(super) fn __data_mut(&mut self) -> &mut E::Data { &mut self.__data }
+                pub(crate) fn __data_mut(&mut self) -> &mut E::Data { &mut self.__data }
 
                 fn __build_request(&self, take: bool) -> Result<#api::reqwest::Request> {
                     #api::__private::Draft::finish_request(

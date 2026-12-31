@@ -14,16 +14,16 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use bytes::Bytes;
-use concord::limit::{counts, remaining, remaining_rfc3339, Bucket, Limit};
-use concord::read::{JsonLines, RecordStream};
-use concord::Text;
+use concord_api::limit::{counts, remaining, remaining_rfc3339, Bucket, Limit};
+use concord_api::read::{JsonLines, RecordStream};
+use concord_api::Text;
 use std::collections::HashMap;
 use std::future::IntoFuture;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::time::Instant;
 
-concord::api! {
+concord_api::api! {
     client Tenants {
         base "http://tenants.test";
         read Text;

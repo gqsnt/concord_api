@@ -45,7 +45,7 @@ fn watch(version: &str) -> String {
 }
 
 fn client(script: &Script) -> Kubernetes {
-    Kubernetes::new("https://k8s.test".parse::<concord::Base>().unwrap())
+    Kubernetes::new("https://k8s.test".parse::<concord_api::Base>().unwrap())
         .with_transport(script.clone())
 }
 

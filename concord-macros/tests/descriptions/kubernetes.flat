@@ -188,7 +188,7 @@ header wire=0 "authorization" = "Bearer {token}" ; cross_base=false @kubernetes:
 read Text @kubernetes.core_v1.pods.log:102:26
 problem Status @kubernetes:13:9
 problem_read Json @kubernetes:12:14
-endpoint kubernetes.core_v1.pods.follow_log GET -> concord :: ByteStream
+endpoint kubernetes.core_v1.pods.follow_log GET -> concord_api :: ByteStream
 input client.server: Base @Kubernetes:6:9
 input client.token?: Secret @Kubernetes:8:9
 input pods.namespace: String @pods:66:24

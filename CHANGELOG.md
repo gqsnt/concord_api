@@ -9,12 +9,19 @@ share one version and this changelog. The format follows
 
 ## 1.1.0 - 2026-12-31
 
-Everything here is compatible with 1.0.0. Some behaviour changes, listed first, are what 1.0.0 should
-have done.
+### Migration from 1.0
+
+- Keep the Cargo package `concord-api` and change Rust paths from `concord::` to `concord_api::`.
+  To retain the old spelling, rename the dependency in Cargo and put `crate concord;`
+  inside each client.
+- `Script` and `Server` now fail on drop for unmatched requests and unused rules.
+  Call `.lenient()` when a test deliberately permits them.
+- Use the generated client module's `extend!` macro to add resources in separate files.
+  Visible clients can supply shared inputs and parts used only in those files.
 
 ### Behaviour that changes
 
-- `concord::Http` states that a request was not sent when no connection was made for it: the name
+- `concord_api::Http` states that a request was not sent when no connection was made for it: the name
   did not resolve, the connection was refused, the TLS handshake failed, or the connect timeout
   expired. `Error::request_not_sent` is `true` then, and an exchange of `Rotating` that maps its error
   with `RenewalError::from_call` keeps the refresh token. An identity server that is down for a while no
@@ -54,7 +61,7 @@ have done.
 - `Error::previous_status` and `Error::problem_error`.
 - `Pages::with_max_pages`, `with_total_timeout`, `with_links_from` for an API behind a gateway,
   `next_url` to continue a walk later, and `last_page`.
-- `bearer` and `api_key` at the root of `concord`, and `try_basic`, which refuses what HTTP Basic cannot
+- `bearer` and `api_key` at the root of `concord_api`, and `try_basic`, which refuses what HTTP Basic cannot
   carry.
 - The features `native-tls`, `brotli`, `zstd` and `cookies`.
 - `concord-testkit`: conditions on a header, a query parameter or a JSON body; `times(n)` and
@@ -73,7 +80,7 @@ The initial 1.0.0 release on crates.io, as `concord-api`.
 
 ### The language
 
-- `concord::api!` describes a client as a tree of scopes and endpoints. The base, the path, the
+- `concord_api::api!` describes a client as a tree of scopes and endpoints. The base, the path, the
   query, the headers, the reader and the status arms are inherited; `override` and `remove` are the
   only ways to change an inherited line.
 - Parts share inputs, and the statements that place them, between endpoints.

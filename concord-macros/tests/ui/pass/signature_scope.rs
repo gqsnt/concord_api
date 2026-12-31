@@ -16,7 +16,7 @@ fn main() {
     #[allow(non_upper_case_globals)]
     const call: usize = inventory();
 
-    concord::api! {
+    concord_api::api! {
         client Catalog(key: E, priority?: Inventory) {
             base "https://catalog.test/";
             headers { "x-key" = key; "x-priority" = priority; }

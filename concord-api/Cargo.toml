@@ -18,9 +18,6 @@ include = ["/src/**", "/LICENSE*"]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
-[lib]
-name = "concord"
-
 [lints]
 workspace = true
 
@@ -44,7 +41,7 @@ limit = ["concord-extras/limit"]
 json = ["concord-extras/json"]
 # `form(x)`, `bracket_form(x)` and `bracket_pairs(x)`.
 form = ["concord-extras/form"]
-# A `tower` service as a transport: `concord::tower::Tower`.
+# A `tower` service as a transport: `concord_api::tower::Tower`.
 tower = ["concord-extras/tower"]
 multipart = ["concord-extras/multipart"]
 # Gzip request bodies, independently of response decompression.

@@ -82,8 +82,8 @@ type Edit<C> =
 /// after an error the pages are over.
 ///
 /// ```
-/// use concord::page::IntoItems;
-/// use concord::{by_cursor, Json};
+/// use concord_api::page::IntoItems;
+/// use concord_api::{by_cursor, Json};
 /// use serde::Deserialize;
 ///
 /// #[derive(Deserialize)]
@@ -97,7 +97,7 @@ type Edit<C> =
 ///     fn count(&self) -> usize { self.data.len() }
 /// }
 ///
-/// concord::api! {
+/// concord_api::api! {
 ///     pub client Shop {
 ///         base "https://shop.example.test";
 ///         read Json;
@@ -112,7 +112,7 @@ type Edit<C> =
 ///     }
 /// }
 ///
-/// async fn every_id(shop: &Shop) -> Result<Vec<String>, concord::Error> {
+/// async fn every_id(shop: &Shop) -> Result<Vec<String>, concord_api::Error> {
 ///     let mut ids = Vec::new();
 ///     let mut customers = shop.customers().limit(100).pages().items();
 ///     while let Some(customer) = customers.try_next().await? {
@@ -134,7 +134,7 @@ type Edit<C> =
 ///
 /// | The message | What was written | What to write |
 /// |---|---|---|
-/// | ``expected function, found `Paging<…>` `` (E0618) | `pager(call, page)` | `pager.next_call(call, page)`, with `use concord::page::Pager;`, from a closure that owns the pager: `let mut pager = by_cursor(…);` then `move \|call, page\| pager.next_call(call, page)`; a function that returns that closure returns `impl FnMut(…)`, not `impl Fn(…)` |
+/// | ``expected function, found `Paging<…>` `` (E0618) | `pager(call, page)` | `pager.next_call(call, page)`, with `use concord_api::page::Pager;`, from a closure that owns the pager: `let mut pager = by_cursor(…);` then `move \|call, page\| pager.next_call(call, page)`; a function that returns that closure returns `impl FnMut(…)`, not `impl Fn(…)` |
 /// | ``expected an `Fn(…)` closure, found `Paging<…>` ``, or the same with `FnMut` (E0277), at a `Box<dyn Fn(…)>` or `Box<dyn FnMut(…)>` | a shipped pager in a box of a function type, alone or beside a closure | a box of a pager, given its type in a `let`: `let pager: Box<dyn Pager<C>> = if … { Box::new(by_cursor(…)) } else { Box::new(Paging::from_fn(\|call: C, page: &Answer<T>\| …)) }; pager`; the closure names its parameters' types |
 /// | the same E0277, at a bound of a function of yours (`impl FnMut(C, &Answer<T>) -> Option<C>`) | a shipped pager passed to that function | a parameter of type `impl Pager<C>` (and a return of `impl Pager<C>`), called with [`Pager::next_call`]; or [`into_fn`](Paging::into_fn), with the function's types changed to `Result<Option<C>, Fail<C::Problem>>` |
 /// | `` `paginate` reads this expression as a closure, and its value is `Paging<…>` `` | a shipped pager anywhere but a call or a path (alone, or in a plain block, `if` or `match`): from a macro of yours, after a `return` or a `break`, in a `loop` or a labelled block, under `#[cfg]`, behind `*` or `.0` | `.into_fn()` written after the pager: `loop { break by_cursor(…).into_fn(); }`, `my_pager!(…).into_fn()`; or the pager as a call or a path. `Paging::from_pager(…)` does not help there: the expression inside it is still one that `paginate` reads as a closure |
@@ -191,8 +191,8 @@ impl<C: Call> Paging<C> {
     /// wraps a shipped pager. For a closure, [`from_fn`](Paging::from_fn) infers its parameters.
     ///
     /// ```
-    /// use concord::page::{Call, Pager, Paging};
-    /// use concord::{by_cursor, Answer, Fail, Json};
+    /// use concord_api::page::{Call, Pager, Paging};
+    /// use concord_api::{by_cursor, Answer, Fail, Json};
     /// use serde::Deserialize;
     ///
     /// #[derive(Deserialize)]
@@ -203,13 +203,13 @@ impl<C: Call> Paging<C> {
     /// impl<C: Call<Value = Search>, P: Pager<C>> Pager<C> for Complete<P> {
     ///     fn next_call(&mut self, call: C, page: &Answer<Search>) -> Result<Option<C>, Fail<C::Problem>> {
     ///         if page.value().timed_out {
-    ///             return Err(concord::mismatch("the search timed out"));
+    ///             return Err(concord_api::mismatch("the search timed out"));
     ///         }
     ///         self.0.next_call(call, page)
     ///     }
     /// }
     ///
-    /// concord::api! {
+    /// concord_api::api! {
     ///     pub client Index {
     ///         base "https://index.example.test";
     ///         read Json;
@@ -251,8 +251,8 @@ impl<C: Call> Paging<C> {
     /// today.
     ///
     /// ```
-    /// use concord::page::{Paging, Slot};
-    /// use concord::{Answer, Json};
+    /// use concord_api::page::{Paging, Slot};
+    /// use concord_api::{Answer, Json};
     /// use serde::Deserialize;
     ///
     /// /// Drive's changes: the next token, or the token to start from next time.
@@ -260,7 +260,7 @@ impl<C: Call> Paging<C> {
     /// #[serde(rename_all = "camelCase")]
     /// pub struct Changes { pub next_page_token: Option<String>, pub new_start_page_token: Option<String> }
     ///
-    /// concord::api! {
+    /// concord_api::api! {
     ///     pub client Drive {
     ///         base "https://drive.example.test";
     ///         read Json;
@@ -294,8 +294,8 @@ impl<C: Call> Paging<C> {
     /// can end the list although an inner statement says that more items follow.
     ///
     /// ```
-    /// use concord::page::{Call, Paging};
-    /// use concord::{by_cursor, Answer, Fail, Json};
+    /// use concord_api::page::{Call, Paging};
+    /// use concord_api::{by_cursor, Answer, Fail, Json};
     ///
     /// #[derive(serde::Deserialize)]
     /// pub struct Page { pub next: Option<String> }
@@ -307,7 +307,7 @@ impl<C: Call> Paging<C> {
     ///     move |call, page| next(call, page)
     /// }
     ///
-    /// concord::api! {
+    /// concord_api::api! {
     ///     pub client Feed {
     ///         base "https://feed.example.test";
     ///         read Json;
@@ -336,7 +336,7 @@ impl<C: Call> Paging<C> {
     /// APIs return for it.
     ///
     /// ```
-    /// use concord::{by_cursor, Json};
+    /// use concord_api::{by_cursor, Json};
     /// use serde::Deserialize;
     ///
     /// /// S3's `ListObjectsV2`.
@@ -352,7 +352,7 @@ impl<C: Call> Paging<C> {
     /// #[serde(rename_all = "PascalCase")]
     /// pub struct Object { pub key: String }
     ///
-    /// concord::api! {
+    /// concord_api::api! {
     ///     pub client Bucket {
     ///         base "https://bucket.example.test";
     ///         read Json;
@@ -364,7 +364,7 @@ impl<C: Call> Paging<C> {
     ///     }
     /// }
     ///
-    /// async fn keys(bucket: &Bucket) -> Result<Vec<String>, concord::Error> {
+    /// async fn keys(bucket: &Bucket) -> Result<Vec<String>, concord_api::Error> {
     ///     let mut keys = Vec::new();
     ///     let mut pages = bucket.objects().pages();
     ///     while let Some(page) = pages.try_next().await? {
@@ -395,9 +395,9 @@ impl<C: Call> Paging<C> {
     /// and promises full pages until the last one.
     ///
     /// ```
-    /// use concord::{by_offset, Json};
+    /// use concord_api::{by_offset, Json};
     ///
-    /// concord::api! {
+    /// concord_api::api! {
     ///     pub client Matches {
     ///         base "https://matches.example.test";
     ///         read Json;
@@ -410,7 +410,7 @@ impl<C: Call> Paging<C> {
     ///     }
     /// }
     ///
-    /// async fn every_id(matches: &Matches, puuid: &str) -> Result<Vec<String>, concord::Error> {
+    /// async fn every_id(matches: &Matches, puuid: &str) -> Result<Vec<String>, concord_api::Error> {
     ///     let mut ids = Vec::new();
     ///     let mut pages = matches.ids(puuid).pages().items();
     ///     while let Some(id) = pages.try_next().await? {
@@ -436,8 +436,8 @@ impl<C: Call> Paging<C> {
     /// ends early, in silence.
     ///
     /// ```
-    /// use concord::{by_cursor, Json};
-    /// use concord::page::IntoItems;
+    /// use concord_api::{by_cursor, Json};
+    /// use concord_api::page::IntoItems;
     /// use serde::Deserialize;
     ///
     /// /// Journals, always 100 at a time, after the number given in `offset`.
@@ -452,7 +452,7 @@ impl<C: Call> Paging<C> {
     ///     fn count(&self) -> usize { self.journals.len() }
     /// }
     ///
-    /// concord::api! {
+    /// concord_api::api! {
     ///     pub client Books {
     ///         base "https://books.example.test";
     ///         read Json;
@@ -477,8 +477,8 @@ impl<C: Call> Paging<C> {
     /// when asked, and otherwise sends the whole list in one response.
     ///
     /// ```
-    /// use concord::page::IntoItems;
-    /// use concord::{by_page, Json};
+    /// use concord_api::page::IntoItems;
+    /// use concord_api::{by_page, Json};
     /// use serde::Deserialize;
     ///
     /// /// The whole list without `page`; with it, 100 contacts and the number of pages.
@@ -498,7 +498,7 @@ impl<C: Call> Paging<C> {
     ///     fn count(&self) -> usize { self.contacts.len() }
     /// }
     ///
-    /// concord::api! {
+    /// concord_api::api! {
     ///     pub client Books {
     ///         base "https://books.example.test";
     ///         read Json;
@@ -532,7 +532,7 @@ impl<C: Call> Paging<C> {
     /// order on its own, inside the move: the rules of this value come first.
     ///
     /// ```
-    /// use concord::{by_cursor, Json};
+    /// use concord_api::{by_cursor, Json};
     /// use serde::Deserialize;
     ///
     /// /// A page that names its first and its last id.
@@ -544,7 +544,7 @@ impl<C: Call> Paging<C> {
     ///     pub last_id: Option<String>,
     /// }
     ///
-    /// concord::api! {
+    /// concord_api::api! {
     ///     pub client Batching {
     ///         base "https://batches.example.test";
     ///         read Json;
@@ -577,7 +577,7 @@ impl<C: Call> Paging<C> {
     /// other input of the call is kept.
     ///
     /// ```
-    /// use concord::{by_cursor, Json};
+    /// use concord_api::{by_cursor, Json};
     /// use serde::Deserialize;
     ///
     /// /// Kubernetes: `metadata.continue`, empty on the last page.
@@ -586,7 +586,7 @@ impl<C: Call> Paging<C> {
     /// #[derive(Deserialize)]
     /// pub struct ListMeta { #[serde(rename = "continue", default)] pub next: String }
     ///
-    /// concord::api! {
+    /// concord_api::api! {
     ///     pub client Cluster {
     ///         base "https://cluster.example.test";
     ///         read Json;
@@ -614,13 +614,13 @@ impl<C: Call> Paging<C> {
     /// gets the page that arrived, then the failure with that response's head and attempt count.
     ///
     /// ```
-    /// use concord::{by_cursor, mismatch, Json};
+    /// use concord_api::{by_cursor, mismatch, Json};
     /// use serde::Deserialize;
     ///
     /// #[derive(Deserialize)]
     /// struct Page { key: Option<String>, version: Option<String> }
     ///
-    /// concord::api! {
+    /// concord_api::api! {
     ///     client Store {
     ///         base "https://store.example.test";
     ///         read Json;
@@ -759,8 +759,8 @@ impl<C: Call> Pager<C> for Paging<C> {
 /// the input that moves and the one that is counted.
 ///
 /// ```
-/// use concord::page::{by_offset_total, IntoItems};
-/// use concord::Json;
+/// use concord_api::page::{by_offset_total, IntoItems};
+/// use concord_api::Json;
 /// use serde::Deserialize;
 ///
 /// /// A leaderboard that states the number of players.
@@ -776,7 +776,7 @@ impl<C: Call> Pager<C> for Paging<C> {
 ///     fn count(&self) -> usize { self.players.len() }
 /// }
 ///
-/// concord::api! {
+/// concord_api::api! {
 ///     pub client Ladder {
 ///         base "https://ladder.example.test";
 ///         read Json;
@@ -787,7 +787,7 @@ impl<C: Call> Pager<C> for Paging<C> {
 ///     }
 /// }
 ///
-/// async fn names(ladder: &Ladder) -> Result<Vec<String>, concord::Error> {
+/// async fn names(ladder: &Ladder) -> Result<Vec<String>, concord_api::Error> {
 ///     let mut names = Vec::new();
 ///     let mut players = ladder.leaderboard().size(200).pages().items();
 ///     while let Some(player) = players.try_next().await? {
@@ -834,13 +834,13 @@ where
 /// containing several lists.
 ///
 /// ```
-/// use concord::{by_page_bounds, Json};
+/// use concord_api::{by_page_bounds, Json};
 /// use serde::Deserialize;
 ///
 /// #[derive(Deserialize)]
 /// struct Search { bounds: Option<(u32, u32)>, files: Vec<String>, messages: Vec<String> }
 ///
-/// concord::api! {
+/// concord_api::api! {
 ///     client SearchApi {
 ///         base "https://search.example.test";
 ///         read Json;
@@ -857,10 +857,10 @@ where
 /// Flattening the pages into items still requires [`IntoItems`].
 ///
 /// ```compile_fail,E0277
-/// # use concord::{by_page_bounds, Json};
+/// # use concord_api::{by_page_bounds, Json};
 /// # #[derive(serde::Deserialize)]
 /// # struct Search { bounds: Option<(u32, u32)>, files: Vec<String>, messages: Vec<String> }
-/// # concord::api! {
+/// # concord_api::api! {
 /// #     client SearchApi {
 /// #         base "https://search.example.test";
 /// #         read Json;

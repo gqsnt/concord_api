@@ -1,4 +1,4 @@
-error[E0119]: conflicting implementations of trait `IntoFuture` for type `api::Call<List, concord::call::Paged>`
+error[E0119]: conflicting implementations of trait `IntoFuture` for type `api::Call<List, concord_api::call::Paged>`
   --> tests/ui/rustc/calls/add_await_to_paged.rs:14:1
    |
 14 | impl std::future::IntoFuture for api::Call<api::List> {
@@ -7,4 +7,4 @@ error[E0119]: conflicting implementations of trait `IntoFuture` for type `api::C
    = note: conflicting implementation in crate `core`:
            - impl<F> IntoFuture for F
              where F: Future;
-   = note: upstream crates may add a new impl of trait `concord::call::DirectAwait` for type `concord::call::Paged` in future versions
+   = note: upstream crates may add a new impl of trait `concord_api::call::DirectAwait` for type `concord_api::call::Paged` in future versions

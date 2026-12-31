@@ -85,8 +85,8 @@ pub fn basic(user: impl Into<Secret>, password: impl Into<Secret>) -> Secret {
 /// differently.
 ///
 /// ```
-/// # use concord_extras as concord;
-/// use concord::{try_basic, BasicError};
+/// # use concord_extras as concord_api;
+/// use concord_api::{try_basic, BasicError};
 /// assert!(try_basic("mona", "hunter:2").is_ok());
 /// assert_eq!(try_basic("mona:lisa", "hunter2").unwrap_err(), BasicError::ColonInUser);
 /// ```

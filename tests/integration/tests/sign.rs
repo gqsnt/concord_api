@@ -1,11 +1,11 @@
-//! `concord::sign`. An independent computation of AWS Signature Version 4 (module `aws` below) checks
+//! `concord_api::sign`. An independent computation of AWS Signature Version 4 (module `aws` below) checks
 //! AWS's published S3 examples and every request that reaches the transport.
 
 mod common;
 
-use concord::sign::{body_bytes, check_origin, CanonicalPath, Credentials, SigV4, SignError};
-use concord::transport::{TransportError, TryInfo};
-use concord::{http, reqwest, Base, Body, Middleware, Next, Retry};
+use concord_api::sign::{body_bytes, check_origin, CanonicalPath, Credentials, SigV4, SignError};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{http, reqwest, Base, Body, Middleware, Next, Retry};
 use concord_testkit::Script;
 use std::error::Error as StdError;
 use std::pin::Pin;
@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-concord::api! {
+concord_api::api! {
     client Store(origin: Base, signer: SigV4) {
         base origin;
         middleware signer.clone();
@@ -38,8 +38,8 @@ concord::api! {
         }
         GET listed(key: String) -> String {
             path "{*key}";
-            read concord::Text;
-            paginate concord::by_link();
+            read concord_api::Text;
+            paginate concord_api::by_link();
         }
         GET search(term: String, tag: String) {
             path "search";
@@ -533,7 +533,7 @@ fn store(script: &Script, origin: &str, signer: SigV4) -> Store {
 }
 
 #[track_caller]
-fn success<T, E: 'static>(result: Result<T, concord::Error<E>>) -> T {
+fn success<T, E: 'static>(result: Result<T, concord_api::Error<E>>) -> T {
     match result {
         Ok(value) => value,
         Err(error) => panic!(
@@ -547,7 +547,7 @@ fn success<T, E: 'static>(result: Result<T, concord::Error<E>>) -> T {
 }
 
 #[track_caller]
-fn failure<T, E>(result: Result<T, concord::Error<E>>) -> concord::Error<E> {
+fn failure<T, E>(result: Result<T, concord_api::Error<E>>) -> concord_api::Error<E> {
     match result {
         Ok(_) => panic!("expected an error, got a value"),
         Err(error) => error,
@@ -987,7 +987,7 @@ async fn a_connection_option_naming_host_or_an_amz_field_is_refused() {
         b"Authorization",
         b"close, authorization",
     ] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(200);
         let client = store(&script, BUCKET, who.signer(&base(BUCKET)));
         let error = failure(
@@ -1012,7 +1012,7 @@ async fn a_connection_option_naming_host_or_an_amz_field_is_refused() {
 #[tokio::test(start_paused = true)]
 async fn a_header_value_that_is_not_text_is_refused_before_anything_is_sent() {
     let who = Who::s3();
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     let client = store(&script, BUCKET, who.signer(&base(BUCKET)));
     let error = failure(
@@ -1081,7 +1081,7 @@ async fn preserve_refuses_a_path_that_is_not_aws_encoded() {
         "/a@b",
         "/%e2%82%ac",
     ] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(200);
         let client = store(&script, BUCKET, who.signer(&base(BUCKET)));
         let error = failure(
@@ -1440,7 +1440,7 @@ async fn stale_signing_fields_are_replaced_and_a_stale_token_is_removed() {
 #[tokio::test(start_paused = true)]
 async fn a_conflicting_host_is_refused_and_a_port_is_signed_in_host() {
     let who = Who::s3();
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     let client = store(&script, BUCKET, who.signer(&base(BUCKET)));
     let error = failure(
@@ -1682,7 +1682,7 @@ async fn a_stream_is_refused_without_being_polled() {
         (Who::s3(), http),
         (Who::iam(), http),
     ] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(200);
         let client = store(&script, origin, who.signer(&base(origin)));
         let (body, polled) = counted_stream(&[b"never read"]);
@@ -1733,7 +1733,7 @@ async fn a_request_to_another_origin_is_refused_before_anything_is_sent() {
         "https://s3.amazonaws.com",
     ];
     for other in others {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(200);
         let client = Store::new(base(BUCKET), who.signer(&base(BUCKET)))
             .with_base(base(other))
@@ -2015,7 +2015,7 @@ async fn a_request_whose_framing_the_transport_would_change_is_refused() {
         ),
     ];
     for (case, headers) in cases {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(200);
         let client = store(&script, BUCKET, who.signer(&base(BUCKET)));
         let error = failure(

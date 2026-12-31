@@ -17,7 +17,7 @@
 //! | [`error`] | [`Error`]: the single error type of a client. |
 //! | [`retry`] | [`Retry`]: whether and how a failed request is retried. |
 //! | [`page`] | [`Pages`] and [`Items`]: lists that span several responses, and the building blocks of a pager. |
-//! | [`middleware`] | [`Middleware`] and [`Next`]: middleware that every request passes through, such as a signer, `concord::auth::Renewed` for a token that is renewed, or `concord::limit::Limit`. |
+//! | [`middleware`] | [`Middleware`] and [`Next`]: middleware that every request passes through, such as a signer, `concord_api::auth::Renewed` for a token that is renewed, or `concord_api::limit::Limit`. |
 //! | [`transport`] | [`Transport`]: what actually sends a request, and a fake transport for tests. |
 //! | [`arg`] | The types that a generated method accepts as an argument. |
 //!

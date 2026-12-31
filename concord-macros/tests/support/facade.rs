@@ -53,7 +53,7 @@ impl Facade {
             for filename in event["filenames"].as_array().unwrap() {
                 let path = PathBuf::from(filename.as_str().unwrap());
                 dependencies.insert(path.parent().unwrap().to_owned());
-                if event["target"]["name"] == "concord"
+                if event["target"]["name"] == "concord_api"
                     && path.extension().is_some_and(|ext| ext == "rlib")
                 {
                     assert!(library.replace(path).is_none(), "multiple facade libraries");
@@ -61,13 +61,13 @@ impl Facade {
             }
         }
         Self {
-            library: library.expect("Cargo did not report a concord facade library"),
+            library: library.expect("Cargo did not report a concord_api facade library"),
             dependencies,
         }
     }
 
     pub(crate) fn link(&self, command: &mut Command) {
-        self.link_as(command, "concord");
+        self.link_as(command, "concord_api");
     }
 
     pub(crate) fn link_as(&self, command: &mut Command, name: &str) {

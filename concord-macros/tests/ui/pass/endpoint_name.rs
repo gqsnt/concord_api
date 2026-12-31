@@ -1,7 +1,7 @@
 // `Endpoint::NAME` is the stable name of an endpoint, the one its errors and `TryInfo` carry.
 // An author may give an endpoint type an inherent `NAME` of its own: the trait's constant,
 // and the name that generated code reports, stay the same.
-concord::api! {
+concord_api::api! {
     pub client Api {
         base "https://names.test/";
         GET get(n: String) { query { "n" = n.parse::<u32>()?; } }

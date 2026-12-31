@@ -3,12 +3,12 @@ after 1, 2, 4 and 8 seconds". The author writes that rule once, as a function ne
 description, and a test runs it on virtual time with `concord_testkit::Script`:
 
 ```rust
-use concord::Json;
+use concord_api::Json;
 use concord_testkit::Script;
 use std::time::Duration;
 use tokio::time::Instant;
 
-concord::api! {
+concord_api::api! {
     pub client Stations {
         base "https://api.test";
         read Json;

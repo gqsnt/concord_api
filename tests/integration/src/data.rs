@@ -181,7 +181,7 @@ impl IntoIterator for Page {
     }
 }
 
-impl concord::page::IntoItems for Page {
+impl concord_api::page::IntoItems for Page {
     type Item = FileEntry;
     fn into_items(self) -> Vec<FileEntry> {
         self.data
@@ -196,12 +196,12 @@ impl concord::page::IntoItems for Page {
 /// This example uses a keyed checksum of the HTTP method and path. Replace the
 /// checksum with the signature algorithm of the service when using a real API.
 pub struct Signed {
-    key: concord::Secret,
+    key: concord_api::Secret,
 }
 
 impl Signed {
     /// Sign each request with this key.
-    pub fn new(key: impl Into<concord::Secret>) -> Self {
+    pub fn new(key: impl Into<concord_api::Secret>) -> Self {
         Self { key: key.into() }
     }
 }
@@ -212,13 +212,13 @@ impl fmt::Debug for Signed {
     }
 }
 
-impl concord::Middleware for Signed {
+impl concord_api::Middleware for Signed {
     async fn handle(
         &self,
-        mut request: concord::reqwest::Request,
-        info: concord::transport::TryInfo,
-        next: concord::Next<'_>,
-    ) -> Result<concord::reqwest::Response, concord::transport::TransportError> {
+        mut request: concord_api::reqwest::Request,
+        info: concord_api::transport::TryInfo,
+        next: concord_api::Next<'_>,
+    ) -> Result<concord_api::reqwest::Response, concord_api::transport::TransportError> {
         let text = format!("{} {}", request.method(), request.url().path());
         let checksum = self
             .key
@@ -229,8 +229,10 @@ impl concord::Middleware for Signed {
             .fold(0xcbf29ce484222325_u64, |hash, byte| {
                 (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
             });
-        let mut signature = concord::http::HeaderValue::from_str(&format!("{checksum:016x}"))
-            .map_err(|error| concord::transport::TransportError::blocked().with_source(error))?;
+        let mut signature = concord_api::http::HeaderValue::from_str(&format!("{checksum:016x}"))
+            .map_err(|error| {
+            concord_api::transport::TransportError::blocked().with_source(error)
+        })?;
         signature.set_sensitive(true);
         request.headers_mut().insert("x-signature", signature);
         next.send(request, info).await
@@ -330,7 +332,7 @@ pub fn unpack<T>(envelope: Envelope<T>) -> Result<T, ShapesProblem> {
 /// # Errors
 ///
 /// A problem with the code `unsealed` when the head has no `x-seal`.
-pub fn unseal<T>(body: T, headers: &concord::Headers) -> Result<T, ShapesProblem> {
+pub fn unseal<T>(body: T, headers: &concord_api::Headers) -> Result<T, ShapesProblem> {
     match headers.get("x-seal") {
         Some(_) => Ok(body),
         None => Err(ShapesProblem {
@@ -356,12 +358,12 @@ impl std::error::Error for EmptyTitle {}
 ///
 /// # Errors
 ///
-/// [`EmptyTitle`] for an empty title, and the error of [`concord::json`].
-pub fn checked(item: &Item) -> Result<concord::Body, Box<dyn std::error::Error + Send + Sync>> {
+/// [`EmptyTitle`] for an empty title, and the error of [`concord_api::json`].
+pub fn checked(item: &Item) -> Result<concord_api::Body, Box<dyn std::error::Error + Send + Sync>> {
     if item.title.is_empty() {
         return Err(Box::new(EmptyTitle));
     }
-    Ok(concord::json(item)?)
+    Ok(concord_api::json(item)?)
 }
 
 /// Notes when each expression of a send runs, and gives what the test chose.
@@ -430,10 +432,13 @@ impl Chatty {
     }
 }
 
-impl<T: Send> concord::Reader<T> for Chatty {
-    async fn read(&self, body: concord::read::Incoming) -> Result<T, concord::read::ReadError> {
-        let bytes = body.bytes(64 * concord::KIB).await?;
-        Err(concord::read::ReadError::not_the_type(bytes).with_details(Self::message()))
+impl<T: Send> concord_api::Reader<T> for Chatty {
+    async fn read(
+        &self,
+        body: concord_api::read::Incoming,
+    ) -> Result<T, concord_api::read::ReadError> {
+        let bytes = body.bytes(64 * concord_api::KIB).await?;
+        Err(concord_api::read::ReadError::not_the_type(bytes).with_details(Self::message()))
     }
 }
 
@@ -460,7 +465,7 @@ impl Batch {
     }
 }
 
-impl concord::page::IntoItems for Batch {
+impl concord_api::page::IntoItems for Batch {
     type Item = Item;
     fn into_items(self) -> Vec<Item> {
         self.items
@@ -478,12 +483,12 @@ impl concord::page::IntoItems for Batch {
 #[allow(clippy::type_complexity)]
 pub fn next_batch<C, S>(
     cursor: S,
-) -> impl Fn(C, &concord::Answer<Batch>) -> Result<Option<C>, concord::Fail<ShapesProblem>>
+) -> impl Fn(C, &concord_api::Answer<Batch>) -> Result<Option<C>, concord_api::Fail<ShapesProblem>>
        + Send
        + 'static
 where
-    C: concord::page::Call<Value = Batch, Problem = ShapesProblem>,
-    S: concord::page::Slot<C, Value = String>,
+    C: concord_api::page::Call<Value = Batch, Problem = ShapesProblem>,
+    S: concord_api::page::Slot<C, Value = String>,
 {
     move |call, answer| {
         let batch = answer.value();
@@ -492,7 +497,7 @@ where
         }
         match (&batch.next, batch.more) {
             (Some(next), _) => Ok(Some(cursor.set(call, next.clone()))),
-            (None, true) => Err(concord::mismatch("more items, and no cursor")),
+            (None, true) => Err(concord_api::mismatch("more items, and no cursor")),
             (None, false) => Ok(None),
         }
     }
@@ -503,7 +508,7 @@ where
 /// # Errors
 ///
 /// None in practice: the bytes are in memory.
-pub fn stream() -> Result<concord::Body, std::io::Error> {
-    let bytes = concord::Body::new("fresh", "text/plain").into_stream()?;
-    Ok(concord::Body::stream(bytes).content_type("text/plain"))
+pub fn stream() -> Result<concord_api::Body, std::io::Error> {
+    let bytes = concord_api::Body::new("fresh", "text/plain").into_stream()?;
+    Ok(concord_api::Body::stream(bytes).content_type("text/plain"))
 }

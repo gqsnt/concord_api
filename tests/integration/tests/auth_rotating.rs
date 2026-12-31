@@ -1,12 +1,12 @@
-//! `concord::auth::Rotating`: the store and the exchange record, in order, what they were asked, and
+//! `concord_api::auth::Rotating`: the store and the exchange record, in order, what they were asked, and
 //! how many requests had been sent by then.
 
-use concord::auth::{
+use concord_api::auth::{
     after_401, CredentialStore, Exchange, RenewalError, Rotating, RotationDriver, RotationError,
     Stored, TokenPair,
 };
-use concord::http::{HeaderName, HeaderValue};
-use concord::{Base, Retry};
+use concord_api::http::{HeaderName, HeaderValue};
+use concord_api::{Base, Retry};
 use concord_testkit::Script;
 use std::collections::VecDeque;
 use std::fmt;
@@ -17,25 +17,25 @@ use std::time::{Duration, SystemTime};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout, Instant};
 
-concord::api! {
+concord_api::api! {
     client Docs {
         base "https://docs.example.test/v2";
-        read concord::Text;
+        read concord_api::Text;
         GET title() -> String { path "title"; }
         POST note(text: String) -> String {
             path "notes";
-            body concord::Body::new(text.clone(), "text/plain");
+            body concord_api::Body::new(text.clone(), "text/plain");
         }
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Tokens {
         base "https://identity.example.test";
-        POST exchange(refresh: concord::Secret) -> String {
+        POST exchange(refresh: concord_api::Secret) -> String {
             path "token";
-            body concord::body::form { "grant_type" = "refresh_token"; "refresh_token" = refresh; }
-            read concord::Text;
+            body concord_api::body::form { "grant_type" = "refresh_token"; "refresh_token" = refresh; }
+            read concord_api::Text;
         }
     }
 }
@@ -192,7 +192,7 @@ struct World {
 impl World {
     fn new(initial: Stored) -> Arc<World> {
         Arc::new(World {
-            script: Script::new(),
+            script: Script::new().lenient(),
             record: Mutex::new(initial),
             entries: Mutex::default(),
             loads: Mutex::default(),
@@ -415,7 +415,7 @@ fn client(world: &Arc<World>) -> (Docs, JoinHandle<Result<(), RotationError>>) {
 }
 
 #[track_caller]
-fn success<T>(result: Result<T, concord::Error>) -> T {
+fn success<T>(result: Result<T, concord_api::Error>) -> T {
     match result {
         Ok(value) => value,
         Err(error) => panic!(
@@ -428,7 +428,7 @@ fn success<T>(result: Result<T, concord::Error>) -> T {
 }
 
 #[track_caller]
-fn failure<T>(result: Result<T, concord::Error>) -> concord::Error {
+fn failure<T>(result: Result<T, concord_api::Error>) -> concord_api::Error {
     match result {
         Ok(_) => panic!("expected an error, got a value"),
         Err(error) => error,
@@ -437,7 +437,7 @@ fn failure<T>(result: Result<T, concord::Error>) -> concord::Error {
 
 /// The rotation error that a call ended with.
 #[track_caller]
-fn rotation(result: Result<String, concord::Error>) -> RotationError {
+fn rotation(result: Result<String, concord_api::Error>) -> RotationError {
     let error = failure(result);
     RotationError::find(&error)
         .cloned()
@@ -457,7 +457,7 @@ fn retained_failure(error: &RenewalError) {
 
 /// What an error prints: its line and its `Debug`, and the same for the rotation and the
 /// renewal errors in it (not the author's own cause, which `source()` exposes on purpose).
-fn printed(error: &concord::Error) -> String {
+fn printed(error: &concord_api::Error) -> String {
     let mut text = format!("{error}\n{error:?}");
     if let Some(rotation) = RotationError::find(error) {
         text.push_str(&format!("\n{rotation}\n{rotation:?}"));
@@ -714,7 +714,7 @@ async fn the_token_endpoint_receives_each_refresh_token_once_through_a_client() 
 #[tokio::test(start_paused = true)]
 async fn a_token_endpoint_that_fails_is_asked_once() {
     let world = World::new(expired());
-    let tokens_script = Script::new();
+    let tokens_script = Script::new().lenient();
     tokens_script.answer(500).body("try again");
     tokens_script
         .answer(200)

@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     client Audit {
         base "https://audit.test";
         part supplied(code: String) {}

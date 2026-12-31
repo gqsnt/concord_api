@@ -1,17 +1,17 @@
 Turns one description of an HTTP API into a typed client.
 
 This page describes the whole language. Every example on it compiles, and those with a
-`main` run against `concord::fake`, which replaces the network with a function.
+`main` run against `concord_api::fake`, which replaces the network with a function.
 
 # A first description
 
 ```rust
-use concord::{fake, json, reply, Json, Secret};
+use concord_api::{fake, json, reply, Json, Secret};
 
 #[derive(Debug, serde::Deserialize)]
 pub struct Issue { pub number: u64, pub title: String }
 
-concord::api! {
+concord_api::api! {
     /// The issues of GitHub's repositories.
     pub client Github(token: Secret) {
         base "https://api.github.com";
@@ -51,7 +51,7 @@ async fn main() -> github::Result<()> {
 ```
 
 The signature of each node is what the caller sees; the block says how each input is sent
-on the wire. `json`, `Json` and `Secret` are ordinary items of `concord`: the macro does not
+on the wire. `json`, `Json` and `Secret` are ordinary items of `concord_api`: the macro does not
 define any data format, authentication scheme or pager. What follows `body`, `read`, `paginate`, `middleware`,
 `idempotent` and `idle_timeout` is Rust, so you can supply your own reader, writer or pager
 there. A type used in a description must be at least as visible as the client: a
@@ -97,6 +97,61 @@ one value, and the nearest one is used. An entry of `query` or `headers`, and an
 with `remove`.
 `path` appends segments to the paths above.
 
+# One client in several files
+
+Each client module supplies an `extend!` macro for use within the same crate. Put one
+invocation per client in each resource module. Declare local parts first, then scopes and
+endpoints. Methods appear directly on the original client.
+
+```rust
+// lib.rs
+concord_api::api! {
+    pub client Github(token: concord_api::Secret) {
+        base "https://api.github.com";
+        headers { "authorization" = "Bearer {token}"; }
+        read concord_api::Json;
+        part paging(page?: u32) { query { page; } }
+    }
+}
+
+pub mod repos {
+    // repos.rs
+    #[derive(serde::Deserialize)]
+    pub struct Issue { pub number: u64 }
+
+    crate::github::extend! {
+        scope repos(owner: String, name: String) {
+            path "repos/{owner}/{name}";
+            GET list(..paging) -> Vec<Issue> { path "issues"; }
+        }
+    }
+}
+
+fn main() -> github::Result<()> {
+    let sdk = Github::new("example");
+    let call: github::Call<repos::github::repos::List> = sdk.repos("me", "app").list().page(2);
+    assert_eq!(call.request()?.url().query(), Some("page=2"));
+    Ok(())
+}
+```
+
+- The client type and its generated module must be available at the crate root by default.
+  If they live in `client.rs`, re-export both with `pub use client::{Github, github};` or
+  write `crate::client::github::extend! { in crate::client; GET ping(); }`.
+  The usual name conversion applies, so `GitHub` generates `git_hub` and `Github` generates `github`.
+- The resource module gets a local `github` module for its handles and endpoint markers.
+  It uses the original `github::Call`, `github::Endpoint` and `github::Result`. The client
+  keeps its transport, credentials, middleware and problem type. Endpoint names in logs
+  are unchanged by the file layout. Rust rejects duplicate inherent methods across files.
+- Client statements and parts apply with the same inheritance, `override`, `remove` and
+  cross-base secret checks as inline declarations. Put shared parts in `api!`. Parts in
+  an extension are local to it. A client with explicit visibility can supply inputs and
+  parts used only in other files, so Concord cannot report those declarations as unused.
+- Rust expressions in inherited request and response rules and types in shared parts
+  resolve in the resource module. Use qualified paths such as `concord_api::Json` and
+  `crate::model::Filter`, or import the names there. Middleware is constructed once in
+  the client module. Gate a resource module with the same `cfg` as its client.
+
 # Inputs
 
 | Syntax | Meaning |
@@ -118,7 +173,8 @@ set, set to nothing (`.milestone(None::<u64>)`), and set to a number.
 **Where an input can be used.** In its own node and in every node below it. A bare name is an input of the
 node where the statement appears; an input of a node above is named with its owner:
 `client.token`, `org.name`. An optional input cannot fill a placeholder in `base` or
-`path`. Every input must be used somewhere, or the description does not compile.
+`path`. Concord reports unused inputs except those declared directly on a client with
+explicit visibility, which can be used in a separate resource module.
 A field in `client.id` uses the client's input. It cannot satisfy a separate `id` declared
 on the endpoint. A format capture such as `format!("{id}")` uses the input unless a
 local binding shadows it. Concord can inspect Rust expressions in macro arguments but
@@ -128,8 +184,8 @@ A scope's input fills a placeholder in the scope's own `path`, and the endpoints
 it with its owner (`org.name`) when they use it again:
 
 ```rust
-# use concord::{fake, reply, Json};
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# use concord_api::{fake, reply, Json};
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 scope org(name: String) {
     path "orgs/{name}";
     GET repos() -> Vec<String> { path "repos"; }
@@ -156,8 +212,8 @@ path prefix), keeps every `path`, and sends every entry, secrets included, to th
 just as to the old one. It is the caller's own decision.
 
 ```rust
-# use concord::{fake, reply, Json, Secret};
-# concord::api! { client Github(token: Secret) { base "https://api.github.com";
+# use concord_api::{fake, reply, Json, Secret};
+# concord_api::api! { client Github(token: Secret) { base "https://api.github.com";
 #     headers { "authorization" = "Bearer {token}"; } read Json; GET gists() -> Vec<String> { path "gists"; } } }
 # #[tokio::main(flavor = "current_thread")]
 # async fn main() -> github::Result<()> {
@@ -195,12 +251,12 @@ the lines around each endpoint; each one compiles inside a client with
 
 **`base`** is a template: the scheme, the host, an optional port and an optional path prefix.
 A placeholder in the host fills one label, or part of one (`"https://api-{region}.example"`).
-`base url;` takes one input of type `concord::Base` (a server whose address the caller
+`base url;` takes one input of type `concord_api::Base` (a server whose address the caller
 provides).
 
 ```rust
-# use concord::Json;
-# concord::api! { client Github(region: String) { read Json;
+# use concord_api::Json;
+# concord_api::api! { client Github(region: String) { read Json;
 base "https://{region}.api.example.com/v2";
 # GET ping() -> String; } }
 ```
@@ -210,8 +266,8 @@ one, encoded; `{*x}` fills whole segments and may contain `/`. The URL ends with
 last `path` does, or the `base` when no `path` follows.
 
 ```rust
-# use concord::Json;
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# use concord_api::Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 GET file(owner: String, repo: String, file: String) -> String {
     path "repos/{owner}/{repo}/contents/{*file}";
 }
@@ -221,8 +277,8 @@ GET file(owner: String, repo: String, file: String) -> String {
 **`query { }`** and **`headers { }`** hold entries (the next section).
 
 ```rust
-# use concord::Json;
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# use concord_api::Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 GET search(q: String, page?: u32) -> Vec<String> {
     path "search/repositories";
     query { q; page; "sort" = "stars"; }
@@ -231,7 +287,7 @@ GET search(q: String, page?: u32) -> Vec<String> {
 # } }
 ```
 
-**`body`** accepts an expression that returns a `concord::Body`, a `&Body`, or a
+**`body`** accepts an expression that returns a `concord_api::Body`, a `&Body`, or a
 `Result` of one of these. For an optional body, return `Option<B>` or
 `Result<Option<B>, E>`, where `B` is a writer result for a present body. A whole-body
 `None` omits the body and its inferred `Content-Type`. For `payload?: Body` or
@@ -242,12 +298,12 @@ The other form builds a body from entries, as in `body json { title; body; }`.
 In a body of entries, a `None` leaves out the entry.
 
 ```rust
-# use concord::{json, Body, Json};
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# use concord_api::{json, Body, Json};
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 POST create(title: String, labels: Vec<String>, milestone?: u64) -> String {
     body json { title; labels; milestone; }     // "milestone" only when it is set
 }
-POST asset(release: u64, zip: concord::bytes::Bytes) {
+POST asset(release: u64, zip: concord_api::bytes::Bytes) {
     path "releases/{release}/assets";
     body Body::new(zip.clone(), "application/zip");   // `zip` is a `&Bytes`: clone it
 }
@@ -257,7 +313,7 @@ PUT upload(payload?: Body) {
 # } }
 ```
 
-**Multipart.** With the `multipart` feature of `concord`, `multipart()` starts a
+**Multipart.** With the `multipart` feature of `concord_api`, `multipart()` starts a
 `multipart/form-data` body. `.text(name, value)` and `.file(name, file_name,
 content_type, bytes)` add parts in the order written. `.finish()` returns
 `Result<Body, MultipartError>`, which `body` accepts as it is; an `Err` is a Build error, and
@@ -268,9 +324,9 @@ every line ends with `\r\n`. A quote in a name is encoded as `%22`. A body held 
 text; a body with a stream part uses a random boundary.
 
 ```rust
-# use concord::{fake, multipart, reply, Json};
-# concord::api! { client Github { base "https://api.github.com"; read Json;
-POST photo(caption: String, file_name: String, jpeg: concord::bytes::Bytes) -> String {
+# use concord_api::{fake, multipart, reply, Json};
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
+POST photo(caption: String, file_name: String, jpeg: concord_api::bytes::Bytes) -> String {
     path "photos";
     body multipart()
         .text("caption", caption)
@@ -300,29 +356,29 @@ let github = Github::new().with_transport(fake(|request| {
     assert_eq!(body, wire.as_bytes());
     Ok(reply(201, r#""ph-7""#))
 }));
-let jpeg = concord::bytes::Bytes::from_static(b"<the bytes of the file>");
+let jpeg = concord_api::bytes::Bytes::from_static(b"<the bytes of the file>");
 github.photo("The mast", "mast.jpg", jpeg).await?;
 # Ok(())
 # }
 ```
 
-**`read`** names a reader: `Json`, `Text`, `Binary` or `concord::read::Stream`; for records,
-`concord::read::JsonLines::new(n)` or `concord::read::Sse::new(n)`; or your own. There is no default format: a client declares `read Json;` once, and an endpoint
+**`read`** names a reader: `Json`, `Text`, `Binary` or `concord_api::read::Stream`; for records,
+`concord_api::read::JsonLines::new(n)` or `concord_api::read::Sse::new(n)`; or your own. There is no default format: a client declares `read Json;` once, and an endpoint
 that differs declares its own.
 
 ```rust
-# use concord::{Json, Text, ByteStream};
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# use concord_api::{Json, Text, ByteStream};
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 GET zen() -> String { path "zen"; read Text; }
-GET archive() -> ByteStream { path "zipball"; read concord::read::Stream; }
+GET archive() -> ByteStream { path "zipball"; read concord_api::read::Stream; }
 # } }
 ```
 
 **`status { }`** holds arms (see "Status arms" below).
 
 ```rust
-# use concord::Json;
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# use concord_api::Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 GET is_starred(owner: String, repo: String) -> bool {
     path "user/starred/{owner}/{repo}";
     status { 204 => true, 404 => false }
@@ -336,21 +392,21 @@ ends in a Refused error. The client's reader reads it, unless the line names ano
 reader: `problem S3Problem read Xml;`.
 
 ```rust
-# use concord::Json;
+# use concord_api::Json;
 # #[derive(Debug, serde::Deserialize)] struct Problem { message: String }
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 problem Problem;
 # GET ping() -> String; } }
 ```
 
 **`paginate`** adds `.pages()` to the call. Inside it, an input refers to its *slot* on
-the call, not to its value. `concord` ships the pagers `by_offset`, `by_offset_limit`, `by_page`,
+the call, not to its value. `concord_api` ships the pagers `by_offset`, `by_offset_limit`, `by_page`,
 `by_cursor`, `by_link` and `by_next_url`; your own closure works too.
 
 ```rust
-# use concord::{by_cursor, Json};
+# use concord_api::{by_cursor, Json};
 # #[derive(serde::Deserialize)] struct Page { items: Vec<String>, next: Option<String> }
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 GET list(cursor?: String) -> Page {
     query { cursor; }
     paginate by_cursor(cursor, |page: &Page| page.next.clone());
@@ -373,26 +429,26 @@ off the query. If the service lowers its default, this walk can end early.
 is any `bool` expression.
 
 ```rust
-# use concord::{json, Json};
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# use concord_api::{json, Json};
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 POST charge(key: String) -> String { headers { "idempotency-key" = key; } idempotent; }
 # } }
 ```
 
-**`middleware`** declares a value that implements `concord::Middleware`, such as a signer
-of your own, or `concord::auth::Renewed` for a token that is renewed. It appears on the
+**`middleware`** declares a value that implements `concord_api::Middleware`, such as a signer
+of your own, or `concord_api::auth::Renewed` for a token that is renewed. It appears on the
 client, as often as needed, and each value is built once, in `new`, from the client's
 required inputs.
 
 ```rust
-# use concord::{Json, Middleware, Next, Secret};
-# use concord::transport::{TransportError, TryInfo};
+# use concord_api::{Json, Middleware, Next, Secret};
+# use concord_api::transport::{TransportError, TryInfo};
 # struct Signed(Secret);
 # impl Middleware for Signed {
-#     async fn handle(&self, request: concord::reqwest::Request, info: TryInfo, next: Next<'_>)
-#         -> Result<concord::reqwest::Response, TransportError> { next.send(request, info).await }
+#     async fn handle(&self, request: concord_api::reqwest::Request, info: TryInfo, next: Next<'_>)
+#         -> Result<concord_api::reqwest::Response, TransportError> { next.send(request, info).await }
 # }
-# concord::api! { client Signing(key: Secret) { base "https://api.github.com"; read Json;
+# concord_api::api! { client Signing(key: Secret) { base "https://api.github.com"; read Json;
 middleware Signed(key.clone());
 # GET ping() -> String; } }
 ```
@@ -401,9 +457,9 @@ middleware Signed(key.clone());
 Its value is a `std::time::Duration` expression.
 
 ```rust
-# use concord::Json;
+# use concord_api::Json;
 # use std::time::Duration;
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 GET updates(wait?: u64) -> Vec<String> {
     query { wait; }
     idle_timeout Duration::from_secs(wait.unwrap_or(0) + 10);
@@ -411,13 +467,13 @@ GET updates(wait?: u64) -> Vec<String> {
 # } }
 ```
 
-**`part`** is a named group of inputs with the statements that use them. It is declared in
-the client, after the client's statements. It cannot hold `path`, `problem`, `middleware` or
-a child.
+**`part`** is a named group of inputs with the statements that use them. Declare shared
+parts after the client's statements and local parts at the start of an extension. A part
+cannot hold `path`, `problem`, `middleware` or a child.
 
 ```rust
-# use concord::{by_page, Json};
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# use concord_api::{by_page, Json};
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 part paged(page?: u32, per_page?: u32) {
     query { page; per_page; }
     paginate by_page(page, 1);
@@ -450,8 +506,8 @@ write `"user-agent" = user_agent;`. `host` cannot be a key, because the host com
 `base`.
 
 ```rust
-# use concord::{fake, reply, Json, Secret};
-concord::api! {
+# use concord_api::{fake, reply, Json, Secret};
+concord_api::api! {
     client Github(token: Secret) {
         base "https://api.github.com";
         headers {
@@ -485,8 +541,8 @@ one block, entries keep the order in which they are written. An `override` keeps
 position of the entry it replaces.
 
 ```rust
-# use concord::{fake, reply, Json};
-concord::api! {
+# use concord_api::{fake, reply, Json};
+concord_api::api! {
     client Github {
         base "https://api.github.com";
         query { "a" = "client"; }
@@ -534,7 +590,7 @@ arm matches is not read by this rule (a `HEAD` reads nothing: see below):
 | `404 => None` | An exact status, 100 to 599. Nothing is read. |
 | `4xx { status } => …` | A class, `1xx` to `5xx`. An exact status takes precedence over a class. |
 | `200 { body } => Some(body)` | `body` is read by the nearest reader. Rust infers its type. |
-| `201 { body, headers } => …` | `headers` is a `&concord::Headers`; `status` an `http::StatusCode`. |
+| `201 { body, headers } => …` | `headers` is a `&concord_api::Headers`; `status` an `http::StatusCode`. |
 | `200 { body: issue } => …` | The same field under another name. A field that is not named is not available. |
 | `override 404 => …`, `remove 404` | Replace or remove an arm set above. |
 
@@ -545,9 +601,9 @@ the client's refusal and problem rules. The result can be an enum with no
 binding and runs only when that arm matches.
 
 ```rust
-use concord::{Json, read::Stream, ByteStream};
+use concord_api::{Json, read::Stream, ByteStream};
 enum Export { File(Box<ByteStream>), Pending(u32) }
-concord::api! {
+concord_api::api! {
     client Reports {
         base "https://reports.example";
         GET export() -> Export {
@@ -572,10 +628,10 @@ ordinary type. A nested wrapper, such as the `Option` in `Vec<Option<T>>`, is pa
 reader's input type.
 
 ```rust
-# use concord::Json;
+# use concord_api::Json;
 # #[derive(serde::Deserialize)] struct Issue { title: String }
 # #[derive(serde::Deserialize)] struct Conflict { message: String }
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 GET find(number: u64) -> Option<Issue> { path "issues/{number}"; status { 404 => None } }
 PUT merge(number: u64) -> Result<Issue, Conflict> {
     path "pulls/{number}/merge";
@@ -595,9 +651,9 @@ this status`), any other status a Refused error. So `status { 200 => true, 404 =
 makes a `204` a Mismatch; `2xx => true` matches every 2xx.
 
 ```rust
-# use concord::{fake, reply, Json};
-# use concord::error::Kind;
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# use concord_api::{fake, reply, Json};
+# use concord_api::error::Kind;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 HEAD exists(name: String) -> bool { path "users/{name}"; status { 200 => true, 404 => false } }
 # } }
 # #[tokio::main(flavor = "current_thread")]
@@ -620,7 +676,7 @@ with a Refused error. Match the whole class `2xx`: with an arm for `201` alone, 
 would be read into `Created` itself.
 
 ```rust
-# use concord::{fake, json, reply_with, Json};
+# use concord_api::{fake, json, reply_with, Json};
 # use serde::Deserialize;
 #[derive(Debug, Deserialize)]
 struct Issue { title: String }
@@ -628,7 +684,7 @@ struct Issue { title: String }
 #[derive(Debug)]
 struct Created { issue: Issue, location: String }
 
-concord::api! {
+concord_api::api! {
     client Github {
         base "https://api.github.com";
         read Json;
@@ -656,7 +712,7 @@ assert_eq!((created.issue.title.as_str(), created.location.as_str()), ("Crash", 
 # }
 ```
 
-Your own function may build the value: it returns `Result<T, concord::Fail<P>>`, where
+Your own function may build the value: it returns `Result<T, concord_api::Fail<P>>`, where
 `P` is the problem type, and the arm calls `created(body, headers)?`. An arm cannot be
 `async`.
 
@@ -669,10 +725,10 @@ is a variable that **borrows** the input: `&T` for `title: T`, and `&Option<T>` 
 exceptions: in `paginate` an input refers to its slot on the call, and in `middleware` only
 the client's required inputs are available. A bare name
 that is not an input resolves to whatever Rust finds in your module, and an input shadows an
-item with the same name: refer to that item by its path (`body concord::form(form);`).
+item with the same name: refer to that item by its path (`body concord_api::form(form);`).
 
 `?` in an entry or a `body` ends the call with a Build error. In an arm, it ends the call
-with the API's problem, or with a Mismatch on a `concord::Fail`. It does not compile in
+with the API's problem, or with a Mismatch on a `concord_api::Fail`. It does not compile in
 `paginate`, `idempotent`, `idle_timeout` and `middleware`.
 
 # Settings that are not in a description
@@ -685,23 +741,23 @@ there is no `timeout`, `retry` or `override read` statement.
 | A timeout for the whole call | `with_timeout(Duration)` on the client or on a call. No limit unless set. |
 | A timeout for each attempt | `with_attempt_timeout(Duration)` on the client or on a call. No limit unless set. |
 | Redirects | `with_redirects(max)` on the client or on a call. None is followed unless set, and another origin receives no credential. |
-| Retries | `with_retry(Retry::standard())` on the client or on a call. Off until set. A call's policy replaces the client's. An author who knows the API's own retry rule ships it as a function next to the description (`pub fn retry() -> github::Retry`), and the caller passes it: `with_retry(retry())`. See the documentation of `concord::Retry` for a worked example. |
+| Retries | `with_retry(Retry::standard())` on the client or on a call. Off until set. A call's policy replaces the client's. An author who knows the API's own retry rule ships it as a function next to the description (`pub fn retry() -> github::Retry`), and the caller passes it: `with_retry(retry())`. See the documentation of `concord_api::Retry` for a worked example. |
 | The idle timeout | `with_idle_timeout(…)`; 30 seconds by default. The description's `idle_timeout` takes precedence over the client's, and the call's over both. |
 | Another server | `with_base(…)` on the client. |
-| What actually sends the request | `with_transport(…)`: `concord::Http`, a `reqwest::Client`, `concord::fake(…)`. |
+| What actually sends the request | `with_transport(…)`: `concord_api::Http`, a `reqwest::Client`, `concord_api::fake(…)`. |
 | The caller's own middleware | `with_middleware(…)`; it runs before the description's. |
 | The request as built | `request()`, `edit_request(…)` on a call. |
-| The status and headers alongside the value | `send_full()` returns a `concord::Answer`. |
+| The status and headers alongside the value | `send_full()` returns a `concord_api::Answer`. |
 | Another reader for one endpoint | `read` on that endpoint: the nearest one is used. `override` is for keys only. |
 
 Defaults for every call are set once, on the client:
 
 ```rust
-# use concord::{fake, reply, Json, Retry};
+# use concord_api::{fake, reply, Json, Retry};
 # use std::time::Duration;
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 #     GET list() -> Vec<String>;
-#     PUT upload(data: String) { body concord::Body::new(data.clone(), "text/plain"); } } }
+#     PUT upload(data: String) { body concord_api::Body::new(data.clone(), "text/plain"); } } }
 # #[tokio::main(flavor = "current_thread")]
 # async fn main() -> github::Result<()> {
 let github = Github::new()
@@ -728,20 +784,20 @@ For `pub client Github`, with a scope `issues` and an endpoint `get` in it:
 | `github::issues::Get` | The endpoint type. Its page shows the request, inputs, options and what a send returns. |
 | `github::Call<github::issues::Get>` | The value returned by `Issues::get`. `.await` (or `send()`) sends it; `send_full()`, `send_raw()`, `request()`, `into_request()`, `edit_request(…)`, `read_response(…)`, `with_retry`, `with_timeout`, `with_idle_timeout`, `with_attempt_timeout`, `with_redirects`; `send_if_none_match(etag)` on a `GET` or `HEAD`; with `paginate`, `pages()` and no `.await`. Calls are `Send + Sync + Clone`. |
 | `github::Endpoint` | The client's sealed trait. Each endpoint type implements it, with the value of a successful send as `Value`. |
-| `github::Error` | `concord::Error<P>`, where `P` is the `problem` type (`()` without one). Every endpoint returns this error type. |
+| `github::Error` | `concord_api::Error<P>`, where `P` is the `problem` type (`()` without one). Every endpoint returns this error type. |
 | `github::Result<T>` | `Result<T, github::Error>`. |
-| `github::Retry` | `concord::Retry<P>`, the policy type that `with_retry` accepts. It is only the type: it holds none of the author's retry rules. |
+| `github::Retry` | `concord_api::Retry<P>`, the policy type that `with_retry` accepts. It is only the type: it holds none of the author's retry rules. |
 
-See the module `concord::sample` for a generated client shown in full.
+See the module `concord_api::sample` for a generated client shown in full.
 
 **A conditional `GET`.** `send_if_none_match(etag)` sends `If-None-Match` with the text exactly
 as given: pass the ETag as it arrived, quotes included (`"\"v1\""`, `W/"v1"`). It returns a
-`concord::Answer<Option<T>>`: `None` for a `304` that no arm matches, `Some(value)` for any
+`concord_api::Answer<Option<T>>`: `None` for a `304` that no arm matches, `Some(value)` for any
 other response, and the headers in both cases, so you also get the next ETag.
 
 ```rust
-# use concord::{fake, reply_with, Json};
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# use concord_api::{fake, reply_with, Json};
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 #     GET repo(owner: String, name: String) -> String { path "repos/{owner}/{name}"; } } }
 # #[tokio::main(flavor = "current_thread")]
 # async fn main() -> github::Result<()> {
@@ -783,8 +839,8 @@ checked at each node that names the part. Every other name is allowed, including
 language itself:
 
 ```rust
-# use concord::Json;
-# concord::api! { client Github { base "https://api.github.com"; read Json;
+# use concord_api::Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json;
 GET search(from?: String, to?: String, query?: String, path?: String, body?: String,
            status?: u16, read?: bool, call: String) -> Vec<String> {
     query { from; to; query; path; body; status; read; call; }

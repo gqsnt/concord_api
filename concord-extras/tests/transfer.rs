@@ -3,13 +3,13 @@
 // Integration-test helpers fail immediately on invalid fixtures or assertions.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use concord::bytes::Bytes;
-use concord::error::Kind;
-use concord::http::{HeaderMap, HeaderName, HeaderValue, Method};
-use concord::reqwest::{Request, Response};
-use concord::transfer::{at, TransferError};
-use concord::transport::{TransportError, TryInfo};
-use concord::{Base, Body, Middleware, Next, Retry, Secret};
+use concord_api::bytes::Bytes;
+use concord_api::error::Kind;
+use concord_api::http::{HeaderMap, HeaderName, HeaderValue, Method};
+use concord_api::reqwest::{Request, Response};
+use concord_api::transfer::{at, TransferError};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{Base, Body, Middleware, Next, Retry, Secret};
 use concord_testkit::Script;
 use serde::Deserialize;
 use std::error::Error as _;
@@ -29,25 +29,25 @@ struct Ticket {
     headers: Vec<(String, String)>,
 }
 
-concord::api! {
+concord_api::api! {
     client MainApi(key: Secret) {
         base "https://api.test/v1";
         headers { "authorization" = "Bearer {key}"; "x-description" = "api-only"; }
         query { "token" = key; "normal" = "api-query"; }
         middleware Credential;
-        GET ticket() -> Ticket { path "ticket"; read concord::Json; }
+        GET ticket() -> Ticket { path "ticket"; read concord_api::Json; }
         GET header_only_ticket() -> Ticket {
             query { remove "token"; }
-            read concord::Json;
+            read concord_api::Json;
         }
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Uploads(origin: Base) {
         base origin;
-        GET fetch() -> String { read concord::Text; }
-        GET download() -> concord::ByteStream { read concord::read::Stream; }
+        GET fetch() -> String { read concord_api::Text; }
+        GET download() -> concord_api::ByteStream { read concord_api::read::Stream; }
         PUT put(payload: Body) { body payload; }
         POST post(payload: Body) { body payload; }
         POST safe_post(payload: Body) { body payload; idempotent; }
@@ -101,7 +101,7 @@ fn reason(error: &TransferError) -> &'static str {
 }
 
 fn refused(url: &str, expected: &str) -> TransferError {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).body("unused");
     let error = at(uploads(&script).fetch(), url).unwrap_err();
     assert_eq!(reason(&error), expected, "input: {url:?}");
@@ -198,7 +198,7 @@ async fn signed_target_is_exact_for_every_preserved_query_class() {
         assert_eq!(script.unused(), 0);
         let requests = script.requests();
         assert_eq!(requests[0].url().as_str().as_bytes(), url.as_bytes());
-        let uri: concord::http::Uri = requests[0].url().as_str().parse().unwrap();
+        let uri: concord_api::http::Uri = requests[0].url().as_str().parse().unwrap();
         assert_eq!(uri.path_and_query().unwrap().as_str().as_bytes(), target.as_bytes());
         assert!(requests[0].headers().is_empty());
         assert_eq!(requests[0].method(), Method::GET);
@@ -311,19 +311,19 @@ fn documented_precedence_selects_one_reachable_variant() {
 #[test]
 fn invalid_uri_is_reachable_with_a_canonical_url() {
     let url = "https://sto`rage.test/p";
-    let parsed = concord::reqwest::Url::parse(url).unwrap();
+    let parsed = concord_api::reqwest::Url::parse(url).unwrap();
     assert_eq!(parsed.as_str().as_bytes(), url.as_bytes());
     assert_eq!(
         parsed.join(url).unwrap().as_str().as_bytes(),
         url.as_bytes()
     );
-    let parser_error = url.parse::<concord::http::Uri>().unwrap_err();
+    let parser_error = url.parse::<concord_api::http::Uri>().unwrap_err();
     let error = refused(url, "InvalidUri");
     let TransferError::InvalidUri(cause) = error else {
         panic!("canonical URL did not produce InvalidUri");
     };
     let cause = cause
-        .downcast_ref::<concord::http::uri::InvalidUri>()
+        .downcast_ref::<concord_api::http::uri::InvalidUri>()
         .unwrap();
     assert_eq!(cause.to_string(), parser_error.to_string());
 }
@@ -354,7 +354,7 @@ async fn other_origin_is_refused_before_edits_or_sending() {
         "https://storage.test:444/p?sig=secret",
         "https://storage.test./p?sig=secret",
     ] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(200).body("unused");
         let edits = Arc::new(AtomicUsize::new(0));
         let count = edits.clone();
@@ -576,7 +576,7 @@ fn preserves_value_free_parser_causes() {
     ));
     assert_eq!(
         url.source().unwrap().to_string(),
-        concord::reqwest::Url::parse("https://[invalid]/different")
+        concord_api::reqwest::Url::parse("https://[invalid]/different")
             .unwrap_err()
             .to_string()
     );
@@ -588,7 +588,10 @@ fn preserves_value_free_parser_causes() {
         stored.as_ref() as &dyn std::error::Error,
         uri.source().unwrap()
     ));
-    assert!(uri.source().unwrap().is::<concord::http::uri::InvalidUri>());
+    assert!(uri
+        .source()
+        .unwrap()
+        .is::<concord_api::http::uri::InvalidUri>());
 }
 
 fn retry() -> Retry {
@@ -599,7 +602,7 @@ fn retry() -> Retry {
 
 #[tokio::test(start_paused = true)]
 async fn redirect_response_is_returned_without_another_send() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(302)
         .header("location", "https://other.test/result?sig=other");
@@ -640,7 +643,7 @@ async fn retry_idempotence_reader_and_transport_are_retained() {
         (Method::POST, false, 1),
         (Method::POST, true, 2),
     ] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(503).read_upload();
         script.answer(200).read_upload();
         let client = uploads(&script).with_retry(retry());
@@ -709,7 +712,7 @@ fn one_shot(dropped: &Arc<AtomicUsize>) -> Body {
 
 #[tokio::test(start_paused = true)]
 async fn stream_body_validation_never_claims_and_sends_once() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503).read_upload();
     script.answer(200).read_upload();
     let dropped = Arc::new(AtomicUsize::new(0));
@@ -757,7 +760,7 @@ async fn timeouts_and_stream_handoff_keep_engine_clocks() {
         assert_eq!(start.elapsed(), Duration::from_secs(3));
         assert_attempts(&script, &[1]);
     }
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(200)
         .header("x-result", "kept")
@@ -775,7 +778,7 @@ async fn timeouts_and_stream_handoff_keep_engine_clocks() {
     .unwrap()
     .await
     .unwrap();
-    assert_eq!(stream.status(), concord::http::StatusCode::OK);
+    assert_eq!(stream.status(), concord_api::http::StatusCode::OK);
     assert_eq!(stream.headers().get("x-result"), Some("kept"));
     assert_eq!(stream.try_next().await.unwrap().unwrap(), "first");
     let error = stream.try_next().await.unwrap_err();
@@ -820,12 +823,12 @@ async fn drop_releases_body_and_cancels_retry_wait() {
     assert_eq!(script.unused(), 0);
 }
 
-concord::api! {
+concord_api::api! {
     client Storage {
         base "https://storage.test";
-        problem StorageProblem read concord::Json;
+        problem StorageProblem read concord_api::Json;
         scope objects {
-            GET get() -> String { read concord::Text; }
+            GET get() -> String { read concord_api::Text; }
         }
     }
 }
@@ -835,7 +838,7 @@ struct StorageProblem {}
 
 #[test]
 fn at_call_keeps_the_generated_name_and_the_validator_source() {
-    use concord::transfer::at_call;
+    use concord_api::transfer::at_call;
 
     let script = Script::new();
     let storage = Storage::new().with_transport(script.clone());
@@ -882,7 +885,7 @@ fn at_call_keeps_the_generated_name_and_the_validator_source() {
 
 #[tokio::test(start_paused = true)]
 async fn at_call_keeps_the_query_and_leaves_the_origin_check_to_the_call() {
-    use concord::transfer::at_call;
+    use concord_api::transfer::at_call;
 
     let script = Script::new();
     script.answer(200).body("ok");
@@ -906,7 +909,7 @@ async fn at_call_keeps_the_query_and_leaves_the_origin_check_to_the_call() {
 
 #[test]
 fn handwritten_calls_keep_at_and_generated_calls_supply_their_name() {
-    use concord::page::{Call, NamedCall};
+    use concord_api::page::{Call, NamedCall};
 
     #[derive(Clone)]
     struct Handwritten(String);

@@ -6,7 +6,7 @@ use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
-use concord::{Retry, Secret};
+use concord_api::{Retry, Secret};
 use concord_extras::auth::{
     after_401, CredentialStore, RenewalError, Rotating, RotationDriver, RotationError, Stored,
     TokenPair,
@@ -18,21 +18,21 @@ use tokio::sync::Mutex;
 const LIFETIME: Duration = Duration::from_secs(60);
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-concord::api! {
+concord_api::api! {
     client ResourceApi {
         base "https://resource.test";
-        read concord::Text;
+        read concord_api::Text;
         GET resource() -> String { path "resource"; }
     }
 }
 
-concord::api! {
+concord_api::api! {
     client TokenApi {
         base "https://token.test";
-        read concord::Json;
+        read concord_api::Json;
         POST exchange(refresh: Secret) -> Issued {
             path "token";
-            body concord::form { "refresh_token" = refresh; }
+            body concord_api::form { "refresh_token" = refresh; }
         }
     }
 }
@@ -236,7 +236,7 @@ async fn failed_exchange_preserves_the_refreshing_marker() -> Result<(), Box<dyn
 async fn unsent_exchange_restores_the_prior_pair() -> Result<(), Box<dyn Error>> {
     let resources = Script::new();
     let tokens = Script::new();
-    tokens.fail(concord::transport::TransportError::blocked());
+    tokens.fail(concord_api::transport::TransportError::blocked());
     let (api, driver, store) = client(&resources, &tokens, Duration::ZERO)?;
     let task = tokio::spawn(driver);
 

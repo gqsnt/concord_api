@@ -1,29 +1,29 @@
-use concord::{error::Class, Retry};
+use concord_api::{error::Class, Retry};
 use std::{io, time::Duration};
 
-concord::api! {
-    pub client Algolia(origin: concord::Base, application: String, key: concord::Secret) {
+concord_api::api! {
+    pub client Algolia(origin: concord_api::Base, application: String, key: concord_api::Secret) {
         base origin;
         headers { "x-algolia-application-id" = application; "x-algolia-api-key" = key; }
         POST search() -> serde_json::Value {
             path "1/indexes/books/query";
-            body concord::json(serde_json::json!({"query": "rust"}));
-            idempotent; read concord::Json;
+            body concord_api::json(serde_json::json!({"query": "rust"}));
+            idempotent; read concord_api::Json;
         }
     }
 }
-concord::api! {
-    pub client Elasticsearch(origin: concord::Base, authorization: concord::Secret) {
+concord_api::api! {
+    pub client Elasticsearch(origin: concord_api::Base, authorization: concord_api::Secret) {
         base origin;
         headers { "authorization" = authorization; }
-        GET search() -> serde_json::Value { path "books/_search"; read concord::Json; }
+        GET search() -> serde_json::Value { path "books/_search"; read concord_api::Json; }
     }
 }
 
 /// Application errors retain the last call failure or the overall timeout.
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
-fn next_host(error: &concord::Error) -> bool {
+fn next_host(error: &concord_api::Error) -> bool {
     error.class() == Some(Class::Connect)
         || matches!(
             error.status().map(|status| status.as_u16()),

@@ -8,7 +8,7 @@ struct Err;
 struct String;
 struct Vec;
 struct Box;
-mod concord {}
+mod concord_api {}
 mod core {}
 mod std {}
 
@@ -23,19 +23,19 @@ macro_rules! concat {
     };
 }
 
-::concord::api! {
+::concord_api::api! {
     client Shadow {
         base "https://shadow.test";
-        read ::concord::Json;
+        read ::concord_api::Json;
         GET get() -> u32;
         HEAD head() -> bool { status { 204 => true } }
         POST post();
         GET page(start?: u32) -> ::std::vec::Vec<u32> {
             path "page";
             query { start; }
-            paginate ::concord::by_offset(start);
+            paginate ::concord_api::by_offset(start);
         }
-        GET stream() -> ::concord::ByteStream { path "stream"; read ::concord::read::Stream; }
+        GET stream() -> ::concord_api::ByteStream { path "stream"; read ::concord_api::read::Stream; }
     }
 }
 
@@ -45,10 +45,10 @@ fn main() {
         .build()
         .unwrap()
         .block_on(async {
-            let client = Shadow::new().with_transport(::concord::fake(|request| {
+            let client = Shadow::new().with_transport(::concord_api::fake(|request| {
                 let response = match request.method().as_str() {
-                    "HEAD" => ::concord::reply(204, ""),
-                    "POST" => ::concord::reply(200, ""),
+                    "HEAD" => ::concord_api::reply(204, ""),
+                    "POST" => ::concord_api::reply(200, ""),
                     _ => {
                         let url = request.url();
                         if let ::core::option::Option::Some(etag) =
@@ -57,16 +57,16 @@ fn main() {
                             assert_eq!(etag, "tag");
                         }
                         if url.path().ends_with("/stream") {
-                            ::concord::reply(200, "body")
+                            ::concord_api::reply(200, "body")
                         } else if url.path().ends_with("/page") {
-                            ::concord::reply(
+                            ::concord_api::reply(
                                 200,
                                 if url.query().is_some() { "[]" } else { "[1,2]" },
                             )
                         } else if request.headers().contains_key("if-none-match") {
-                            ::concord::reply(304, "")
+                            ::concord_api::reply(304, "")
                         } else {
-                            ::concord::reply(200, "7")
+                            ::concord_api::reply(200, "7")
                         }
                     }
                 };
@@ -75,14 +75,14 @@ fn main() {
 
             assert_eq!(
                 client.get().request().unwrap().method(),
-                ::concord::http::Method::GET
+                ::concord_api::http::Method::GET
             );
             assert!(client.get().into_request().is_ok());
             assert_eq!(client.get().await.unwrap(), 7);
             assert_eq!(
                 client
                     .get()
-                    .read_response(::concord::reply(200, "7"))
+                    .read_response(::concord_api::reply(200, "7"))
                     .await
                     .unwrap(),
                 7,
@@ -98,7 +98,7 @@ fn main() {
             assert_eq!(
                 client
                     .get()
-                    .with_retry(::concord::Retry::none())
+                    .with_retry(::concord_api::Retry::none())
                     .with_timeout(::std::time::Duration::from_secs(5))
                     .with_idle_timeout(::std::time::Duration::from_secs(1))
                     .edit_request(|_| {})
@@ -110,7 +110,7 @@ fn main() {
             );
             assert_eq!(
                 client.head().request().unwrap().method(),
-                ::concord::http::Method::HEAD
+                ::concord_api::http::Method::HEAD
             );
             assert_eq!(
                 client

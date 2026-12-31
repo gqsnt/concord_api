@@ -1,8 +1,8 @@
 //! Budgets shared by retries, and the idle deadline of a body.
 
-use concord::error::{Class, Kept, Kind};
-use concord::transport::{TransportError, TryInfo};
-use concord::{reqwest, Middleware, Next, Retry};
+use concord_api::error::{Class, Kept, Kind};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{reqwest, Middleware, Next, Retry};
 use concord_testkit::Script;
 use futures_core::Stream;
 use std::future::Future;
@@ -30,7 +30,7 @@ fn elapsed_in_sync_code(seconds: u64) {
 #[tokio::test(start_paused = true)]
 async fn slow_retry_rules_keep_the_last_refusal_body_and_requested_wait() {
     for slow_unless in [false, true] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script
             .answer(503)
             .header("retry-after", "2")
@@ -64,7 +64,7 @@ async fn slow_retry_rules_keep_the_last_refusal_body_and_requested_wait() {
         assert_eq!(error.kind(), Kind::Refused);
         assert_eq!(
             error.status(),
-            Some(concord::http::StatusCode::SERVICE_UNAVAILABLE)
+            Some(concord_api::http::StatusCode::SERVICE_UNAVAILABLE)
         );
         assert_eq!(error.tries(), 1);
         assert_eq!(error.body(), Some(b"evidence".as_slice()));
@@ -143,7 +143,7 @@ impl Middleware for SlowFirstBodyPoll {
             source: Box::pin(response.bytes_stream()),
             first: true,
         };
-        Ok(concord::reply(200, reqwest::Body::wrap_stream(body)))
+        Ok(concord_api::reply(200, reqwest::Body::wrap_stream(body)))
     }
 }
 

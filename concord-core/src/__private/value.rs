@@ -145,7 +145,7 @@ impl<'a, T: serde::Serialize> AdaptValue for &&'a ValueRef<T> {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be written as a request value",
     label = "this value cannot be written",
-    note = "request values must implement `serde::Serialize` or be a supported form of `concord::Secret`"
+    note = "request values must implement `serde::Serialize` or be a supported form of `concord_api::Secret`"
 )]
 pub trait AdaptPlacement<'a, Mode> {
     /// The value accepted by the placement writer.

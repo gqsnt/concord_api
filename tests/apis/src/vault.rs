@@ -1,8 +1,8 @@
-use concord::http::HeaderValue;
-use concord::reqwest::{Request, Response};
-use concord::sign::{body_bytes, check_origin, SignError};
-use concord::transport::{TransportError, TryInfo};
-use concord::{Base, Middleware, Next, Secret};
+use concord_api::http::HeaderValue;
+use concord_api::reqwest::{Request, Response};
+use concord_api::sign::{body_bytes, check_origin, SignError};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{Base, Middleware, Next, Secret};
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -64,10 +64,10 @@ impl Middleware for Proof {
     }
 }
 
-concord::api! {
+concord_api::api! {
     pub client Vault(origin: Base, key: Secret) {
         base origin;
         middleware Proof::new(origin.clone(), key.clone());
-        GET balance() -> String { path "balance"; read concord::Text; }
+        GET balance() -> String { path "balance"; read concord_api::Text; }
     }
 }

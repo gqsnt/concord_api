@@ -3,16 +3,16 @@
 // Test fixtures intentionally fail on invalid URLs, headers or error types.
 #![allow(clippy::unwrap_used)]
 
-use concord::limit::{Bucket, Limit, LimitError, Window};
-use concord::Retry;
+use concord_api::limit::{Bucket, Limit, LimitError, Window};
+use concord_api::Retry;
 use concord_testkit::Script;
 use std::time::Duration;
 use tokio::time::Instant;
 
-concord::api! {
+concord_api::api! {
     client Data {
         base "https://one.test";
-        read concord::Text;
+        read concord_api::Text;
         GET get() -> String { path "data"; }
     }
 }
@@ -25,7 +25,7 @@ fn sent(script: &Script, start: Instant) -> Vec<Duration> {
 }
 /// A 429 that asks for two minutes, then a success.
 fn two_minutes() -> Script {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(429)
         .header("retry-after", "120")
@@ -166,7 +166,7 @@ async fn a_zero_ceiling_retries_an_asked_wait_of_zero_and_no_positive_one() {
     assert!(at[1] <= sec(1), "{at:?}");
 
     // A rule asks for one nanosecond: no further attempt.
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(418);
     script.answer(200).body("unused");
     let api = Data::new().with_transport(script.clone()).with_retry(
@@ -184,7 +184,7 @@ async fn a_zero_ceiling_retries_an_asked_wait_of_zero_and_no_positive_one() {
 
 #[tokio::test(start_paused = true)]
 async fn a_wait_the_timer_cannot_represent_ends_the_retries_whatever_the_ceiling() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(429)
         .header("retry-after", &u64::MAX.to_string());
@@ -207,7 +207,7 @@ async fn a_wait_beyond_the_timer_s_milliseconds_ends_the_retries() {
     // It fits an Instant, but not the timer's 64-bit count of milliseconds.
     let wait = sec(u64::MAX / 1000 + 1);
     assert!(Instant::now().checked_add(wait).is_some());
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(429)
         .header("retry-after", &wait.as_secs().to_string());
@@ -235,7 +235,7 @@ async fn a_deadline_past_the_timer_s_range_ends_the_retries_instead_of_firing_ea
     use futures_util::FutureExt;
     // At this age of the runtime, even 120 s more is past the last millisecond the timer counts.
     tokio::time::advance(sec(u64::MAX / 1000 + 3)).await;
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(429).header("retry-after", "120");
     script.answer(200).body("unused");
     let api = Data::new()
@@ -264,7 +264,7 @@ async fn a_wait_longer_than_the_runtime_s_longest_sleep_ends_the_retries() {
     // the longest sleep the runtime documents (68,719,476,734 ms, about 2.2 years).
     tokio::time::advance(sec(1)).await;
     let wait = sec(u64::MAX / 1000);
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(429)
         .header("retry-after", &wait.as_secs().to_string());
@@ -290,7 +290,7 @@ async fn a_wait_longer_than_the_runtime_s_longest_sleep_ends_the_retries() {
     // not. A rule asks for it: a Retry-After holds whole seconds only.
     let longest = Duration::from_millis(68_719_476_734);
     for (asked, retried) in [(longest, true), (longest + Duration::from_nanos(1), false)] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(418);
         script.answer(200).body("ok");
         let api = Data::new().with_transport(script.clone()).with_retry(

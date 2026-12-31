@@ -1,6 +1,6 @@
 mod outer {
     pub mod restricted {
-        concord::api! {
+        concord_api::api! {
             pub(in super) client Relative {
                 base "https://relative.test";
                 scope middle { scope inner { GET get(); } }

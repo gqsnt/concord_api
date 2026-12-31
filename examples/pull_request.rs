@@ -6,8 +6,8 @@
 //! cargo run -p examples --example pull_request
 //! ```
 
-use concord::bytes::Bytes;
-use concord::{by_link, fake, reply, Binary, Json};
+use concord_api::bytes::Bytes;
+use concord_api::{by_link, fake, reply, Binary, Json};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -25,7 +25,7 @@ struct Issue {
     number: u64,
 }
 
-concord::api! {
+concord_api::api! {
     client Github {
         base "https://api.github.com";
         headers {

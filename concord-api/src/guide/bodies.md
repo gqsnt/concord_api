@@ -20,10 +20,10 @@ When a body is made of the endpoint's own inputs, list them as in `query`. An op
 set is left out, and three states stay three states:
 
 ```rust
-use concord::{json, Json};
+use concord_api::{json, Json};
 # #[derive(serde::Deserialize)] pub struct Issue { pub number: u64 }
 
-concord::api! {
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
         read Json;
@@ -68,10 +68,10 @@ kinds of stream, and the difference is whether they can be reopened:
   attempt, whatever the retry policy says.
 
 ```rust,no_run
-use concord::{Body, Retry};
+use concord_api::{Body, Retry};
 use std::{io, path::PathBuf};
 use tokio_util::io::ReaderStream;
-# concord::api! { client Uploads { base "https://uploads.example.com";
+# concord_api::api! { client Uploads { base "https://uploads.example.com";
 #     PUT put(name: String, size: u64, file: Body) {
 #         path "{name}"; headers { "content-length" = size; } body file; } } }
 
@@ -90,9 +90,9 @@ Uploads::new().put("app.zip", size, file).with_retry(Retry::standard()).await?;
 # Forms with files
 
 ```rust
-use concord::{multipart, Body, Json};
+use concord_api::{multipart, Body, Json};
 
-concord::api! {
+concord_api::api! {
     pub client Photos {
         base "https://photos.example.com";
         read Json;

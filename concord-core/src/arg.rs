@@ -22,8 +22,8 @@ mod contract {
     /// and the outer `Option` that clears the input:
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// use concord::arg::Arg;
+    /// # use concord_core as concord_api;
+    /// use concord_api::arg::Arg;
     /// // The setter signature generated for `n?: Option<Option<u64>>`.
     /// fn n(value: impl Arg<Option<Option<Option<u64>>>>) -> Option<Option<Option<u64>>> {
     ///     value.into_input()

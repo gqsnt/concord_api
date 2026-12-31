@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     pub client Api(id: u32) {
         base "https://example.test";
         GET owner(id: u32) { query { "k" = client.id; } }

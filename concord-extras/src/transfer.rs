@@ -25,22 +25,22 @@
 //! `json`; this module itself needs no feature.
 //!
 //! ```no_run
-//! use concord::{Base, Body, Json, Secret};
-//! use concord::http::{HeaderMap, HeaderName, HeaderValue};
+//! use concord_api::{Base, Body, Json, Secret};
+//! use concord_api::http::{HeaderMap, HeaderName, HeaderValue};
 //! use serde::Deserialize;
 //!
 //! #[derive(Deserialize)]
 //! struct ReturnedHeader { name: String, value: String }
 //! #[derive(Deserialize)]
 //! struct UploadTicket { url: String, headers: Vec<ReturnedHeader> }
-//! concord::api! {
+//! concord_api::api! {
 //!     client Files(token: Secret) {
 //!         base "https://files.example.test";
 //!         headers { "authorization" = token; }
 //!         POST ticket() -> UploadTicket { path "uploads"; read Json; }
 //!     }
 //! }
-//! concord::api! {
+//! concord_api::api! {
 //!     client Uploads(origin: Base) {
 //!         base origin;
 //!         POST send(bytes: Body) { body bytes; }
@@ -55,7 +55,7 @@
 //!         returned.append(HeaderName::from_bytes(header.name.as_bytes())?,
 //!             HeaderValue::from_str(&header.value)?);
 //!     }
-//!     concord::transfer::at(uploads.send(bytes), &ticket.url)?
+//!     concord_api::transfer::at(uploads.send(bytes), &ticket.url)?
 //!         .edit_request(move |request| request.headers_mut().extend(returned.clone()))
 //!         .await?;
 //!     Ok(())
@@ -80,7 +80,7 @@ use std::sync::Arc;
 /// Parser errors keep their original cause, which holds no value, in `source()`; the
 /// other variants have no lower-level cause. `Display` and `Debug` omit causes. Errors
 /// from `at` are returned at once, before there is a call error; an origin that does
-/// not match arrives instead as the engine's `concord::Error`, when the call is sent.
+/// not match arrives instead as the engine's `concord_api::Error`, when the call is sent.
 ///
 /// [`at`] returns this error directly. [`at_call`] keeps it as the source of the generated
 /// client's Build error, so one function can use `?` for URL checks and call failures.
@@ -92,8 +92,8 @@ use std::sync::Arc;
 /// when later checks would also refuse the input.
 ///
 /// ```no_run
-/// use concord::transfer::{at, TransferError};
-/// fn checked<C: concord::page::Call>(call: C, url: &str) -> Result<C, TransferError> {
+/// use concord_api::transfer::{at, TransferError};
+/// fn checked<C: concord_api::page::Call>(call: C, url: &str) -> Result<C, TransferError> {
 ///     at(call, url) // Validation errors are returned here, not by the later await.
 /// }
 /// ```
@@ -225,27 +225,27 @@ pub fn is_valid_url(url: &str) -> bool {
 /// # Errors
 ///
 /// `at(call, url)?.await?` involves two error types: [`TransferError`] from `at`, then
-/// `concord::Error` from sending, including a Build error for another origin. For a
+/// `concord_api::Error` from sending, including a Build error for another origin. For a
 /// typed error of your application, use the two-line form below to handle each step.
 /// Give the upload description a [`Body`](concord_core::Body) input, and build that
 /// body before passing it to the call, because the inputs of a description are borrowed.
 ///
 /// ```no_run
-/// use concord::{Body, transfer::TransferError};
-/// concord::api! {
+/// use concord_api::{Body, transfer::TransferError};
+/// concord_api::api! {
 ///     client Uploads {
 ///         base "https://uploads.example.test";
 ///         POST send(bytes: Body) { body bytes; }
 ///     }
 /// }
 /// #[derive(Debug)]
-/// enum UploadError { Url(TransferError), Call(concord::Error) }
+/// enum UploadError { Url(TransferError), Call(concord_api::Error) }
 /// async fn upload() -> Result<(), UploadError> {
 ///     let uploads = Uploads::new();
-///     let bytes = concord::bytes::Bytes::from_static(b"payload");
+///     let bytes = concord_api::bytes::Bytes::from_static(b"payload");
 ///     let body = Body::new(bytes, "application/octet-stream");
 ///     let url = "https://uploads.example.test/file?sig=%2f+&key=1&key=2";
-///     let call = concord::transfer::at(uploads.send(body), url).map_err(UploadError::Url)?;
+///     let call = concord_api::transfer::at(uploads.send(body), url).map_err(UploadError::Url)?;
 ///     call.await.map_err(UploadError::Call)?;
 ///     Ok(())
 /// }
@@ -313,9 +313,9 @@ fn validate_url(url: &str) -> Result<(), TransferError> {
 /// Use a separate description without the API's credentials or middleware.
 ///
 /// ```no_run
-/// use concord::Body;
+/// use concord_api::Body;
 ///
-/// concord::api! {
+/// concord_api::api! {
 ///     client Uploads {
 ///         base "https://uploads.example.test";
 ///         PUT put(bytes: Body) { body bytes; }
@@ -323,7 +323,7 @@ fn validate_url(url: &str) -> Result<(), TransferError> {
 /// }
 ///
 /// async fn upload(uploads: &Uploads, url: &str, bytes: Body) -> uploads::Result<()> {
-///     concord::transfer::at_call(uploads.put(bytes), url)?.await
+///     concord_api::transfer::at_call(uploads.put(bytes), url)?.await
 /// }
 /// ```
 #[must_use = "send the validated call to perform the transfer"]

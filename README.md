@@ -9,7 +9,7 @@
 Describe an HTTP API once, as a tree, and call it as typed Rust.
 
 ```rust
-use concord::{by_link, json, Json, Secret};
+use concord_api::{by_link, json, Json, Secret};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -18,7 +18,7 @@ pub struct Repository { pub full_name: String, pub stargazers_count: u64 }
 #[derive(Debug, Deserialize)]
 pub struct Issue { pub number: u64, pub title: String }
 
-concord::api! {
+concord_api::api! {
     pub client Github(token?: Secret) {
         base "https://api.github.com";
         headers {
@@ -146,7 +146,10 @@ serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-The package is `concord-api`; the library is `concord`.
+Run `cargo add concord-api` and import it as `concord_api`. For a large API, put the
+client and common parts in `lib.rs`, then use the generated `github::extend!` in each
+resource module. The [guide to multi-file clients](https://docs.rs/concord-api/1.1.0/concord_api/guide/describing/index.html#one-client-in-several-files)
+shows how the modules share one client.
 
 To try an example from a clone of this repository (offline, or against the real GitHub API):
 

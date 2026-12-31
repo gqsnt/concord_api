@@ -1,4 +1,4 @@
-concord::api! { client C { base "https://span.test"; read concord::Json; GET get() -> Vec<u32> {
+concord_api::api! { client C { base "https://span.test"; read concord_api::Json; GET get() -> Vec<u32> {
 paginate 42;
 } } }
 fn main() {}

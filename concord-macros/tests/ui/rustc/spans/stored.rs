@@ -1,5 +1,5 @@
 struct Unique;
-concord::api! {
+concord_api::api! {
     pub client Api {
         base "https://example.test";
         POST save(id: u32, name: Unique, other: std::rc::Rc<String>) {

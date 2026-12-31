@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
 /// A client whose endpoints have the shapes that the tests of one call need.
 ///
 /// # Example
@@ -49,7 +49,7 @@ pub client Shapes {
     /// Upload a body that the caller gives: bytes, or a stream.
     POST upload(
         /// The body to send.
-        body: concord::Body,
+        body: concord_api::Body,
     ) -> Item {
         path "upload";
         body body;
@@ -87,7 +87,7 @@ pub client Shapes {
                 location: Some(headers.require("location")?.to_owned()),
             },
             202 { status: code } => Receipt { status: code.as_u16(), location: None },
-            3xx => Err(concord::mismatch("a redirect is not a receipt"))?,
+            3xx => Err(concord_api::mismatch("a redirect is not a receipt"))?,
         }
     }
     /// An item, on the host of a tenant.
@@ -175,7 +175,7 @@ pub client Shapes {
         ) {
             path "touch/{id}";
             status {
-                override 202 => Err(concord::mismatch("an accepted touch is not done"))?,
+                override 202 => Err(concord_api::mismatch("an accepted touch is not done"))?,
                 404 => (),
             }
         }
@@ -266,7 +266,7 @@ pub client Shapes {
     /// Pages of items asked with a body that the caller gives: bytes, or a stream.
     POST streamed(
         /// The body of every page.
-        file: concord::Body,
+        file: concord_api::Body,
         /// The cursor of the page.
         cursor?: String,
     ) -> Batch {
@@ -339,7 +339,7 @@ pub client Shapes {
     ) {
         path "items/{id}";
         status {
-            202 => Err(concord::mismatch("an accepted removal is not done"))?,
+            202 => Err(concord_api::mismatch("an accepted removal is not done"))?,
             404 => (),
         }
     }
@@ -355,7 +355,7 @@ pub client Shapes {
     GET part(
         /// The identifier of the part.
         id: u64,
-    ) -> Option<concord::ByteStream> {
+    ) -> Option<concord_api::ByteStream> {
         path "parts/{id}";
         read Stream;
         status { 204 => None, 404 => None }
@@ -368,7 +368,7 @@ pub client Shapes {
         GET file(
             /// The identifier of the file.
             id: u64,
-        ) -> concord::ByteStream {
+        ) -> concord_api::ByteStream {
             path "{id}";
             read Stream;
         }

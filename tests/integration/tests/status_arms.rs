@@ -5,7 +5,7 @@ mod common;
 
 use clients::{Conflict, Envelope, Receipt, ShapesProblem};
 use common::engine::*;
-use concord::error::Kind;
+use concord_api::error::Kind;
 use concord_testkit::Script;
 
 const CONFLICT: &str = r#"{"message":"held"}"#;
@@ -18,9 +18,9 @@ fn json_headers() -> [(&'static str, &'static str); 1] {
 /// The error of a result, its kind checked.
 #[track_caller]
 fn error_of<T>(
-    result: Result<T, concord::Error<ShapesProblem>>,
+    result: Result<T, concord_api::Error<ShapesProblem>>,
     kind: Kind,
-) -> concord::Error<ShapesProblem> {
+) -> concord_api::Error<ShapesProblem> {
     let error = failure(result);
     assert_eq!(error.kind(), kind, "{error}");
     error
@@ -223,7 +223,7 @@ async fn require_or_mismatch_in_an_arm_ends_the_call_with_a_mismatch() {
         error.to_string(),
         "mismatch: status 201, the status arm rejected the response, in shapes.create"
     );
-    // `3xx => Err(concord::mismatch("a redirect is not a receipt"))?`
+    // `3xx => Err(concord_api::mismatch("a redirect is not a receipt"))?`
     let error = error_of(
         call.read_response(response(303, &[("location", "/elsewhere")], ""))
             .await,
@@ -272,13 +272,16 @@ async fn a_reader_message_is_kept_up_to_1_kib_behind_details() {
         Kind::Mismatch,
     );
     let message = clients::Chatty::message();
-    assert!(message.len() > concord::KIB);
+    assert!(message.len() > concord_api::KIB);
     // Not in the line: no text that the code gave.
     assert!(!error.to_string().contains("this reader reads"));
     // Behind `details()`: its first part, at most 1 KiB of it.
     let details = error.details().to_string();
     assert!(details.contains(&message[..1000]), "{details}");
-    assert!(!details.contains(&message[..concord::KIB + 1]), "{details}");
+    assert!(
+        !details.contains(&message[..concord_api::KIB + 1]),
+        "{details}"
+    );
 }
 
 // Table 5, through each way of sending ------------------------------------------------
@@ -301,7 +304,10 @@ const ERROR_WITH_ARM: &str = "A 4xx or 5xx with an arm";
 const ERROR_WITHOUT_ARM: &str = "A 4xx or 5xx without an arm";
 
 /// A Refused error with this status.
-fn refused<T>(result: Result<T, concord::Error<ShapesProblem>>, status: u16) -> Result<(), String> {
+fn refused<T>(
+    result: Result<T, concord_api::Error<ShapesProblem>>,
+    status: u16,
+) -> Result<(), String> {
     let error = match result {
         Ok(_) => return Err(format!("a value, not a Refused error with status {status}")),
         Err(error) => error,
@@ -314,7 +320,7 @@ fn refused<T>(result: Result<T, concord::Error<ShapesProblem>>, status: u16) -> 
 
 /// A value that holds.
 fn holds<T>(
-    result: Result<T, concord::Error<ShapesProblem>>,
+    result: Result<T, concord_api::Error<ShapesProblem>>,
     what: &str,
     test: impl FnOnce(T) -> bool,
 ) -> Result<(), String> {
@@ -564,7 +570,7 @@ const STREAM: &str = "read Stream";
 
 /// A Mismatch whose line is this one.
 fn mismatch_line<T>(
-    result: Result<T, concord::Error<ShapesProblem>>,
+    result: Result<T, concord_api::Error<ShapesProblem>>,
     line: &str,
 ) -> Result<(), String> {
     let error = match result {
@@ -576,7 +582,7 @@ fn mismatch_line<T>(
 }
 
 /// The bytes of a stream, to its end.
-async fn all_of(mut stream: concord::ByteStream) -> Result<Vec<u8>, String> {
+async fn all_of(mut stream: concord_api::ByteStream) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     while let Some(chunk) = stream.try_next().await.map_err(|e| e.to_string())? {
         bytes.extend_from_slice(&chunk);
@@ -591,7 +597,7 @@ async fn all_of(mut stream: concord::ByteStream) -> Result<Vec<u8>, String> {
 fn the_cells_of_the_added_endpoints() -> Vec<Cell> {
     vec![
         cell(WITH_ARM, NO_ARROW, async {
-            // `202 => Err(concord::mismatch(…))?`: what the arm gives, not the `()` of a 2xx.
+            // `202 => Err(concord_api::mismatch(…))?`: what the arm gives, not the `()` of a 2xx.
             let script = Script::new();
             script.answer(202);
             mismatch_line(
@@ -613,7 +619,7 @@ fn the_cells_of_the_added_endpoints() -> Vec<Cell> {
             })
         }),
         cell(WITH_ARM, HEAD_NO_ARROW, async {
-            // `override 202 => Err(concord::mismatch(…))?` on a `HEAD`.
+            // `override 202 => Err(concord_api::mismatch(…))?` on a `HEAD`.
             let script = Script::new();
             script.answer(202);
             mismatch_line(

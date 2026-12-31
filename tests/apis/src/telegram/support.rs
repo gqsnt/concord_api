@@ -1,6 +1,6 @@
 use super::*;
-use concord::bytes::Bytes;
-use concord::{multipart, Body, Fail, MultipartError};
+use concord_api::bytes::Bytes;
+use concord_api::{multipart, Body, Fail, MultipartError};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::time::Duration;
@@ -40,12 +40,12 @@ pub fn telegram_result<T: DeserializeOwned>(body: Bytes) -> Result<T, Fail<TgPro
     struct Reply<T> {
         result: T,
     }
-    let head: Head = concord::Json::decode(&body).map_err(Fail::from_read)?;
+    let head: Head = concord_api::Json::decode(&body).map_err(Fail::from_read)?;
     if head.ok {
-        let reply: Reply<T> = concord::Json::decode(&body).map_err(Fail::from_read)?;
+        let reply: Reply<T> = concord_api::Json::decode(&body).map_err(Fail::from_read)?;
         Ok(reply.result)
     } else {
-        let problem: TgProblem = concord::Json::decode(&body).map_err(Fail::from_read)?;
+        let problem: TgProblem = concord_api::Json::decode(&body).map_err(Fail::from_read)?;
         Err(problem)?
     }
 }

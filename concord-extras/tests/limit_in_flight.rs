@@ -3,11 +3,11 @@
 // Test fixtures intentionally fail on invalid URLs, headers or error types.
 #![allow(clippy::unwrap_used)]
 
-use concord::http::HeaderValue;
-use concord::limit::{remaining, Bucket, Limit, LimitError, Window};
-use concord::reqwest::{Method, Request, Response};
-use concord::transport::{TransportError, TryInfo};
-use concord::{Middleware, Next};
+use concord_api::http::HeaderValue;
+use concord_api::limit::{remaining, Bucket, Limit, LimitError, Window};
+use concord_api::reqwest::{Method, Request, Response};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{Middleware, Next};
 use concord_testkit::Script;
 use futures_util::FutureExt;
 use std::error::Error as _;
@@ -18,12 +18,12 @@ use std::sync::{
 use std::time::Duration;
 use tokio::time::Instant;
 
-concord::api! {
+concord_api::api! {
     client Data {
         base "https://one.test";
-        read concord::Text;
+        read concord_api::Text;
         GET get() -> String { path "data"; }
-        GET stream() -> concord::ByteStream { path "stream"; read concord::read::Stream; }
+        GET stream() -> concord_api::ByteStream { path "stream"; read concord_api::read::Stream; }
     }
 }
 
@@ -115,7 +115,7 @@ async fn a_place_is_released_when_the_body_ends_fails_or_is_dropped() {
     let start = Instant::now();
     assert_eq!(
         api.get().await.unwrap_err().class(),
-        Some(concord::error::Class::Body)
+        Some(concord_api::error::Class::Body)
     );
     assert_eq!(api.get().await.unwrap(), "next");
     times(&script, start, &[0, 2]);
@@ -251,7 +251,7 @@ async fn a_bucket_that_learns_still_waits_for_its_first_head_under_a_cap() {
 
 #[tokio::test(start_paused = true)]
 async fn a_zero_cap_is_refused_for_the_whole_policy_before_any_callback() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     let keys = Arc::new(AtomicUsize::new(0));
     let (first, second) = (keys.clone(), keys.clone());
@@ -312,7 +312,7 @@ async fn a_retried_attempt_takes_a_new_place_and_nothing_is_sent_twice() {
     let api = Data::new()
         .with_transport(script.clone())
         .with_middleware(limit.clone())
-        .with_retry(concord::Retry::none().tries(2).when(|_| Some(sec(1))));
+        .with_retry(concord_api::Retry::none().tries(2).when(|_| Some(sec(1))));
     let start = Instant::now();
     let retried = tokio::spawn(async move { api.get().await });
     // While the call sleeps before its second attempt, a peer takes the one place.

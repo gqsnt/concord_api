@@ -2,7 +2,7 @@
 // "An input hides an item of its name in the lines of ITS node". Here the item is used in the lines of a node BELOW.
 pub mod hides_below {
     pub fn comma(list: &[String]) -> String { list.join(",") }
-    concord::api! {
+    concord_api::api! {
         pub client Legal {
             base "https://l.example";
             scope things(comma?: bool) {
@@ -15,7 +15,7 @@ pub mod hides_below {
 // the same description, with the scope's line taken away from `query` (placed in headers): control
 pub mod control {
     pub fn comma(list: &[String]) -> String { list.join(",") }
-    concord::api! {
+    concord_api::api! {
         pub client Legal {
             base "https://l.example";
             scope things(comma?: bool) {

@@ -1168,7 +1168,7 @@ impl<E: Send + Sync + 'static> From<Error<E>> for std::io::Error {
 /// given, with the location of the fault.
 ///
 /// `Fail::from(problem)` in a pager becomes a Refused error with that problem;
-/// `concord::mismatch(…)` becomes a Mismatch. Both are returned by the `try_next()`
+/// `concord_api::mismatch(…)` becomes a Mismatch. Both are returned by the `try_next()`
 /// after the page that arrived.
 pub struct Fail<P> {
     cause: Cause<P>,
@@ -1214,7 +1214,7 @@ impl<P> Fail<P> {
     /// It is for bytes that a decoder was given, such as the body or a part of it, and not
     /// for a header. A header that is present and does not parse is a
     /// [`mismatch`] with a fixed reason,
-    /// `concord::mismatch("an x-amz-delete-marker header that is not true or false")`: the
+    /// `concord_api::mismatch("an x-amz-delete-marker header that is not true or false")`: the
     /// error then prints `the status arm rejected the response` (in a pager, `the next page
     /// cannot be requested`) and `reason()` returns that text. Given a `ReadError` made from
     /// empty bytes, this function prints `the decoder's input is empty` instead, and
@@ -1261,16 +1261,16 @@ impl<P> Fail<P> {
     /// write `.map_err(Fail::from_read)`.
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// use concord::read::{Place, ReadError};
-    /// use concord::Fail;
+    /// # use concord_core as concord_api;
+    /// use concord_api::read::{Place, ReadError};
+    /// use concord_api::Fail;
     ///
-    /// fn check(body: concord::bytes::Bytes) -> Result<u32, Fail<()>> {
+    /// fn check(body: concord_api::bytes::Bytes) -> Result<u32, Fail<()>> {
     ///     // a decoder of your own, which knows where the fault is
     ///     Err(ReadError::not_the_type(body).at(Place::root().field("count")))
     ///         .map_err(Fail::from_read)
     /// }
-    /// # assert!(check(concord::bytes::Bytes::from_static(b"{}")).is_err());
+    /// # assert!(check(concord_api::bytes::Bytes::from_static(b"{}")).is_err());
     /// ```
     pub fn from_read(error: crate::read::ReadError) -> Fail<P> {
         Fail {
@@ -1319,7 +1319,7 @@ impl<P> Fail<P> {
 ///
 /// The generated code checks the declared type of every endpoint: when it implements this
 /// trait, its `Problem` must be the problem type of the client that declares the endpoint, or
-/// the description does not compile. `concord::read::RecordStream<T, concord::Error<P>>`
+/// the description does not compile. `concord_api::read::RecordStream<T, concord_api::Error<P>>`
 /// implements it with `P`. A stream type of your own whose items fail with the client's error
 /// implements it too, and takes part in the same check.
 ///
@@ -1335,12 +1335,12 @@ impl<P> Fail<P> {
 /// check, or refuses a correct endpoint.
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::error::CarriesProblem;
+/// # use concord_core as concord_api;
+/// use concord_api::error::CarriesProblem;
 ///
-/// /// A stream of the author's own, whose items fail with `concord::Error<P>`.
+/// /// A stream of the author's own, whose items fail with `concord_api::Error<P>`.
 /// pub struct Changes<P> {
-///     error: Option<concord::Error<P>>,
+///     error: Option<concord_api::Error<P>>,
 /// }
 ///
 /// impl<P> CarriesProblem for Changes<P> {

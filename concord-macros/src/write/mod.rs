@@ -155,6 +155,7 @@ impl NodeInfo<'_> {
 
 struct Writer<'a> {
     api: TokenStream,
+    client: &'a Client,
     local_storage: bool,
     nodes: Vec<NodeInfo<'a>>,
     root: Ident,
@@ -184,12 +185,13 @@ pub(crate) fn recovered<'a>(
 ) -> TokenStream {
     let root = ident(&name::module_name(&client.node.name.to_string()));
     let mut writer = Writer {
+        client,
         api: client
             .node
             .facade
             .as_ref()
-            .map_or_else(|| emit!(::concord), ToTokens::to_token_stream),
-        local_storage: false,
+            .map_or_else(|| emit!(::concord_api), ToTokens::to_token_stream),
+        local_storage: client.extension.is_some(),
         nodes: Vec::new(),
         root,
         node_indices: HashMap::new(),
@@ -256,7 +258,13 @@ impl<'a> Writer<'a> {
         } else {
             ident(&name::type_name(&node.name.to_string()))
         };
-        let path = emit!(#(#modules::)* #ty);
+        let path = match &self.client.extension {
+            Some(extension) if parent.is_none() => {
+                let parent = &extension.parent;
+                emit!(#parent::#ty)
+            }
+            _ => emit!(#(#modules::)* #ty),
+        };
         let Some(level) = self.levels.get(&(node as *const Node)) else {
             self.internal(node.name.span(), "a node has no resolved level");
             return;
@@ -339,17 +347,13 @@ impl<'a> Writer<'a> {
     }
 
     fn tuple_data(&self, index: usize) -> bool {
-        self.nodes.get(index).is_some_and(|node| {
-            matches!(node.node.kind, NodeKind::Endpoint(_)) && node.inputs.len() <= MAX_TUPLE_INPUTS
-        })
-    }
-
-    fn data_type(&self, index: usize) -> TokenStream {
-        let api = &self.api;
-        let key = self.storage_key();
-        // Wide endpoint state has its own position beyond inputs and markers.
-        let id = self.node_id(self.nodes.len() + index);
-        emit!(<#key as #api::__private::EndpointType<#id>>::Value)
+        // A tuple is assembled from slots on the client's key. An extension
+        // has its own slots, so use the named state used for wide endpoints.
+        self.client.extension.is_none()
+            && self.nodes.get(index).is_some_and(|node| {
+                matches!(node.node.kind, NodeKind::Endpoint(_))
+                    && node.inputs.len() <= MAX_TUPLE_INPUTS
+            })
     }
 
     // A specialization of the existing Call type is local to this client,
@@ -367,6 +371,15 @@ impl<'a> Writer<'a> {
         let root = &self.root;
         if self.local_storage {
             emit!(#root::__Storage)
+        } else {
+            self.client_key()
+        }
+    }
+
+    // Owner zero is the client's existing view. Scope indices restart in each file.
+    fn view_key(&self, index: usize) -> TokenStream {
+        if index != 0 && self.client.extension.is_some() {
+            self.storage_key()
         } else {
             self.client_key()
         }
@@ -436,12 +449,15 @@ impl<'a> Writer<'a> {
             }
         }
         let field = &input.input.name;
+        if self.client.extension.is_some() && matches!(input.owner.kind, NodeKind::Client) {
+            return emit!((*#access.__concord_inputs().#field));
+        }
         emit!(#access.#field)
     }
 
     fn slot_value(&self, index: usize, input: &flat::InputLine<'_>) -> TokenStream {
         let api = &self.api;
-        let key = self.client_key();
+        let key = self.storage_key();
         let Some((ty, position)) = self.slot_arguments(index, input) else {
             return TokenStream::new();
         };
@@ -450,7 +466,7 @@ impl<'a> Writer<'a> {
 
     fn slot_type(&self, index: usize, input: &flat::InputLine<'_>) -> TokenStream {
         let api = &self.api;
-        let key = self.client_key();
+        let key = self.storage_key();
         let Some((ty, position)) = self.slot_arguments(index, input) else {
             return TokenStream::new();
         };
@@ -474,7 +490,11 @@ impl<'a> Writer<'a> {
             return TokenStream::new();
         };
         let access = self.access(current, root.node, emit!(__value));
-        let field = emit!(#access.__core);
+        let field = if self.client.extension.is_some() {
+            emit!((*#access.__concord_core()))
+        } else {
+            emit!(#access.__core)
+        };
         if self.nodes.get(current).is_some_and(|n| n.deprecated) {
             let value = self.borrow_field(current, field, false);
             emit!(*#value)
@@ -548,12 +568,12 @@ impl<'a> Writer<'a> {
             Some(span) => located(tokens, span),
             None => tokens,
         };
-        let key = self.client_key();
         let owners = owners.iter().map(|owner| {
             let Some(index) = self.node_indices.get(&(owner.node as *const Node)) else {
                 self.internal(owner.node.name.span(), "an owner has no view");
                 return TokenStream::new();
             };
+            let key = self.view_key(*index);
             let binding = if matches!(owner.node.kind, NodeKind::Client) {
                 Ident::new("client", owner.node.name.span())
             } else {
@@ -661,7 +681,8 @@ impl<'a> Writer<'a> {
         let vis = self.visibility;
         let module_vis = self.visibility(1);
         let key = self.storage_key();
-        let stored_inputs = self.nodes.iter().flat_map(|node| {
+        let skip_client = usize::from(self.client.extension.is_some());
+        let stored_inputs = self.nodes.iter().skip(skip_client).flat_map(|node| {
             let key = &key;
             let cfg = &node.cfg;
             node.inputs.iter().map(move |input| {
@@ -712,9 +733,7 @@ impl<'a> Writer<'a> {
             emit!(#field: #ty,)
         });
         let tree = self.declarations(0);
-        let call_declarations = self.call_declarations();
-        let call_implementations = self.call_implementations();
-        let send_methods = self.send_methods();
+
         let implementations = self
             .nodes
             .iter()
@@ -724,9 +743,11 @@ impl<'a> Writer<'a> {
             .nodes
             .iter()
             .enumerate()
+            .skip(skip_client)
             .filter(|(_, node)| !matches!(node.node.kind, NodeKind::Endpoint(_)))
             .map(|(index, node)| {
                 let cfg = &node.cfg;
+                let key = self.view_key(index);
                 let fields = node
                     .inputs
                     .iter()
@@ -761,6 +782,55 @@ impl<'a> Writer<'a> {
                     }
                 };)
             });
+        let shared = emit! {
+            #(#node_type_impls)*
+            #(#stored_inputs)*
+            #(#endpoint_types)*
+            #(#views)*
+            #(#implementations)*
+        };
+        if let Some(extension) = &self.client.extension {
+            let parent = &extension.parent;
+            let seals = self.seals();
+            let module_doc = format!(
+                "Additional endpoints of [`{client_name}`]({}::{client_name}).",
+                parent.to_token_stream().to_string().replace(' ', "")
+            );
+            return emit! {
+                #[doc = #module_doc]
+                #vis mod #root {
+                    #[allow(unused_imports)]
+                    #module_vis use #parent::#root::{Call, Endpoint, Result};
+                    use #parent::#root::__sealed;
+                    #seals
+                    #[doc(hidden)]
+                    pub(super) struct __Storage;
+                    #tree
+                }
+                #[allow(unused_braces, clippy::redundant_closure_call)]
+                const _: () = { #shared };
+            };
+        }
+        let call_declarations = self.call_declarations();
+        let call_implementations = self.call_implementations();
+        let send_methods = self.send_methods();
+        let defaults = &self.client.defaults;
+        let inputs = client.inputs.iter().map(|input| &input.input.name);
+        let view = emit!(<#key as #api::__private::OwnerView<0>>::View);
+        // Keep the client fields private. A sibling module can only borrow
+        // the engine and the same input view used by inline endpoints.
+        let accessors = emit! {
+            impl #client_name {
+                #[doc(hidden)]
+                pub(crate) fn __concord_inputs(&self) -> #view<'_> {
+                    #view::new((#(&self.#inputs,)*))
+                }
+                #[doc(hidden)]
+                pub(crate) fn __concord_core(&self) -> &#api::__private::Core<#problem_alias> {
+                    &self.__core
+                }
+            }
+        };
         let client_doc = self.client_doc();
         let module_doc = format!("Calls and results for [`{client_name}`].");
         let problem_doc = self.problem_type().map(|ty| self.alias_type_doc(ty));
@@ -808,6 +878,12 @@ impl<'a> Writer<'a> {
                 #[allow(dead_code)] #module_vis type Result<T> = ::core::result::Result<T, Error>;
                 #[doc = #retry_doc]
                 #[allow(dead_code)] #module_vis type Retry = #retry_type;
+                #[allow(unused_macros)]
+                macro_rules! extend {
+                    ($($body:tt)*) => { #api::__extend! { { #defaults } $($body)* } };
+                }
+                #[allow(unused_imports)]
+                pub(crate) use extend;
                 #call_declarations
                 #call_implementations
                 #tree
@@ -816,13 +892,10 @@ impl<'a> Writer<'a> {
             #recovering
             #[allow(unused_braces, clippy::redundant_closure_call)]
             const _: () = {
-                #(#node_type_impls)*
-                #(#stored_inputs)*
-                #(#endpoint_types)*
-                #(#views)*
                 #problem_impl
+                #accessors
                 #send_methods
-                #(#implementations)*
+                #shared
             };
 
         }

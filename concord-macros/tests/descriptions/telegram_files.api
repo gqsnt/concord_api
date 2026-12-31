@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     /// The Telegram Bot API: twelve of its methods, and the download of a file.
     pub client Telegram(
         /// The bot's token from @BotFather (`123456:ABC-…`). Telegram wants it in the path.

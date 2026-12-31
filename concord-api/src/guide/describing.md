@@ -6,7 +6,7 @@ true of a whole branch rather than of one endpoint. A description keeps that sha
 fact is written once, at the level where it is true.
 
 ```rust
-use concord::{by_link, json, Json, Secret};
+use concord_api::{by_link, json, Json, Secret};
 # use serde::{Deserialize, Serialize};
 # #[derive(Deserialize)] pub struct Repository { pub full_name: String }
 # #[derive(Deserialize)] pub struct Issue { pub number: u64, pub title: String }
@@ -14,7 +14,7 @@ use concord::{by_link, json, Json, Secret};
 # #[derive(Clone, Copy, Serialize)] #[serde(rename_all = "lowercase")]
 # pub enum IssueState { Open, Closed, All }
 
-concord::api! {
+concord_api::api! {
     /// A small part of the GitHub REST API.
     pub client Github(user_agent: String, token?: Secret) {
         base "https://api.github.com";
@@ -56,12 +56,70 @@ assert_eq!(
 # }
 ```
 
+# One client in several files
+
+Keep the common base, authorization, reader and parts with the client. Add a module for
+each group of resources. Here the inline modules stand for `repos.rs` and `users.rs`.
+In `lib.rs`, replace the two module bodies with `pub mod repos;` and `pub mod users;`.
+
+```rust
+// lib.rs
+concord_api::api! {
+    pub client Github(token?: concord_api::Secret) {
+        base "https://api.github.com";
+        headers { "authorization" = "Bearer {token}"; }
+        read concord_api::Json;
+        part paging(page?: u32) { query { page; } }
+    }
+}
+
+pub mod repos {
+    // repos.rs
+    #[derive(serde::Deserialize)]
+    pub struct Issue { pub number: u64 }
+
+    crate::github::extend! {
+        scope repos(owner: String, name: String) {
+            path "repos/{owner}/{name}";
+            GET issues(..paging) -> Vec<Issue> { path "issues"; }
+        }
+    }
+}
+
+pub mod users {
+    // users.rs
+    #[derive(serde::Deserialize)]
+    pub struct User { pub login: String }
+
+    crate::github::extend! {
+        GET users(..paging) -> Vec<User> { path "users"; }
+    }
+}
+
+fn main() -> github::Result<()> {
+    let github = Github::new().token("example");
+    let issues = github.repos("me", "app").issues().page(2).request()?;
+    let users = github.users().page(3).request()?;
+    assert_eq!(issues.url().path(), "/repos/me/app/issues");
+    assert_eq!(users.url().query(), Some("page=3"));
+    assert_eq!(issues.headers()["authorization"], users.headers()["authorization"]);
+    Ok(())
+}
+```
+
+Both methods use the same middleware, transport and `github::Error`. A resource can define
+its own parts before its scopes and endpoints. Move a part into the client to share it.
+Qualify Rust names in shared expressions, or import them in every module that uses them.
+For a client in `client.rs`, re-export the type and module in `lib.rs` with
+`pub use client::{Github, github};`. See [the language reference](crate::api) for the
+alternative `in crate::client;` form.
+
 # The signature is for the caller, the block is for the wire
 
 Read only the lines that start with `client`, `scope` or an HTTP method and you have the whole
 interface a caller sees. The block under each line says where its inputs go in the request.
-Nothing about the wire leaks into a signature, and every input that a signature declares must be
-used, or the description does not compile.
+Concord checks that each input of a scope, endpoint or part is used. A visible client's own
+inputs can also be used by resource modules in other files.
 
 | In a signature | Means |
 |---|---|
@@ -103,10 +161,10 @@ A child cannot change what it inherits by accident: writing an inherited key aga
 GitHub serves a pull request as JSON or as a diff at the same URL, chosen by `accept`:
 
 ```rust
-use concord::{bytes::Bytes, Binary, Json};
+use concord_api::{bytes::Bytes, Binary, Json};
 # #[derive(serde::Deserialize)] pub struct Pull { pub title: String }
 
-concord::api! {
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
         headers { "accept" = "application/vnd.github+json"; }
@@ -140,10 +198,10 @@ statements that place them, and `..page` adds the group to an endpoint as if it 
 there.
 
 ```rust
-use concord::{by_link, Json};
+use concord_api::{by_link, Json};
 # #[derive(serde::Deserialize)] pub struct Item { pub id: u64 }
 
-concord::api! {
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
         read Json;
@@ -180,10 +238,10 @@ endpoint declares its own. Inherited segments of the path still apply; an inheri
 not follow until you say so:
 
 ```rust
-use concord::{Body, Json, Secret};
+use concord_api::{Body, Json, Secret};
 # #[derive(serde::Deserialize)] pub struct Asset { pub id: u64 }
 
-concord::api! {
+concord_api::api! {
     pub client Github(token: Secret) {
         base "https://api.github.com";
         headers { "authorization" = "Bearer {token}"; }
@@ -218,8 +276,8 @@ same in a path, a query and a JSON body. A template such as `"Bearer {token}"` i
 entirely when it reads an optional input that was not set.
 
 ```rust
-# use concord::Json;
-concord::api! {
+# use concord_api::Json;
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
         read Json;

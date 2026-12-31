@@ -173,6 +173,8 @@ pub(crate) fn check(client: &Client, resolved: &flat::Client<'_>, diagnostics: &
                 let unique = declared.insert(input.input.name.to_string());
                 input_type(input.input, checker.diagnostics);
                 if unique
+                    && !(matches!(node.kind, NodeKind::Client)
+                        && (client.shares_defaults() || client.extension.is_some()))
                     && !checker.used.contains(&input_id(input.input))
                     && !damaged_below(node)
                     && !(matches!(node.kind, NodeKind::Part)

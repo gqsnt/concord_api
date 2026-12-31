@@ -7,10 +7,10 @@ mod types;
 pub use support::*;
 pub use types::*;
 
-use concord::{json, Base, Json, Secret, Text};
+use concord_api::{json, Base, Json, Secret, Text};
 use serde_json::Value;
 
-concord::api! {
+concord_api::api! {
     /// Elasticsearch: documents, searches, a point in time, bulk writes, and the `_cat` tables.
     pub client Elasticsearch(url: Base, authorization: Secret) {
         base url;
@@ -87,13 +87,13 @@ concord::api! {
         /// Many writes in one request: a line of action, then a line of document, for each one.
         POST bulk(lines: Vec<Value>, ..output, ..write_options) -> BulkReply {
             path "_bulk";
-            body concord::json_lines(lines, 10 * concord::MIB);
+            body concord_api::json_lines(lines, 10 * concord_api::MIB);
         }
         /// The same writes in a body compressed with gzip, for a large batch.
         POST bulk_gzip(lines: Vec<Value>, ..output, ..write_options) -> BulkReply {
             path "_bulk";
             headers { "content-encoding" = "gzip"; }
-            body concord::gzip(concord::json_lines(lines, 10 * concord::MIB)?);
+            body concord_api::gzip(concord_api::json_lines(lines, 10 * concord_api::MIB)?);
         }
 
         /// A search in a point in time, page after page. No index in the URL: the point in time

@@ -551,13 +551,19 @@ pub(crate) fn resolve<'a>(client: &'a Client, diagnostics: &mut Diagnostics) -> 
         }
     }
     // Parts are checked once in their own environment, also when no node uses them.
-    for part in &client.node.parts {
+    for (index, part) in client.node.parts.iter().enumerate() {
         if part.parse_failed {
             continue;
         }
         #[cfg(test)]
         inspect(Inspection::Index);
-        if !used.contains(&part.name.to_string()) && !damaged {
+        // A visible client can supply parts exclusively to other modules.
+        // An extension only owns (and checks usage of) its own local parts.
+        let shared = match &client.extension {
+            Some(extension) => index < extension.inherited_parts,
+            None => client.shares_defaults(),
+        };
+        if !shared && !used.contains(&part.name.to_string()) && !damaged {
             diagnostics.raise(part.name.span(), diag::unused_part(&part.name.to_string()));
         }
         for statement in &part.statements {
@@ -1021,7 +1027,7 @@ fn endpoint_checks(endpoint: &flat::Endpoint<'_>, head: bool, diagnostics: &mut 
                 diag::missing_reader(
                     &Written::new(quote!(read Json;)),
                     &Written::new(quote!(
-                        use concord::Json;
+                        use concord_api::Json;
                     )),
                 )
                 .help("declare the intended reader with `read` on this endpoint or an ancestor"),
@@ -1036,7 +1042,7 @@ fn missing_reader(span: proc_macro2::Span, diagnostics: &mut Diagnostics) {
         diag::missing_reader(
             &Written::new(quote!(read Json;)),
             &Written::new(quote!(
-                use concord::Json;
+                use concord_api::Json;
             )),
         )
         .help("declare the intended reader with `read` on this endpoint or an ancestor"),

@@ -1,7 +1,7 @@
 error[E0618]: expected function, found `Paging<C>`
   --> tests/ui/rustc/paginate/es_call.rs:11:23
    |
-10 |     let pager = concord::by_offset_limit(from, size);
+10 |     let pager = concord_api::by_offset_limit(from, size);
    |         ----- `pager` has type `Paging<C>`
 11 |     move |call, page| pager(call, page)
    |                       ^^^^^------------

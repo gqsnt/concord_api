@@ -36,7 +36,8 @@ static FILL: [u8; FILL_SIZE] = [b'x'; FILL_SIZE];
 /// Each rule (`server.on(method, path)...`) responds to one request, in the order the rules
 /// were written, unless [`On::times`] or [`On::always`] says more. A request that no rule
 /// matches gets a `599` and is recorded, and a line on stderr names it with the closest rules.
-/// [`Server::strict`] makes the test fail for it, and for a rule that never responded.
+/// By default the server panics on drop for every unmatched request and unused rule.
+/// Use [`Server::lenient`] to opt out.
 pub struct Server {
     /// Checked when the server is dropped.
     strict: bool,
@@ -238,13 +239,22 @@ impl Server {
         let shared = Arc::new(Shared::default());
         let accept = tokio::spawn(accept(listener, Arc::clone(&shared)));
         Server {
-            strict: false,
+            strict: true,
             addr,
             shared,
             accept,
         }
     }
 
+    /// Disables verification on drop. Unmatched requests still get a 599 and a report.
+    /// Use this when the test deliberately leaves rules unused or checks a mismatch.
+    #[must_use]
+    pub fn lenient(mut self) -> Self {
+        self.strict = false;
+        self
+    }
+
+    /// Enables verification on drop (the default for a new Server).
     /// Makes the test fail when the server is dropped, if a request matched no rule, or if a
     /// rule never responded.
     ///
@@ -288,14 +298,14 @@ impl Server {
     /// [`On::with_json`] ask more of the request.
     ///
     /// ```
-    /// # use concord_core as concord;
+    /// # use concord_core as concord_api;
     /// # #[tokio::main(flavor = "current_thread")]
     /// # async fn main() {
     /// use concord_testkit::Server;
     /// let server = Server::start().await;
     /// server.on("GET", "/health").always().reply(204);
     /// server.on("GET", "/tasks").with_query("page", "2").reply(200).body("[]");
-    /// # let client = concord::reqwest::Client::builder().no_proxy().build().unwrap();
+    /// # let client = concord_api::reqwest::Client::builder().no_proxy().build().unwrap();
     /// # for (path, status) in [("/health", 204), ("/tasks?page=2&size=5", 200), ("/health", 204)] {
     /// #     let url = format!("{}{path}", server.url());
     /// #     assert_eq!(client.get(url).send().await.unwrap().status(), status);

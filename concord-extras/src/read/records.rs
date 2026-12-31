@@ -21,7 +21,7 @@ pub use mapped::{EndOfRecords, RecordFail, Step, TryMap};
 ///
 /// `E` is the error of the stream. A reader of records gives [`RecordError`], the default:
 /// `RecordStream<SseEvent>`. A reader whose records go through a mapping of your own
-/// ([`Sse::try_map`], `JsonLines::try_map`) gives the client's own error, `concord::Error<P>`,
+/// ([`Sse::try_map`], `JsonLines::try_map`) gives the client's own error, `concord_api::Error<P>`,
 /// so that `?` on the call and `?` on `try_next` meet in one type:
 /// `RecordStream<StreamEvent, chat::Error>`.
 ///
@@ -41,8 +41,8 @@ pub use mapped::{EndOfRecords, RecordFail, Step, TryMap};
 /// ready, it keeps its state and yields.
 ///
 /// ```no_run
-/// use concord::read::{Incoming, Reader, RecordStream, Sse, SseEvent};
-/// fn accepts_stream<S: futures_core::Stream<Item = Result<SseEvent, concord::read::RecordError>>>() {}
+/// use concord_api::read::{Incoming, Reader, RecordStream, Sse, SseEvent};
+/// fn accepts_stream<S: futures_core::Stream<Item = Result<SseEvent, concord_api::read::RecordError>>>() {}
 /// accepts_stream::<RecordStream<SseEvent>>();
 /// async fn read_events(body: Incoming) -> Result<(), Box<dyn std::error::Error>> {
 ///     let mut events: RecordStream<SseEvent> = Sse::new(8192).read(body).await?;
@@ -64,7 +64,7 @@ impl<T, E> RecordStream<T, E> {
     /// after the end of the body or a framing error.
     ///
     /// ```no_run
-    /// fn status<T>(records: &concord::read::RecordStream<T>) -> concord::http::StatusCode {
+    /// fn status<T>(records: &concord_api::read::RecordStream<T>) -> concord_api::http::StatusCode {
     ///     records.status()
     /// }
     /// ```
@@ -76,7 +76,7 @@ impl<T, E> RecordStream<T, E> {
     /// their names only.
     ///
     /// ```no_run
-    /// fn content_type<T>(records: &concord::read::RecordStream<T>) -> Option<&str> {
+    /// fn content_type<T>(records: &concord_api::read::RecordStream<T>) -> Option<&str> {
     ///     records.headers().get("content-type")
     /// }
     /// ```
@@ -87,14 +87,14 @@ impl<T, E> RecordStream<T, E> {
     /// Reads the next record, or `None` at the end of the body.
     ///
     /// The first error is returned once and ends the stream. With the default `E`, a
-    /// [`RecordError`] is returned directly, never inside a `concord::Error`; a mapped
-    /// stream returns the client's own `concord::Error<P>` instead ([`Step`]). Dropping
+    /// [`RecordError`] is returned directly, never inside a `concord_api::Error`; a mapped
+    /// stream returns the client's own `concord_api::Error<P>` instead ([`Step`]). Dropping
     /// this future, even before it is polled, keeps the partial record and stops the idle
     /// timer, like [`ByteStream::try_next`]. The call timeout keeps running.
     ///
     /// ```no_run
-    /// async fn first<T>(mut records: concord::read::RecordStream<T>)
-    ///     -> Result<Option<T>, concord::read::RecordError>
+    /// async fn first<T>(mut records: concord_api::read::RecordStream<T>)
+    ///     -> Result<Option<T>, concord_api::read::RecordError>
     /// {
     ///     records.try_next().await
     /// }
@@ -171,14 +171,14 @@ impl<T, E> Stream for RecordStream<T, E> {
 /// is the decoder's column and can be zero at the start of a line.
 ///
 /// `RecordError` is returned directly by [`RecordStream::try_next`] and its
-/// [`Stream`] implementation, never inside a `concord::Error`.
+/// [`Stream`] implementation, never inside a `concord_api::Error`.
 /// An error of the call before the response head is separate, and keeps its usual
 /// source from the core.
 ///
 /// ```no_run
-/// use concord::read::RecordError;
+/// use concord_api::read::RecordError;
 /// use std::error::Error as _;
-/// async fn first<T>(records: &mut concord::read::RecordStream<T>)
+/// async fn first<T>(records: &mut concord_api::read::RecordStream<T>)
 ///     -> Result<Option<T>, RecordError>
 /// {
 ///     records.try_next().await
@@ -273,7 +273,7 @@ impl From<StreamError> for RecordError {
 /// A watch endpoint can describe an error of the API as an ordinary typed record:
 ///
 /// ```no_run
-/// use concord::read::{JsonLines, RecordStream};
+/// use concord_api::read::{JsonLines, RecordStream};
 /// use serde::Deserialize;
 ///
 /// #[derive(Deserialize)]
@@ -286,13 +286,13 @@ impl From<StreamError> for RecordError {
 ///     #[serde(rename = "ADDED")] Added(Pod),
 ///     #[serde(rename = "ERROR")] Error(Status),
 /// }
-/// concord::api! {
+/// concord_api::api! {
 ///     client Cluster {
 ///         base "https://cluster.example.test";
 ///         GET watch() -> RecordStream<WatchEvent> {
 ///             path "pods";
 ///             query { "watch" = true; }
-///             read JsonLines::new(64 * concord::KIB);
+///             read JsonLines::new(64 * concord_api::KIB);
 ///         }
 ///     }
 /// }
@@ -323,7 +323,7 @@ impl JsonLines {
     /// lines are [`RecordError::Decode`] errors, even with a bound of zero.
     ///
     /// ```no_run
-    /// let reader = concord::read::JsonLines::new(64 * concord::KIB);
+    /// let reader = concord_api::read::JsonLines::new(64 * concord_api::KIB);
     /// ```
     #[must_use]
     pub fn new(max_record_bytes: usize) -> Self {
@@ -359,7 +359,7 @@ impl<T: serde::de::DeserializeOwned + Send + 'static> Reader<RecordStream<T>> fo
 /// no text. The reader gives no meaning to a provider's event names or end markers.
 ///
 /// ```no_run
-/// use concord::read::SseEvent;
+/// use concord_api::read::SseEvent;
 /// let mut event = SseEvent::new("hello");
 /// event.event = "delta".into();
 /// event.id = "42".into();
@@ -386,7 +386,7 @@ impl SseEvent {
     /// Creates a standalone `message` event with this data, an empty ID and no retry hint.
     ///
     /// ```no_run
-    /// let mut event = concord::read::SseEvent::new("hello");
+    /// let mut event = concord_api::read::SseEvent::new("hello");
     /// event.event = "delta".into();
     /// ```
     #[must_use]
@@ -410,11 +410,11 @@ impl SseEvent {
     /// the stream, to end your own typed adapter.
     ///
     /// ```no_run
-    /// use concord::read::SseEvent;
+    /// use concord_api::read::SseEvent;
     /// use serde::Deserialize;
     /// #[derive(Deserialize)]
     /// struct Delta { text: String }
-    /// fn delta(event: &SseEvent) -> Result<String, concord::read::RecordError> {
+    /// fn delta(event: &SseEvent) -> Result<String, concord_api::read::RecordError> {
     ///     Ok(event.json::<Delta>()?.text)
     /// }
     /// ```
@@ -452,22 +452,22 @@ impl fmt::Debug for SseEvent {
 /// mapping in this example needs the feature `json`; `Sse` alone needs no feature.
 ///
 /// ```no_run
-/// use concord::read::{Sse, SseEvent, RecordStream};
+/// use concord_api::read::{Sse, SseEvent, RecordStream};
 /// use serde::Deserialize;
 /// #[derive(Deserialize)]
 /// struct Delta { text: String }
 /// #[derive(Deserialize)]
 /// struct Problem { code: u16 }
-/// concord::api! {
+/// concord_api::api! {
 ///     client Events {
 ///         base "https://events.example.test";
 ///         GET events() -> RecordStream<SseEvent> {
-///             path "events"; read Sse::new(16 * concord::KIB);
+///             path "events"; read Sse::new(16 * concord_api::KIB);
 ///         }
 ///     }
 /// }
 /// #[derive(Debug)]
-/// enum WatchError { Http(concord::Error), Record(concord::read::RecordError), Api(u16) }
+/// enum WatchError { Http(concord_api::Error), Record(concord_api::read::RecordError), Api(u16) }
 /// async fn watch() -> Result<(), WatchError> {
 ///     let api = Events::new();
 ///     let mut events = api.events().await.map_err(WatchError::Http)?;
@@ -500,7 +500,7 @@ impl Sse {
     /// Choose the largest event the API documents, with a margin.
     ///
     /// ```no_run
-    /// let reader = concord::read::Sse::new(16 * concord::KIB);
+    /// let reader = concord_api::read::Sse::new(16 * concord_api::KIB);
     /// ```
     #[must_use]
     pub fn new(max_event_bytes: usize) -> Self {

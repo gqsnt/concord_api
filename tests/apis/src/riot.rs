@@ -9,10 +9,10 @@ pub use quota::*;
 pub use support::*;
 pub use types::*;
 
-use concord::{by_offset_limit, by_page, json, Json, Secret};
+use concord_api::{by_offset_limit, by_page, json, Json, Secret};
 use std::collections::HashMap;
 
-concord::api! {
+concord_api::api! {
     /// League of Legends, Teamfight Tactics and Riot accounts.
     ///
     /// A route is a host. A platform (`euw1`, `kr`) holds what lives on one server; a region

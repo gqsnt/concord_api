@@ -10,14 +10,14 @@ async fn timed<E: riot::Endpoint>(call: riot::Call<E>) -> riot::Result<E::Value>
 
 #[tokio::test]
 async fn timed_accepts_paged_and_unpaged_endpoints_with_distinct_values() -> riot::Result<()> {
-    let riot = Riot::new("test-key").with_transport(concord::fake(|request| {
+    let riot = Riot::new("test-key").with_transport(concord_api::fake(|request| {
         let body = if request.url().path().ends_with("/ids") {
             r#"["EUW1_1"]"#
         } else {
             assert!(request.url().path().ends_with("/accounts/me"));
             r#"{"puuid":"p-1","gameName":"Faker","tagLine":"KR1"}"#
         };
-        Ok(concord::reply(200, body))
+        Ok(concord_api::reply(200, body))
     }));
     let ids: Vec<MatchId> = timed(riot.matches(Europe).ids(Puuid::from("p-1"))).await?;
     assert_eq!(
@@ -33,18 +33,18 @@ async fn timed_accepts_paged_and_unpaged_endpoints_with_distinct_values() -> rio
 #[derive(Clone, Default)]
 struct Reported(std::sync::Arc<std::sync::Mutex<Vec<&'static str>>>);
 
-impl concord::Middleware for Reported {
+impl concord_api::Middleware for Reported {
     async fn handle(
         &self,
-        _request: concord::reqwest::Request,
-        info: concord::transport::TryInfo,
-        _next: concord::Next<'_>,
-    ) -> Result<concord::reqwest::Response, concord::transport::TransportError> {
+        _request: concord_api::reqwest::Request,
+        info: concord_api::transport::TryInfo,
+        _next: concord_api::Next<'_>,
+    ) -> Result<concord_api::reqwest::Response, concord_api::transport::TransportError> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(info.endpoint());
-        Ok(concord::reply(200, "[]"))
+        Ok(concord_api::reply(200, "[]"))
     }
 }
 
@@ -79,7 +79,7 @@ async fn endpoint_name_is_the_text_that_try_info_reports() {
     );
 }
 
-concord::api! {
+concord_api::api! {
     client Rankings {
         base "https://rankings.example";
         scope champion_mastery {

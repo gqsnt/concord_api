@@ -4,9 +4,9 @@
 #[path = "../src/json_decode.rs"]
 #[allow(dead_code)]
 mod json_decode;
-use concord::page::{Call, IntoItems, Pager, Slot};
-use concord::{http, Answer, Headers};
-use concord_core as concord;
+use concord_api::page::{Call, IntoItems, Pager, Slot};
+use concord_api::{http, Answer, Headers};
+use concord_core as concord_api;
 use concord_extras::page::*;
 
 #[derive(Clone, Debug, Default)]
@@ -47,8 +47,8 @@ impl Slot<List> for At {
         c.at = Some(x);
         c
     }
-    fn input(&self) -> concord::page::InputId {
-        concord::page::InputId::new(0)
+    fn input(&self) -> concord_api::page::InputId {
+        concord_api::page::InputId::new(0)
     }
 }
 #[derive(Clone, Copy)]
@@ -62,8 +62,8 @@ impl Slot<List> for Limit {
         c.limit = Some(x);
         c
     }
-    fn input(&self) -> concord::page::InputId {
-        concord::page::InputId::new(1)
+    fn input(&self) -> concord_api::page::InputId {
+        concord_api::page::InputId::new(1)
     }
 }
 // Test-only helper: an invalid HeaderValue fixture must fail the test.
@@ -75,7 +75,7 @@ fn answer(n: usize, links: &[&[u8]]) -> Answer<Batch> {
     }
     Answer::new(http::StatusCode::OK, Headers::from(h), Batch { n })
 }
-fn link(fields: &[&[u8]]) -> Result<Option<String>, concord::Fail<()>> {
+fn link(fields: &[&[u8]]) -> Result<Option<String>, concord_api::Fail<()>> {
     by_link()
         .next_call(List::default(), &answer(1, fields))
         .map(|x| x.map(|c| c.url))
@@ -243,7 +243,7 @@ fn fragment_split_preserves_all_nonfragment_bytes() {
         ("//a/x#y", "//a/x"),
         ("/日本#一", "/日本"),
     ] {
-        assert_eq!(concord::__private::without_fragment(input), expected);
+        assert_eq!(concord_api::__private::without_fragment(input), expected);
         let mut pager = by_next_url(move |_: &Batch| Some(input));
         assert_eq!(
             pager
@@ -266,7 +266,7 @@ fn fragment_split_preserves_all_nonfragment_bytes() {
 // The reference is intentional: this test covers a borrowed optional input.
 #[allow(clippy::needless_borrows_for_generic_args)]
 fn arg_positive_controls_and_secret_snapshot() {
-    use concord::arg::Arg;
+    use concord_api::arg::Arg;
     fn milestone(x: impl Arg<Option<Option<u64>>>) -> Option<Option<u64>> {
         x.into_input()
     }
@@ -275,7 +275,7 @@ fn arg_positive_controls_and_secret_snapshot() {
     assert_eq!(milestone(None::<u64>), Some(None));
     assert_eq!(milestone(None::<Option<u64>>), None);
     assert_eq!(milestone(&Some(5)), Some(Some(5)));
-    let s = concord::Secret::new("before");
+    let s = concord_api::Secret::new("before");
     let hold = s.expose();
     let c = s.clone();
     std::thread::spawn(move || {

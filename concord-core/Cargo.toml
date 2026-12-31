@@ -39,7 +39,7 @@ tokio = { version = "1", default-features = false, features = ["rt", "time"] }
 
 [features]
 # Nothing by default: a crate that only extends Concord must not choose the application's
-# TLS stack or proxy settings. The facade `concord` holds the defaults.
+# TLS stack or proxy settings. The facade `concord_api` holds the defaults.
 default = []
 # The TLS stack is the application's choice.
 rustls = ["reqwest/rustls"]

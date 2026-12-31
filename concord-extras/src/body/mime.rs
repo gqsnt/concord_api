@@ -36,23 +36,23 @@ use std::{error::Error, fmt};
 /// retry safety or send anything.
 ///
 /// ```
-/// use concord::{multipart_mixed, Body};
-/// use concord::http::{HeaderMap, HeaderValue};
+/// use concord_api::{multipart_mixed, Body};
+/// use concord_api::http::{HeaderMap, HeaderValue};
 /// use concord_testkit::{script::Request, Script};
 ///
-/// fn batch(document: &Body) -> Result<Body, concord::MimeWriteError> {
+/// fn batch(document: &Body) -> Result<Body, concord_api::MimeWriteError> {
 ///     let mut headers = HeaderMap::new();
 ///     headers.insert("content-type", HeaderValue::from_static("application/json"));
 ///     multipart_mixed([(headers, document.clone())])
 /// }
-/// concord::api! {
+/// concord_api::api! {
 ///     client Batch {
 ///         base "https://batch.example.test";
 ///         POST submit(document: Body) { body batch(document); }
 ///     }
 /// }
 /// #[tokio::main(flavor = "current_thread", start_paused = true)]
-/// async fn main() -> Result<(), concord::Error> {
+/// async fn main() -> Result<(), concord_api::Error> {
 ///     let script = Script::new();
 ///     script.answer(204);
 ///     Batch::new().with_transport(script.clone())
@@ -95,10 +95,10 @@ where
 /// custom writer.
 ///
 /// ```no_run
-/// use concord::{multipart_related, Body};
-/// use concord::http::{HeaderMap, HeaderValue};
+/// use concord_api::{multipart_related, Body};
+/// use concord_api::http::{HeaderMap, HeaderValue};
 ///
-/// fn message(root: &Body, attachment: &Body) -> Result<Body, concord::MimeWriteError> {
+/// fn message(root: &Body, attachment: &Body) -> Result<Body, concord_api::MimeWriteError> {
 ///     let mut json = HeaderMap::new();
 ///     json.insert("content-type", HeaderValue::from_static("application/json"));
 ///     let mut image = HeaderMap::new();
@@ -106,13 +106,13 @@ where
 ///     image.insert("content-id", HeaderValue::from_static("<image-1>"));
 ///     multipart_related([(json, root.clone()), (image, attachment.clone())])
 /// }
-/// concord::api! {
+/// concord_api::api! {
 ///     client Messages {
 ///         base "https://messages.example.test";
 ///         POST send(root: Body, attachment: Body) { body message(root, attachment); }
 ///     }
 /// }
-/// async fn send() -> Result<(), concord::Error> {
+/// async fn send() -> Result<(), concord_api::Error> {
 ///     Messages::new().send(
 ///         Body::from(r#"{"image":"cid:image-1"}"#), Body::from(vec![137, 80, 78, 71]),
 ///     ).await?;
@@ -139,9 +139,9 @@ where
 /// bytes. These errors have no lower-level cause.
 ///
 /// ```no_run
-/// fn inspect(error: &concord::Error) {
-///     if let Some(concord::MimeWriteError::Stream { part, .. }) =
-///         concord::MimeWriteError::find(error)
+/// fn inspect(error: &concord_api::Error) {
+///     if let Some(concord_api::MimeWriteError::Stream { part, .. }) =
+///         concord_api::MimeWriteError::find(error)
 ///     {
 ///         let failing_part = *part;
 ///     }
@@ -169,8 +169,8 @@ impl MimeWriteError {
     /// Finds a `MimeWriteError` in this error or its chain of sources.
     ///
     /// ```no_run
-    /// fn inspect(error: &concord::Error) {
-    ///     let _cause = concord::MimeWriteError::find(error);
+    /// fn inspect(error: &concord_api::Error) {
+    ///     let _cause = concord_api::MimeWriteError::find(error);
     /// }
     /// ```
     pub fn find<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a Self> {

@@ -2,10 +2,10 @@
 //! that lacks a field.
 #![allow(clippy::unwrap_used)]
 
-use concord::error::Kind;
+use concord_api::error::Kind;
 use concord_testkit::Script;
 
-use concord::read::{RecordFail, RecordStream, Sse, SseEvent, Step};
+use concord_api::read::{RecordFail, RecordStream, Sse, SseEvent, Step};
 
 /// The start and stop events of a message.
 #[derive(Debug, PartialEq)]
@@ -25,7 +25,7 @@ pub fn message_event(event: SseEvent) -> Result<Step<MessageEvent>, RecordFail<(
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Messages {
         base "https://messages.example.test";
         GET stream() -> RecordStream<MessageEvent, messages::Error> {
@@ -60,7 +60,7 @@ async fn finish(
     }
 }
 
-use concord::{mismatch, Binary, Fail, Json};
+use concord_api::{mismatch, Binary, Fail, Json};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -79,7 +79,7 @@ pub struct UploadTicket {
 }
 
 /// Decodes a ticket and checks the two fields that the next step needs.
-pub fn check_ticket(body: concord::bytes::Bytes) -> Result<UploadTicket, Fail<()>> {
+pub fn check_ticket(body: concord_api::bytes::Bytes) -> Result<UploadTicket, Fail<()>> {
     let ticket: Ticket = Json::decode(&body).map_err(Fail::from_read)?;
     match (ticket.upload_url, ticket.file_id) {
         (Some(url), Some(id)) => Ok(UploadTicket { url, id }),
@@ -87,7 +87,7 @@ pub fn check_ticket(body: concord::bytes::Bytes) -> Result<UploadTicket, Fail<()
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Files {
         base "https://files.example.test";
         GET upload_ticket() -> UploadTicket {
@@ -133,7 +133,7 @@ async fn a_failure_names_its_endpoint_and_keeps_the_response() {
         .body(r#"{"file_id":"private"}"#);
     let files = Files::new()
         .with_transport(script.clone())
-        .with_retry(concord::Retry::standard());
+        .with_retry(concord_api::Retry::standard());
     let error = files.upload_ticket().await.unwrap_err();
     assert_eq!(error.kind(), Kind::Mismatch);
     assert_eq!(
