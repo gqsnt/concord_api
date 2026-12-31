@@ -4,8 +4,11 @@
 //! they arrived (header names in their original case and order, a repeated name repeated,
 //! each line as sent), and write responses that misbehave on purpose.
 
+use crate::redact;
+use crate::rule::{self, path_of, Rules, Seen, Times, When};
 use bytes::{Bytes, BytesMut};
 use std::net::SocketAddr;
+use std::panic::Location;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -31,8 +34,12 @@ static FILL: [u8; FILL_SIZE] = [b'x'; FILL_SIZE];
 /// closes every connection.
 ///
 /// Each rule (`server.on(method, path)...`) responds to one request, in the order the rules
-/// were written. A request that no rule matches gets a `599` and is recorded.
+/// were written, unless [`On::times`] or [`On::always`] says more. A request that no rule
+/// matches gets a `599` and is recorded, and a line on stderr names it with the closest rules.
+/// [`Server::strict`] makes the test fail for it, and for a rule that never responded.
 pub struct Server {
+    /// Checked when the server is dropped.
+    strict: bool,
     addr: SocketAddr,
     shared: Arc<Shared>,
     accept: JoinHandle<()>,
@@ -50,6 +57,10 @@ impl Drop for Server {
     fn drop(&mut self) {
         // The accept task owns the connections: aborting it aborts them.
         self.accept.abort();
+        if self.strict {
+            let fault = self.shared.lock().rules.fault();
+            rule::end_strict(fault);
+        }
     }
 }
 
@@ -68,12 +79,21 @@ impl Default for Shared {
     }
 }
 
-#[derive(Default)]
 struct State {
-    rules: Vec<Rule>,
+    rules: Rules<Action>,
     requests: Vec<Slot>,
     /// The first request that [`Server::next_request`] has not given yet.
     next: usize,
+}
+
+impl Default for State {
+    fn default() -> State {
+        State {
+            rules: Rules::new("rule", "rules"),
+            requests: Vec::new(),
+            next: 0,
+        }
+    }
 }
 
 /// A recorded request, and its body while it comes.
@@ -121,6 +141,30 @@ impl Shared {
         }
     }
 
+    /// What the first rule for the request at `index`, whose body has ended, says to do;
+    /// otherwise what to print.
+    fn choose(&self, index: usize) -> Result<Action, String> {
+        let mut state = self.lock();
+        let State {
+            rules, requests, ..
+        } = &mut *state;
+        let Some(Slot { request, .. }) = requests.get(index) else {
+            return Err("concord-testkit: a request was lost".to_owned());
+        };
+        let what = format!("{} {}", request.method, redact::target(&request.target));
+        let seen = Seen {
+            method: &request.method,
+            target: &request.target,
+            headers: request
+                .headers
+                .iter()
+                .map(|(name, value)| (name.as_str(), &value[..]))
+                .collect(),
+            body: Some(&request.body),
+        };
+        rules.choose(&seen, &what)
+    }
+
     /// The body of the request at `index` ended or broke.
     fn finish(&self, index: usize, state: BodyState, trailers: Fields) {
         if let Some(slot) = self.lock().requests.get_mut(index) {
@@ -132,31 +176,28 @@ impl Shared {
     }
 }
 
-struct Rule {
-    method: String,
-    path: String,
-    action: Action,
-}
-
-impl Rule {
-    fn matches(&self, method: &str, target: &str) -> bool {
-        if self.method != method {
-            return false;
-        }
-        if self.path.contains('?') {
-            self.path == target
-        } else {
-            self.path == path_of(target)
-        }
-    }
-}
-
 enum Action {
     Close,
     Reply(Spec),
 }
 
-#[derive(Default)]
+impl rule::Action for Action {
+    fn again(&self) -> Action {
+        match self {
+            Action::Close => Action::Close,
+            Action::Reply(spec) => Action::Reply(spec.clone()),
+        }
+    }
+
+    fn text(&self) -> String {
+        match self {
+            Action::Close => "close".to_owned(),
+            Action::Reply(spec) => format!("reply {}", spec.status),
+        }
+    }
+}
+
+#[derive(Clone, Default)]
 struct Spec {
     status: u16,
     headers: Vec<(String, String)>,
@@ -169,6 +210,7 @@ struct Spec {
     malformed: bool,
 }
 
+#[derive(Clone)]
 enum Step {
     Bytes(Bytes),
     Large(u64),
@@ -196,10 +238,33 @@ impl Server {
         let shared = Arc::new(Shared::default());
         let accept = tokio::spawn(accept(listener, Arc::clone(&shared)));
         Server {
+            strict: false,
             addr,
             shared,
             accept,
         }
+    }
+
+    /// Makes the test fail when the server is dropped, if a request matched no rule, or if a
+    /// rule never responded.
+    ///
+    /// ```no_run
+    /// # async fn test() {
+    /// let server = concord_testkit::Server::start().await.strict();
+    /// server.on("DELETE", "/tasks/8").reply(204);
+    /// // A client that deletes task 7 instead fails the test, even if it ignores the error.
+    /// # }
+    /// ```
+    ///
+    /// Nothing is checked while the thread is already panicking.
+    ///
+    /// # Panics
+    ///
+    /// Dropping the server panics with the requests and the rules that are left over.
+    #[must_use = "this is the server: keep it until the end of the test"]
+    pub fn strict(mut self) -> Server {
+        self.strict = true;
+        self
     }
 
     /// Returns `http://127.0.0.1:<port>`, without a trailing slash: the text that a client's
@@ -217,13 +282,36 @@ impl Server {
     /// this path. The path is compared without the query, unless `path` contains a `?`: then
     /// the path and query are compared exactly as sent.
     ///
-    /// Each rule responds once, when the body of its request has ended. Rules for the same
-    /// route respond in the order they were written: a `503` then a `200` is two rules.
+    /// Each rule responds once, when the body of its request has ended; [`On::times`] and
+    /// [`On::always`] change that. Rules for the same route respond in the order they were
+    /// written: a `503` then a `200` is two rules. [`On::with_query`], [`On::with_header`] and
+    /// [`On::with_json`] ask more of the request.
+    ///
+    /// ```
+    /// # use concord_core as concord;
+    /// # #[tokio::main(flavor = "current_thread")]
+    /// # async fn main() {
+    /// use concord_testkit::Server;
+    /// let server = Server::start().await;
+    /// server.on("GET", "/health").always().reply(204);
+    /// server.on("GET", "/tasks").with_query("page", "2").reply(200).body("[]");
+    /// # let client = concord::reqwest::Client::builder().no_proxy().build().unwrap();
+    /// # for (path, status) in [("/health", 204), ("/tasks?page=2&size=5", 200), ("/health", 204)] {
+    /// #     let url = format!("{}{path}", server.url());
+    /// #     assert_eq!(client.get(url).send().await.unwrap().status(), status);
+    /// # }
+    /// server.assert_exhausted();
+    /// # }
+    /// ```
+    #[track_caller]
     pub fn on(&self, method: &str, path: &str) -> On<'_> {
         On {
             shared: &self.shared,
-            method: method.to_owned(),
-            path: path.to_owned(),
+            rule: Rule {
+                when: When::route(method, path),
+                times: Times::Exactly(1),
+                at: Location::caller(),
+            },
         }
     }
 
@@ -261,30 +349,107 @@ impl Server {
         }
     }
 
-    /// Returns how many rules have not responded yet.
+    /// Returns how many rules have not responded yet. A rule for several requests
+    /// ([`On::times`]) counts until its last response, and one for any number of them
+    /// ([`On::always`]) until its first.
     pub fn unused(&self) -> usize {
-        self.shared.lock().rules.len()
+        self.shared.lock().rules.unused()
+    }
+
+    /// Asserts that every rule has responded.
+    ///
+    /// # Panics
+    ///
+    /// Panics with the rules that remain, and the line of the test that wrote each.
+    #[track_caller]
+    pub fn assert_exhausted(&self) {
+        let unused = self.shared.lock().rules.unused_text();
+        assert!(
+            unused.is_none(),
+            "concord-testkit: {}",
+            unused.unwrap_or_default()
+        );
+    }
+}
+
+/// Which requests a rule is for, how many, and where the test wrote it.
+struct Rule {
+    when: When,
+    times: Times,
+    at: &'static Location<'static>,
+}
+
+impl Shared {
+    /// Adds a rule when its builder is dropped. A builder that is dropped because its own call
+    /// panicked describes nothing.
+    fn push(&self, rule: &mut Rule, action: Action) {
+        if !std::thread::panicking() {
+            let when = std::mem::take(&mut rule.when);
+            self.lock().rules.push(when, rule.times, action, rule.at);
+        }
     }
 }
 
 /// A route of a [`Server`] that waits to be told what to do: [`On::reply`] or [`On::close`].
+///
+/// Every condition added before that must hold. A header is compared by its whole value, and a
+/// query parameter after decoding; one that is sent several times needs one value that is equal.
 #[must_use = "a rule does nothing until `.reply(status)` or `.close()`"]
 pub struct On<'a> {
     shared: &'a Shared,
-    method: String,
-    path: String,
+    rule: Rule,
 }
 
 impl std::fmt::Debug for On<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("On")
-            .field("method", &self.method)
-            .field("path", &self.path)
-            .finish()
+            .field("times", &self.rule.times)
+            .finish_non_exhaustive()
     }
 }
 
 impl<'a> On<'a> {
+    /// Responds to this many requests, instead of one.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `times` is 0.
+    #[track_caller]
+    pub fn times(mut self, times: u32) -> Self {
+        self.rule.times = Times::exactly(times);
+        self
+    }
+
+    /// Responds to every such request, so that no later rule for the same ones responds.
+    pub fn always(mut self) -> Self {
+        self.rule.times = Times::Always;
+        self
+    }
+
+    /// Matches only a request with this header, the name compared case-insensitively.
+    pub fn with_header(mut self, name: &str, value: &str) -> Self {
+        self.rule.when.header(name, value);
+        self
+    }
+
+    /// Matches only a request with this query parameter, both given without encoding.
+    pub fn with_query(mut self, name: &str, value: &str) -> Self {
+        self.rule.when.query(name, value);
+        self
+    }
+
+    /// Matches only a request whose body is this JSON value. Spaces and the order of the
+    /// members do not count.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `value` cannot be written as JSON.
+    #[track_caller]
+    pub fn with_json(mut self, value: impl serde::Serialize) -> Self {
+        self.rule.when.json(value);
+        self
+    }
+
     /// Responds with this status. The rule is added when the [`Reply`] is dropped, at the
     /// end of the statement.
     ///
@@ -298,8 +463,7 @@ impl<'a> On<'a> {
         );
         Reply {
             shared: self.shared,
-            method: self.method,
-            path: self.path,
+            rule: self.rule,
             spec: Spec {
                 status,
                 ..Spec::default()
@@ -308,12 +472,8 @@ impl<'a> On<'a> {
     }
 
     /// Reads the request, records it, and closes the connection before any byte of a response.
-    pub fn close(self) {
-        self.shared.lock().rules.push(Rule {
-            method: self.method,
-            path: self.path,
-            action: Action::Close,
-        });
+    pub fn close(mut self) {
+        self.shared.push(&mut self.rule, Action::Close);
     }
 }
 
@@ -327,27 +487,22 @@ impl<'a> On<'a> {
 /// says, unless it asks for a malformed response with [`Reply::malformed_with_body`].
 pub struct Reply<'a> {
     shared: &'a Shared,
-    method: String,
-    path: String,
+    rule: Rule,
     spec: Spec,
 }
 
 impl std::fmt::Debug for Reply<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Reply")
-            .field("method", &self.method)
-            .field("path", &self.path)
+            .field("status", &self.spec.status)
             .finish_non_exhaustive()
     }
 }
 
 impl Drop for Reply<'_> {
     fn drop(&mut self) {
-        self.shared.lock().rules.push(Rule {
-            method: std::mem::take(&mut self.method),
-            path: std::mem::take(&mut self.path),
-            action: Action::Reply(std::mem::take(&mut self.spec)),
-        });
+        let spec = std::mem::take(&mut self.spec);
+        self.shared.push(&mut self.rule, Action::Reply(spec));
     }
 }
 
@@ -358,7 +513,7 @@ impl Reply<'_> {
     ///
     /// Panics when the name is `content-length` or `transfer-encoding` (the server frames the
     /// body: use [`Reply::declare_length`] or [`Reply::chunked`]), or when the name or the
-    /// value contains a line break.
+    /// value contains a line break. The message names the header and never its value.
     pub fn header(mut self, name: &str, value: &str) -> Self {
         assert!(
             !name.eq_ignore_ascii_case("content-length")
@@ -367,7 +522,7 @@ impl Reply<'_> {
         );
         assert!(
             !name.contains(['\r', '\n']) && !value.contains(['\r', '\n']),
-            "concord-testkit: a header holds a line break: {name:?}: {value:?}"
+            "concord-testkit: a header holds a line break, in its name or its value: {name:?}"
         );
         self.spec.headers.push((name.to_owned(), value.to_owned()));
         self
@@ -516,7 +671,11 @@ pub enum BodyState {
 }
 
 /// A request as it arrived at a [`Server`].
-#[derive(Clone, Debug)]
+///
+/// `Debug` leaves out the values that usually carry credentials: those of headers and query
+/// parameters with names such as `authorization`, `cookie`, `x-api-key` or `access_token`. Of a
+/// body it prints the size. [`Request::full_debug`] prints everything.
+#[derive(Clone)]
 pub struct Request {
     method: String,
     target: String,
@@ -529,7 +688,64 @@ pub struct Request {
     body_state: BodyState,
 }
 
+impl std::fmt::Debug for Request {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fn shown(fields: &[(String, Bytes)]) -> Vec<(&str, String)> {
+            redact::fields(
+                fields
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), &value[..])),
+            )
+        }
+        f.debug_struct("Request")
+            .field("method", &self.method)
+            .field("target", &redact::target(&self.target))
+            .field("version", &self.version)
+            .field("headers", &shown(&self.headers))
+            .field("trailers", &shown(&self.trailers))
+            .field("body", &redact::Size(self.body.len()))
+            .field("body_state", &self.body_state)
+            .finish()
+    }
+}
+
+/// Everything that a [`Request`] recorded, credentials included ([`Request::full_debug`]).
+struct Full<'a>(&'a Request);
+
+impl std::fmt::Debug for Full<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let request = self.0;
+        f.debug_struct("Request")
+            .field("method", &request.method)
+            .field("target", &request.target)
+            .field("version", &request.version)
+            .field("raw_headers", &request.raw_headers)
+            .field("raw_trailers", &request.raw_trailers)
+            .field("body", &request.body)
+            .field("body_state", &request.body_state)
+            .finish()
+    }
+}
+
 impl Request {
+    /// Prints everything that arrived, **credentials included**: the whole target, every header
+    /// line as sent, and the body. Use it while you look for a mistake, with made-up
+    /// credentials, and keep it out of a test that runs elsewhere.
+    ///
+    /// ```no_run
+    /// # async fn test(server: concord_testkit::Server) {
+    /// println!("{:#?}", server.requests()[0].full_debug());
+    /// # }
+    /// ```
+    pub fn full_debug(&self) -> impl std::fmt::Debug + '_ {
+        Full(self)
+    }
+
+    /// Reads the body that arrived so far as JSON.
+    pub fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, serde_json::Error> {
+        serde_json::from_slice(&self.body)
+    }
+
     /// Returns the method, as sent: `GET`.
     pub fn method(&self) -> &str {
         &self.method
@@ -608,13 +824,6 @@ impl Request {
     /// Returns whether the body ended, broke off, or is still arriving.
     pub fn body_state(&self) -> BodyState {
         self.body_state
-    }
-}
-
-fn path_of(target: &str) -> &str {
-    match target.split_once('?') {
-        Some((path, _)) => path,
-        None => target,
     }
 }
 
@@ -740,21 +949,16 @@ where
         }
 
         let head_only = method == "HEAD";
-        let action = {
-            let mut state = shared.lock();
-            let found = state
-                .rules
-                .iter()
-                .position(|rule| rule.matches(&method, &target));
-            found.map(|index| state.rules.remove(index).action)
-        };
+        let action = shared.choose(index);
         let open = match action {
-            Some(Action::Close) => {
+            Ok(Action::Close) => {
                 let _ = connection.stream.shutdown().await;
                 return;
             }
-            Some(Action::Reply(spec)) => connection.write_reply(spec, head_only).await,
-            None => {
+            Ok(Action::Reply(spec)) => connection.write_reply(spec, head_only).await,
+            Err(report) => {
+                rule::print(&report);
+                let target = redact::target(&target);
                 let unmatched = format!("concord-testkit: no rule for {method} {target}\n");
                 connection.write_unmatched(unmatched, head_only).await
             }

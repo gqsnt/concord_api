@@ -385,8 +385,11 @@ version = "1.0.0"
 dependencies = [
  "bytes",
  "concord-core",
+ "futures-util",
  "http",
  "hyper",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 

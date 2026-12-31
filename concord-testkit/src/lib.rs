@@ -5,6 +5,11 @@
 //! - [`Script`]: a [`Transport`](concord_core::Transport) with virtual time, for what
 //!   depends on time. No socket: it works under `#[tokio::test(start_paused = true)]`.
 //!
+//! Both choose what to answer by the method and the path ([`Server::on`], [`Script::on`]), and by
+//! a header, a query parameter or a JSON body when asked. A request that nothing takes gets a
+//! `599` and a report on stderr. `strict()` makes the test fail for it when the fake is dropped,
+//! and for anything that was scripted and never used; `assert_exhausted()` checks the second.
+//!
 //! A test needs these lines in `Cargo.toml`. `start_paused` needs Tokio's `test-util` feature,
 //! and it works on the current-thread runtime only (the default flavor of `#[tokio::test]`).
 //! A [`Script`] also works on a multi-thread runtime, with real time there: see its documentation.
@@ -78,6 +83,8 @@
 #![forbid(unsafe_code)]
 #![warn(missing_debug_implementations)]
 
+mod redact;
+mod rule;
 pub mod script;
 pub mod server;
 

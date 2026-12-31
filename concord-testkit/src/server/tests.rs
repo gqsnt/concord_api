@@ -11,6 +11,7 @@ const SECOND: Duration = Duration::from_secs(1);
 /// A server that listens nowhere: connections are attached by hand.
 fn memory() -> Server {
     Server {
+        strict: false,
         addr: SocketAddr::from(([127, 0, 0, 1], 0)),
         shared: Arc::default(),
         accept: tokio::spawn(std::future::pending()),

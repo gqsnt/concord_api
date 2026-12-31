@@ -41,6 +41,28 @@ async fn a_busy_server_is_tried_again() {
 }
 ```
 
-Both record every request, with its real header values and body. Use made-up credentials in tests.
+A request that nothing takes gets a `599`, and a report on stderr that names the closest rules. Code
+that ignores errors would still pass, so ask for more:
+
+```rust
+use concord_testkit::Server;
+
+#[tokio::test]
+async fn a_finished_task_is_deleted() {
+    // Strict: the test fails for a request that no rule takes, and for a rule left unused.
+    let server = Server::start().await.strict();
+    server.on("GET", "/health").always().reply(204);
+    server.on("GET", "/tasks").times(2).reply(503);
+    server.on("POST", "/tasks").with_json(serde_json::json!({ "title": "x" })).reply(201);
+    server.on("DELETE", "/tasks/8").with_header("x-team", "blue").reply(204);
+    // …
+}
+```
+
+`Script::on(method, path)` takes the same conditions, for calls whose order is not fixed.
+
+Both record every request, with its real header values and body; `request.json::<T>()` reads a JSON
+body. `Debug` leaves out bodies and the values that usually carry credentials, and
+`request.full_debug()` prints them all. Use made-up credentials in tests.
 
 For a client that needs only one canned answer, `concord::fake` is enough.
