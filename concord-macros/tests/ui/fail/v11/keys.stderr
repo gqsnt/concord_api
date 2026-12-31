@@ -1,0 +1,17 @@
+error: query and header keys are literal; put placeholders in the value or use `edit_request` for dynamic keys
+ --> tests/ui/fail/v11/keys.rs:5:21
+  |
+5 |             query { "metadata[{k}]" = k; }
+  |                     ^^^^^^^^^^^^^^^
+
+error: query and header keys are literal; put placeholders in the value or use `edit_request` for dynamic keys
+ --> tests/ui/fail/v11/keys.rs:6:23
+  |
+6 |             headers { "x-{k}" = k; }
+  |                       ^^^^^^^
+
+error: an arm with `read` must bind `body`; add `{ body }` or remove the reader
+ --> tests/ui/fail/v11/keys.rs:8:62
+  |
+8 |         GET wrong() -> String { status exhaustive { 200 read concord::Text => String::new() } }
+  |                                                              ^^^^^^^^^^^^^

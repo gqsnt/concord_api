@@ -49,10 +49,12 @@ note: required by a bound in `concord::__private::reader_for_problem`
   = note: this error originates in the macro `concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `Rc<String>` cannot be sent between threads safely
- --> tests/ui/rustc/limits/concrete_problem.rs:2:9
+ --> tests/ui/rustc/limits/concrete_problem.rs:1:1
   |
-2 | problem std::rc::Rc<String>;
-  |         ^^^ `Rc<String>` cannot be sent between threads safely
+1 | / concord::api! { client C { base "https://span.test"; read concord::Json;
+2 | | problem std::rc::Rc<String>;
+3 | | GET get(); } }
+  | |______________^ `Rc<String>` cannot be sent between threads safely
   |
   = help: the trait `Send` is not implemented for `Rc<String>`
 note: required by a bound in `concord::__private::answer_empty`

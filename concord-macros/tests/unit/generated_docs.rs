@@ -218,7 +218,7 @@ impl<'ast> Visit<'ast> for Found {
         self.all.extend(docs(std::slice::from_ref(attr)));
     }
     fn visit_impl_item_fn(&mut self, method: &'ast syn::ImplItemFn) {
-        if matches!(method.vis, syn::Visibility::Public(_)) {
+        if !method.sig.ident.to_string().starts_with("__") {
             self.signatures
                 .push(method.sig.to_token_stream().to_string());
             let lines = docs(&method.attrs);
@@ -658,9 +658,9 @@ fn internal_traits_slots_and_impls_cannot_leak() {
         ("send_raw", "pub fn send_raw(self) -> Sending<Response, E>"),
         (
             "send_if_none_match",
-            "pub fn send_if_none_match(self, etag: &str) -> Sending<Answer<Option<E::Value>>, E>",
+            "pub fn send_if_none_match(self, etag: &str) -> Sending<Answer<Option<E::Value>>, E> where E::Conditional: IsGetOrHead,",
         ),
-        ("pages", "pub fn pages(self) -> Pages<E::Value, E>"),
+        ("pages", "pub fn pages(self) -> Pages<E::Value, E> where E::Paging: DeclaresPaginate,"),
         (
             "with_retry",
             "pub fn with_retry(self, retry: Retry<E>) -> Self",
@@ -670,7 +670,7 @@ fn internal_traits_slots_and_impls_cannot_leak() {
         let rendered = rendered_signature(item);
         let compact = |signature: &str| {
             signature
-                .trim_end_matches('ⓘ')
+                .replace('ⓘ', "")
                 .split_whitespace()
                 .collect::<String>()
                 .replace(",)", ")")
@@ -721,7 +721,7 @@ fn send_names_its_public_result() {
     assert_eq!(
         method_docs(&file, "api::Call<E>", "send_raw"),
         [
-            "Send the call and get the [`reqwest::Response`](https://docs.rs/reqwest/0.13.5/reqwest/struct.Response.html) as it came.",
+            "Send the call and get the [`reqwest::Response`](https://docs.rs/reqwest/latest/reqwest/struct.Response.html) as it came.",
             "",
             "Concord passes a response with a status of 400 or above to the retry rules. It does not",
             "apply the endpoint's status rules or read the body. On the first poll, prepares exactly as for",

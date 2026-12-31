@@ -18,7 +18,7 @@ error[E0283]: type annotations needed
 19 |         GET list(after?: String) -> Page { query { after; } paginate try { None::<()> }; }
    |                                                                      ^^^ cannot infer type
    |
-   = note: multiple `impl`s satisfying `_: IntoNext<probe::Call<List>>` found in the `concord_core` crate:
+   = note: multiple `impl`s satisfying `_: IntoNext<probe::Call<List, concord::call::Paged>>` found in the `concord_core` crate:
            - impl<C> IntoNext<C> for std::option::Option<C>
              where C: concord::page::Call;
            - impl<C> IntoNext<C> for std::result::Result<std::option::Option<C>, Fail<<C as concord::page::Call>::Problem>>

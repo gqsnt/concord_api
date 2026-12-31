@@ -154,6 +154,8 @@ impl NodeInfo<'_> {
 }
 
 struct Writer<'a> {
+    api: TokenStream,
+    local_storage: bool,
     nodes: Vec<NodeInfo<'a>>,
     root: Ident,
     node_indices: HashMap<*const Node, usize>,
@@ -163,6 +165,7 @@ struct Writer<'a> {
     levels: HashMap<*const Node, &'a flat::Level<'a>>,
     endpoints: HashMap<*const Node, &'a flat::Endpoint<'a>>,
     generated_names: HashSet<String>,
+    signature_names: HashSet<String>,
     errors: RefCell<Option<syn::Error>>,
     next_input: usize,
     refused: HashSet<*const Node>,
@@ -181,6 +184,12 @@ pub(crate) fn recovered<'a>(
 ) -> TokenStream {
     let root = ident(&name::module_name(&client.node.name.to_string()));
     let mut writer = Writer {
+        api: client
+            .node
+            .facade
+            .as_ref()
+            .map_or_else(|| emit!(::concord), ToTokens::to_token_stream),
+        local_storage: false,
         nodes: Vec::new(),
         root,
         node_indices: HashMap::new(),
@@ -198,12 +207,14 @@ pub(crate) fn recovered<'a>(
             .map(|e| (e.node as *const Node, e))
             .collect(),
         generated_names: HashSet::new(),
+        signature_names: HashSet::new(),
         errors: RefCell::new(None),
         next_input: 0,
         refused,
         client_span: client.node.name.span(),
     };
     writer.collect(&client.node, None, Vec::new(), Vec::new());
+    writer.signature_names = writer.signature_names();
     let output = writer.write();
     writer
         .errors
@@ -232,10 +243,12 @@ impl<'a> Writer<'a> {
         {
             return;
         }
+        self.local_storage |=
+            parent.is_some() && matches!(node.visibility, syn::Visibility::Restricted(_));
         cfg.extend(
             node.attrs
                 .iter()
-                .filter(|a| a.path().is_ident("cfg"))
+                .filter(|a| crate::check::conditional(a))
                 .cloned(),
         );
         let ty = if parent.is_none() {
@@ -259,12 +272,10 @@ impl<'a> Writer<'a> {
             self.generated_names
                 .insert(name::type_name(&node.name.to_string()));
         }
-        if !matches!(node.kind, NodeKind::Endpoint(_)) {
-            for input in &inputs {
-                self.input_ids
-                    .insert((input.owner, input.input), self.next_input);
-                self.next_input += 1;
-            }
+        for input in &inputs {
+            self.input_ids
+                .insert((input.owner, input.input), self.next_input);
+            self.next_input += 1;
         }
         self.nodes.push(NodeInfo {
             node,
@@ -334,27 +345,41 @@ impl<'a> Writer<'a> {
     }
 
     fn data_type(&self, index: usize) -> TokenStream {
-        let key = self.client_key();
+        let api = &self.api;
+        let key = self.storage_key();
         // Wide endpoint state has its own position beyond inputs and markers.
         let id = self.node_id(self.nodes.len() + index);
-        emit!(<#key as ::concord::__private::EndpointType<#id>>::Value)
+        emit!(<#key as #api::__private::EndpointType<#id>>::Value)
     }
 
     // A specialization of the existing Call type is local to this client,
     // even when the description was written inside a function. It carries
     // types across the module boundary without exporting a helper name.
     fn client_key(&self) -> TokenStream {
+        let api = &self.api;
         let root = &self.root;
-        emit!(#root::Call<::concord::__private::ClientKey>)
+        emit!(#root::Call<#api::__private::ClientKey>)
+    }
+
+    // A public Call<ClientKey> must not expose restricted handles via
+    // associated types. Keep their slots local to the defining module.
+    fn storage_key(&self) -> TokenStream {
+        let root = &self.root;
+        if self.local_storage {
+            emit!(#root::__Storage)
+        } else {
+            self.client_key()
+        }
     }
 
     fn input_type_at(&self, input: &flat::InputLine<'_>, key: TokenStream) -> TokenStream {
+        let api = &self.api;
         let id = self.input_id(input);
-        emit!(<#key as ::concord::__private::StoredType<#id>>::Value)
+        emit!(<#key as #api::__private::StoredType<#id>>::Value)
     }
 
     fn input_type(&self, input: &flat::InputLine<'_>) -> TokenStream {
-        self.input_type_at(input, self.client_key())
+        self.input_type_at(input, self.storage_key())
     }
 
     fn node_id(&self, index: usize) -> usize {
@@ -363,23 +388,26 @@ impl<'a> Writer<'a> {
     }
 
     fn node_type(&self, index: usize, key: TokenStream) -> TokenStream {
+        let api = &self.api;
         let id = self.node_id(index);
-        emit!(<#key as ::concord::__private::StoredType<#id>>::Value)
+        emit!(<#key as #api::__private::StoredType<#id>>::Value)
     }
 
     fn endpoint_marker(&self, index: usize, node: &NodeInfo<'_>) -> TokenStream {
+        let api = &self.api;
         if node.deprecated {
-            let key = self.client_key();
+            let key = self.storage_key();
             let id = self.node_id(index);
-            emit!(<#key as ::concord::__private::EndpointType<#id>>::Value)
+            emit!(<#key as #api::__private::EndpointType<#id>>::Value)
         } else {
             node.path.clone()
         }
     }
 
     fn problem_alias(&self) -> TokenStream {
+        let api = &self.api;
         let key = self.client_key();
-        self.at_problem(emit!(<#key as ::concord::__private::ClientProblem>::Problem))
+        self.at_problem(emit!(<#key as #api::__private::ClientProblem>::Problem))
     }
 
     fn problem_span(&self) -> Span {
@@ -412,19 +440,21 @@ impl<'a> Writer<'a> {
     }
 
     fn slot_value(&self, index: usize, input: &flat::InputLine<'_>) -> TokenStream {
+        let api = &self.api;
         let key = self.client_key();
         let Some((ty, position)) = self.slot_arguments(index, input) else {
             return TokenStream::new();
         };
-        emit!(::concord::__private::InputSlot::<#ty, #position, #key>::NEW)
+        emit!(#api::__private::InputSlot::<#ty, #position, #key>::NEW)
     }
 
     fn slot_type(&self, index: usize, input: &flat::InputLine<'_>) -> TokenStream {
+        let api = &self.api;
         let key = self.client_key();
         let Some((ty, position)) = self.slot_arguments(index, input) else {
             return TokenStream::new();
         };
-        emit!(::concord::__private::InputSlot<#ty, #position, #key>)
+        emit!(#api::__private::InputSlot<#ty, #position, #key>)
     }
 
     fn slot_arguments(
@@ -513,6 +543,7 @@ impl<'a> Writer<'a> {
         span: Option<Span>,
         owners: &[flat::Owner<'_>],
     ) -> TokenStream {
+        let api = &self.api;
         let at_expression = |tokens: TokenStream| match span {
             Some(span) => located(tokens, span),
             None => tokens,
@@ -538,7 +569,7 @@ impl<'a> Writer<'a> {
                 #[allow(unused_imports)] use ::core::mem::drop as #binding;
             );
             let view = at_expression(emit!(
-                let #binding = <#key as ::concord::__private::OwnerView<#index>>::View::new((#(#fields,)*));
+                #[allow(unused_variables)] let #binding = <#key as #api::__private::OwnerView<#index>>::View::new((#(#fields,)*));
             ));
             emit!(#shadow #view)
         });
@@ -552,13 +583,28 @@ impl<'a> Writer<'a> {
                 let reference = self.borrow_field(current, access, false);
                 emit!(let #field = #reference;)
             };
-            at_expression(binding)
+            at_expression(emit!(
+                #[allow(unused_imports)] use ::core::mem::drop as #field;
+                #[allow(unused_variables)] #binding
+            ))
         });
         emit!(#(#owners)* #(#locals)*)
     }
 
     fn visibility(&self, depth: usize) -> TokenStream {
-        match self.visibility {
+        Self::at_depth(self.visibility, depth)
+    }
+
+    fn child_visibility(&self, node: &Node, depth: usize) -> TokenStream {
+        if matches!(node.visibility, syn::Visibility::Inherited) {
+            self.visibility(depth)
+        } else {
+            Self::at_depth(&node.visibility, depth)
+        }
+    }
+
+    fn at_depth(visibility: &syn::Visibility, depth: usize) -> TokenStream {
+        match visibility {
             syn::Visibility::Inherited if depth > 0 => Self::field_visibility(depth),
             syn::Visibility::Restricted(restricted) => {
                 let Some(first) = restricted.path.segments.first() else {
@@ -595,7 +641,16 @@ impl<'a> Writer<'a> {
         emit!(pub(in #(#supers)::*))
     }
 
+    fn facade_name(&self) -> String {
+        self.api
+            .to_string()
+            .replace(' ', "")
+            .trim_start_matches("::")
+            .to_owned()
+    }
+
     fn write(&self) -> TokenStream {
+        let api = &self.api;
         let root = &self.root;
         let Some(client) = self.nodes.first() else {
             return TokenStream::new();
@@ -605,24 +660,20 @@ impl<'a> Writer<'a> {
         let attrs = &client.node.attrs;
         let vis = self.visibility;
         let module_vis = self.visibility(1);
-        let key = self.client_key();
-        let stored_inputs = self
-            .nodes
-            .iter()
-            .filter(|node| !matches!(node.node.kind, NodeKind::Endpoint(_)))
-            .flat_map(|node| {
-                let key = &key;
-                let cfg = &node.cfg;
-                node.inputs.iter().map(move |input| {
-                    let id = self.input_id(input);
-                    let ty = &input.input.ty;
-                    emit_at!(ty.span()=>
-                        #(#cfg)* #[doc(hidden)] impl ::concord::__private::StoredType<#id> for #key {
-                            type Value = #ty;
-                        }
-                    )
-                })
-            });
+        let key = self.storage_key();
+        let stored_inputs = self.nodes.iter().flat_map(|node| {
+            let key = &key;
+            let cfg = &node.cfg;
+            node.inputs.iter().map(move |input| {
+                let id = self.input_id(input);
+                let ty = &input.input.ty;
+                emit_at!(ty.span()=>
+                    #(#cfg)* #[doc(hidden)] impl #api::__private::StoredType<#id> for #key {
+                        type Value = #ty;
+                    }
+                )
+            })
+        });
         let node_type_impls = self
             .nodes
             .iter()
@@ -633,7 +684,7 @@ impl<'a> Writer<'a> {
                 let cfg = &node.cfg;
                 let ty = &node.path;
                 let allow = node.deprecated.then(|| emit!(#[allow(deprecated)]));
-                emit!(#(#cfg)* #allow #[doc(hidden)] impl ::concord::__private::StoredType<#id> for #key {
+                emit!(#(#cfg)* #allow #[doc(hidden)] impl #api::__private::StoredType<#id> for #key {
                     type Value = #ty;
                 })
             });
@@ -643,15 +694,16 @@ impl<'a> Writer<'a> {
                 let id = self.node_id(index);
                 let cfg = &node.cfg;
                 let ty = &node.path;
-                emit!(#(#cfg)* #[allow(deprecated)] #[doc(hidden)] impl ::concord::__private::EndpointType<#id> for #key {
+                emit!(#(#cfg)* #[allow(deprecated)] #[doc(hidden)] impl #api::__private::EndpointType<#id> for #key {
                     type Value = #ty;
                 })
             });
         let problem = self
             .problem_type()
             .map_or_else(|| emit!(()), ToTokens::to_token_stream);
+        let key = self.client_key();
         let problem_impl = emit_at!(self.problem_span()=>
-            #[doc(hidden)] impl ::concord::__private::ClientProblem for #key { type Problem = #problem; }
+            #[doc(hidden)] impl #api::__private::ClientProblem for #key { type Problem = #problem; }
         );
         let problem_alias = self.problem_alias();
         let fields = client.inputs.iter().map(|input| {
@@ -698,13 +750,13 @@ impl<'a> Writer<'a> {
                 );
                 emit!(#(#cfg)* const _: () = {
                     #[doc(hidden)]
-                    pub struct __View #lifetime { #(pub #fields: #types,)* }
+                    #[allow(dead_code)] pub struct __View #lifetime { #(pub #fields: #types,)* }
                     #shadow
                     impl #lifetime __View #lifetime {
                         #[doc(hidden)]
-                        pub fn new(__fields: (#(#types,)*)) -> Self { Self { #(#fields_by_position)* } }
+                        #[allow(dead_code)] pub fn new(__fields: (#(#types,)*)) -> Self { Self { #(#fields_by_position)* } }
                     }
-                    #[doc(hidden)] impl ::concord::__private::OwnerView<#index> for #key {
+                    #[doc(hidden)] impl #api::__private::OwnerView<#index> for #key {
                         type View<'__a> = __View #lifetime;
                     }
                 };)
@@ -712,24 +764,25 @@ impl<'a> Writer<'a> {
         let client_doc = self.client_doc();
         let module_doc = format!("Calls and results for [`{client_name}`].");
         let problem_doc = self.problem_type().map(|ty| self.alias_type_doc(ty));
+        let facade = self.facade_name();
         let error_doc = format!(
-            "The error of each call: [`concord::Error`]{}.",
+            "The error of each call: [`{facade}::Error`]{}.",
             problem_doc
                 .as_ref()
                 .map_or(String::new(), |p| format!("<{p}>"))
         );
         let error_type = if self.has_problem() {
-            emit!(::concord::Error<__Problem>)
+            emit!(#api::Error<__Problem>)
         } else {
-            emit!(::concord::Error)
+            emit!(#api::Error)
         };
         let retry_type = if self.has_problem() {
-            emit!(::concord::Retry<__Problem>)
+            emit!(#api::Retry<__Problem>)
         } else {
-            emit!(::concord::Retry)
+            emit!(#api::Retry)
         };
         let retry_doc = format!(
-            "The retry policy for this client: [`concord::Retry`]{}.",
+            "The retry policy for this client: [`{facade}::Retry`]{}.",
             problem_doc
                 .as_ref()
                 .map_or(String::new(), |p| format!("<{p}>"))
@@ -742,26 +795,26 @@ impl<'a> Writer<'a> {
         emit! {
             #(#attrs)* #client_doc
             #vis struct #client_name {
-                __core: ::concord::__private::Core<#problem_alias>,
+                __core: #api::__private::Core<#problem_alias>,
                 #(#fields)*
             }
             #(#cfg)*
             #[doc = #module_doc]
             #vis mod #root {
-                type __Problem = <Call<::concord::__private::ClientKey> as ::concord::__private::ClientProblem>::Problem;
+                type __Problem = <Call<#api::__private::ClientKey> as #api::__private::ClientProblem>::Problem;
                 #[doc = #error_doc]
-                #module_vis type Error = #error_type;
+                #[allow(dead_code)] #module_vis type Error = #error_type;
                 /// The result of a call, with this client's error.
-                #module_vis type Result<T> = ::core::result::Result<T, Error>;
+                #[allow(dead_code)] #module_vis type Result<T> = ::core::result::Result<T, Error>;
                 #[doc = #retry_doc]
-                #module_vis type Retry = #retry_type;
+                #[allow(dead_code)] #module_vis type Retry = #retry_type;
                 #call_declarations
                 #call_implementations
                 #tree
             }
             #(#cfg)*
             #recovering
-            #[allow(unused_variables, unused_mut, unused_braces, dead_code, clippy::redundant_closure_call)]
+            #[allow(unused_braces, clippy::redundant_closure_call)]
             const _: () = {
                 #(#node_type_impls)*
                 #(#stored_inputs)*

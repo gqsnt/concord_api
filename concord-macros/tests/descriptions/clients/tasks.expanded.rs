@@ -26,13 +26,18 @@ pub mod tasks {
         ::concord::__private::ClientKey,
     > as ::concord::__private::ClientProblem>::Problem;
     ///The error of each call: [`concord::Error`].
+    #[allow(dead_code)]
     pub type Error = ::concord::Error;
     /// The result of a call, with this client's error.
+    #[allow(dead_code)]
     pub type Result<T> = ::core::result::Result<T, Error>;
     ///The retry policy for this client: [`concord::Retry`].
+    #[allow(dead_code)]
     pub type Retry = ::concord::Retry;
     mod __sealed {
-        pub trait Sealed {}
+        pub trait Sealed: ::concord::__private::EndpointStorage<
+                super::Call<::concord::__private::ClientKey>,
+            > {}
     }
     #[allow(deprecated)]
     impl __sealed::Sealed for List {}
@@ -46,7 +51,6 @@ pub mod tasks {
     #[doc(hidden)]
     impl Endpoint for ::concord::__private::ClientKey {
         type Value = ::core::convert::Infallible;
-        type Data = ::core::convert::Infallible;
         type Paging = ::concord::call::NoPaginate;
         type Conditional = ::concord::call::NotGetOrHead;
         const NAME: &'static ::core::primitive::str = "";
@@ -78,16 +82,11 @@ pub mod tasks {
         /// The value of a successful send. For a paged endpoint, this is one page.
         type Value: ::core::marker::Send + 'static;
         #[doc(hidden)]
-        type Data: ::core::clone::Clone
-            + ::core::marker::Send
-            + ::core::marker::Sync
-            + 'static;
-        #[doc(hidden)]
         type Paging: ::concord::call::PagingMode;
         #[doc(hidden)]
         type Conditional: ::concord::call::ConditionalMode;
         /// The endpoint's stable name, the one `TryInfo::endpoint()` reports: the module of the
-        /// client, its scopes and the endpoint, joined with `.` (`riot.matches.ids`).
+        /// client, its scopes and the endpoint, joined with `.`.
         ///
         /// Use it as a key for limits and in logs.
         const NAME: &'static ::core::primitive::str;
@@ -122,8 +121,10 @@ pub mod tasks {
     ///
     /// The endpoint's page lists its request, inputs, options, and result.
     /// Use the endpoint name to find its options.
-    #[must_use = "a call does nothing until sent or awaited"]
-    pub struct Call<E: Endpoint> {
+    pub struct Call<
+        E: Endpoint<Paging: ::concord::call::PagingMode<Dispatch = M>>,
+        M = <<E as Endpoint>::Paging as ::concord::call::PagingMode>::Dispatch,
+    > {
         __data: E::Data,
         __options: ::concord::__private::Options<__Problem>,
     }
@@ -204,11 +205,13 @@ pub mod tasks {
             )
         }
         /// The retry policy for this call. Accepts a [`concord::Retry`].
+        #[must_use = "a call does nothing until sent or awaited"]
         pub fn with_retry(mut self, retry: self::Retry) -> Self {
             ::concord::__private::Options::with_retry(&mut self.__options, retry);
             self
         }
         /// The longest the whole call may take, retries and reading included. No limit by default. Accepts a [`std::time::Duration`].
+        #[must_use = "a call does nothing until sent or awaited"]
         pub fn with_timeout(mut self, timeout: ::std::time::Duration) -> Self {
             ::concord::__private::Options::with_timeout(&mut self.__options, timeout);
             self
@@ -217,6 +220,7 @@ pub mod tasks {
         /// Precedence: this call, the endpoint's `idle_timeout`, the client setting, then 30 seconds.
         /// The endpoint's `idle_timeout` still runs once for every send, before
         /// `idempotent` and request construction, even when this call sets the length.
+        #[must_use = "a call does nothing until sent or awaited"]
         pub fn with_idle_timeout(mut self, timeout: ::std::time::Duration) -> Self {
             ::concord::__private::Options::with_idle_timeout(
                 &mut self.__options,
@@ -243,13 +247,13 @@ pub mod tasks {
                 )
             }
         }
-        /// The [`reqwest::Request`](https://docs.rs/reqwest/0.13.5/reqwest/struct.Request.html) that this call would send.
+        /// The [`reqwest::Request`](https://docs.rs/reqwest/latest/reqwest/struct.Request.html) that this call would send.
         /// The call can still be sent. This is the request before any middleware (such as a signer).
         /// Refuses a one-shot body without taking it; a wholly repeatable body stays unopened. The call timeout does not start, and neither the endpoint's `idle_timeout` nor its `idempotent` runs.
         pub fn request(&self) -> Result<::concord::reqwest::Request> {
             Self::__build_request(self, false)
         }
-        /// The [`reqwest::Request`](https://docs.rs/reqwest/0.13.5/reqwest/struct.Request.html) that this call would send, and the call is used up.
+        /// The [`reqwest::Request`](https://docs.rs/reqwest/latest/reqwest/struct.Request.html) that this call would send, and the call is used up.
         ///
         /// Needed when the body is a stream that can be read only once.
         /// Takes that one-shot body. This is the request before any middleware.
@@ -270,6 +274,7 @@ pub mod tasks {
         /// for pages, including when this edit sets that flag.
         /// If an edit changes the URL, its secret marks are no longer known;
         /// page comparison uses that URL as it is, without its fragment.
+        #[must_use = "a call does nothing until sent or awaited"]
         pub fn edit_request(
             mut self,
             edit: impl ::core::ops::Fn(
@@ -356,7 +361,7 @@ pub mod tasks {
     /// `.await` returns [`tasks::Result`](super::tasks::Result)<`Vec`<[`Task`](super::Task)>>.
     ///
     /// Methods shared by every call: see [`Call`](super::tasks::Call).
-    #[allow(missing_debug_implementations)]
+    #[allow(missing_debug_implementations, clippy::empty_enums)]
     pub enum List {}
     /// Create a task with a title.
     ///
@@ -380,7 +385,7 @@ pub mod tasks {
     /// `.await` returns [`tasks::Result`](super::tasks::Result)<[`Task`](super::Task)>.
     ///
     /// Methods shared by every call: see [`Call`](super::tasks::Call).
-    #[allow(missing_debug_implementations)]
+    #[allow(missing_debug_implementations, clippy::empty_enums)]
     pub enum Create {}
     /// Fetch one task by its identifier.
     ///
@@ -402,7 +407,7 @@ pub mod tasks {
     /// `.await` returns [`tasks::Result`](super::tasks::Result)<[`Task`](super::Task)>.
     ///
     /// Methods shared by every call: see [`Call`](super::tasks::Call).
-    #[allow(missing_debug_implementations)]
+    #[allow(missing_debug_implementations, clippy::empty_enums)]
     pub enum Get {}
     /// Delete one task by its identifier.
     ///
@@ -424,29 +429,50 @@ pub mod tasks {
     /// `.await` returns [`tasks::Result`](super::tasks::Result)<`()`>.
     ///
     /// Methods shared by every call: see [`Call`](super::tasks::Call).
-    #[allow(missing_debug_implementations)]
+    #[allow(missing_debug_implementations, clippy::empty_enums)]
     pub enum Delete {}
 }
-#[allow(
-    unused_variables,
-    unused_mut,
-    unused_braces,
-    dead_code,
-    clippy::redundant_closure_call
-)]
+#[allow(unused_braces, clippy::redundant_closure_call)]
 const _: () = {
     #[doc(hidden)]
-    impl ::concord::__private::StoredType<0usize>
+    impl ::concord::__private::StoredType<5usize>
     for tasks::Call<::concord::__private::ClientKey> {
         type Value = Tasks;
     }
+    #[doc(hidden)]
+    impl ::concord::__private::StoredType<0usize>
+    for tasks::Call<::concord::__private::ClientKey> {
+        type Value = bool;
+    }
+    #[doc(hidden)]
+    impl ::concord::__private::StoredType<1usize>
+    for tasks::Call<::concord::__private::ClientKey> {
+        type Value = Vec<String>;
+    }
+    #[doc(hidden)]
+    impl ::concord::__private::StoredType<2usize>
+    for tasks::Call<::concord::__private::ClientKey> {
+        type Value = NewTask;
+    }
+    #[doc(hidden)]
+    impl ::concord::__private::StoredType<3usize>
+    for tasks::Call<::concord::__private::ClientKey> {
+        type Value = u64;
+    }
+    #[doc(hidden)]
+    impl ::concord::__private::StoredType<4usize>
+    for tasks::Call<::concord::__private::ClientKey> {
+        type Value = u64;
+    }
     const _: () = {
         #[doc(hidden)]
+        #[allow(dead_code)]
         pub struct __View {}
         #[allow(unused_imports)]
         use ::core::mem::drop as __fields;
         impl __View {
             #[doc(hidden)]
+            #[allow(dead_code)]
             pub fn new(__fields: ()) -> Self {
                 Self {}
             }
@@ -465,10 +491,7 @@ const _: () = {
     const _: () = {
         #[allow(unused_imports)]
         use ::core::mem::drop as etag;
-        impl<E: tasks::Endpoint> tasks::Call<E>
-        where
-            E::Conditional: ::concord::call::IsGetOrHead,
-        {
+        impl<E: tasks::Endpoint> tasks::Call<E> {
             #[doc(hidden)]
             pub fn __prepare_if_none_match(
                 self,
@@ -480,7 +503,10 @@ const _: () = {
                         ::concord::__private::ClientKey,
                     > as ::concord::__private::ClientProblem>::Problem,
                 >,
-            > {
+            >
+            where
+                E::Conditional: ::concord::call::IsGetOrHead,
+            {
                 ::concord::__private::prepare_conditional(self, etag)
             }
             /// Send a conditional GET or HEAD with `If-None-Match`.
@@ -500,9 +526,10 @@ const _: () = {
             pub fn send_if_none_match(
                 self,
                 etag: &::core::primitive::str,
-            ) -> ::concord::Sending<
-                ::concord::Answer<::core::option::Option<E::Value>>,
-            > {
+            ) -> ::concord::Sending<::concord::Answer<::core::option::Option<E::Value>>>
+            where
+                E::Conditional: ::concord::call::IsGetOrHead,
+            {
                 <Self as ::concord::__private::ConditionalCall>::send_conditional(
                     self,
                     etag,
@@ -538,7 +565,7 @@ const _: () = {
             pub fn send_full(self) -> ::concord::Sending<::concord::Answer<E::Value>> {
                 <Self as ::concord::__private::Call>::send_full(self)
             }
-            /// Send the call and get the [`reqwest::Response`](https://docs.rs/reqwest/0.13.5/reqwest/struct.Response.html) as it came.
+            /// Send the call and get the [`reqwest::Response`](https://docs.rs/reqwest/latest/reqwest/struct.Response.html) as it came.
             ///
             /// Concord passes a response with a status of 400 or above to the retry rules. It does not
             /// apply the endpoint's status rules or read the body. On the first poll, prepares exactly as for
@@ -552,18 +579,34 @@ const _: () = {
                 <Self as ::concord::__private::Call>::send_raw(self)
             }
         }
-        impl<E: tasks::Endpoint> tasks::Call<E>
-        where
-            E::Paging: ::concord::call::DeclaresPaginate,
-        {
+        impl<E: tasks::Endpoint> tasks::Call<E> {
             /// `.send().await` returns one page; `.pages()` yields them all, and `.pages().items()` each item.
-            pub fn pages(self) -> ::concord::Pages<E::Value> {
+            #[allow(dead_code)]
+            pub fn pages(self) -> ::concord::Pages<E::Value>
+            where
+                E::Paging: ::concord::call::DeclaresPaginate,
+            {
                 <E as tasks::Endpoint>::__pages(self, ())
             }
         }
     };
+    #[doc(hidden)]
+    impl<E: tasks::Endpoint<Paging = ::concord::call::Paged>> ::core::future::Future
+    for tasks::Call<E, ::concord::call::Paged>
+    where
+        E::Paging: ::concord::call::DirectAwait,
+    {
+        type Output = ::core::convert::Infallible;
+        fn poll(
+            self: ::core::pin::Pin<&mut Self>,
+            _: &mut ::core::task::Context<'_>,
+        ) -> ::core::task::Poll<Self::Output> {
+            <E::Paging as ::concord::call::DirectAwait>::reject_paging(())
+        }
+    }
     ///Awaiting an unpaged call gives [`tasks::Result<E::Value>`](tasks::Result).
-    impl<E: tasks::Endpoint> ::core::future::IntoFuture for tasks::Call<E>
+    impl<E: tasks::Endpoint> ::core::future::IntoFuture
+    for tasks::Call<E, ::concord::call::NoPaginate>
     where
         E::Paging: ::concord::call::AwaitWithoutPaginate,
     {
@@ -573,175 +616,199 @@ const _: () = {
             tasks::Call::<E>::send(self)
         }
     }
-    impl Tasks {
-        /// Create a client with the default transport and settings.
-        #[allow(clippy::new_without_default)]
-        pub fn new() -> Self {
-            let mut __client = Self {
-                __core: <::concord::__private::Core<
-                    _,
-                > as ::core::default::Default>::default(),
-            };
-            __client
+    const _: () = {
+        #[allow(unused_imports)]
+        use ::core::mem::drop as task;
+        #[allow(unused_imports)]
+        use ::core::mem::drop as id;
+        impl Tasks {
+            /// Create a client with the default transport and settings.
+            #[allow(clippy::new_without_default)]
+            pub fn new() -> Self {
+                let __client = Self {
+                    __core: <::concord::__private::Core<
+                        _,
+                    > as ::core::default::Default>::default(),
+                };
+                __client
+            }
+            /// The retry policy of this client. Accepts a [`concord::Retry`].
+            #[must_use]
+            pub fn with_retry(mut self, __retry: ::concord::Retry) -> Self {
+                self.__core = ::concord::__private::Core::with_retry(
+                    self.__core,
+                    __retry,
+                );
+                self
+            }
+            /// The longest a call may take. Accepts a [`std::time::Duration`].
+            #[must_use]
+            pub fn with_timeout(mut self, __timeout: ::std::time::Duration) -> Self {
+                self.__core = ::concord::__private::Core::with_timeout(
+                    self.__core,
+                    __timeout,
+                );
+                self
+            }
+            /// The longest a transport or body read may be silent. Accepts a [`std::time::Duration`].
+            #[must_use]
+            pub fn with_idle_timeout(
+                mut self,
+                __timeout: ::std::time::Duration,
+            ) -> Self {
+                self.__core = ::concord::__private::Core::with_idle_timeout(
+                    self.__core,
+                    __timeout,
+                );
+                self
+            }
+            /// Replace the base URL. Accepts a [`concord::Base`] or text through [`concord::base::IntoBase`].
+            #[must_use]
+            pub fn with_base(mut self, __base: impl ::concord::base::IntoBase) -> Self {
+                self.__core = ::concord::__private::Core::with_base(self.__core, __base);
+                self
+            }
+            /// Choose the [`concord::Transport`] beneath this client's middleware.
+            #[must_use]
+            pub fn with_transport(
+                mut self,
+                __transport: impl ::concord::Transport,
+            ) -> Self {
+                self.__core = ::concord::__private::Core::with_transport(
+                    self.__core,
+                    __transport,
+                );
+                self
+            }
+            /// Add a [`concord::Middleware`] before this client's middleware.
+            #[must_use]
+            pub fn with_middleware(
+                mut self,
+                __middleware: impl ::concord::Middleware,
+            ) -> Self {
+                self.__core = ::concord::__private::Core::with_middleware(
+                    self.__core,
+                    __middleware,
+                );
+                self
+            }
+            /// List tasks in their current order.
+            ///
+            /// Call: `tasks.list().await?`.
+            ///
+            /// Request: `GET https://tasks.example.com/api/tasks ?done&tags`.
+            ///
+            /// Options:
+            ///
+            ///
+            /// `done`: Accepts a [`bool`], a &[`bool`], or an [`Option`]<[`bool`]>. `None` clears it.
+            ///
+            /// Filter tasks by completion state.
+            ///
+            /// `tags`: Accepts a [`Vec`]<[`String`]>, a &[`Vec`]<[`String`]>, or an [`Option`]<[`Vec`]<[`String`]>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.0.0/concord/arg/index.html).
+            ///
+            /// Keep only tasks that carry every one of these tags.
+            ///
+            /// `.await` returns [`tasks::Result`]<[`Vec`]<[`Task`]>>.
+            ///
+            /// See [`List`](tasks::List) for the endpoint documentation.
+            #[must_use = "a call does nothing until sent or awaited"]
+            pub fn list(&self) -> tasks::Call<tasks::List> {
+                tasks::Call::__new(
+                    ::concord::__private::CallData::new(
+                        ::core::clone::Clone::clone(self),
+                        (::core::option::Option::None, ::core::option::Option::None),
+                    ),
+                )
+            }
+            /// Create a task with a title.
+            ///
+            /// Call: `tasks.create(task).await?`.
+            ///
+            /// Request: `POST https://tasks.example.com/api/tasks`.
+            ///
+            /// Inputs:
+            ///
+            ///
+            /// `task`: Accepts a [`NewTask`] or a &[`NewTask`].
+            ///
+            /// The task to create.
+            ///
+            /// A retry does not repeat this endpoint unless `Retry::not_applied_on` lists the status.
+            ///
+            /// `.await` returns [`tasks::Result`]<[`Task`]>.
+            ///
+            /// See [`Create`](tasks::Create) for the endpoint documentation.
+            #[must_use = "a call does nothing until sent or awaited"]
+            pub fn create(
+                &self,
+                task: impl ::concord::arg::Arg<NewTask>,
+            ) -> tasks::Call<tasks::Create> {
+                tasks::Call::__new(
+                    ::concord::__private::CallData::new(
+                        ::core::clone::Clone::clone(self),
+                        (::concord::arg::Arg::into_input(task),),
+                    ),
+                )
+            }
+            /// Fetch one task by its identifier.
+            ///
+            /// Call: `tasks.get(id).await?`.
+            ///
+            /// Request: `GET https://tasks.example.com/api/tasks/{id}`.
+            ///
+            /// Inputs:
+            ///
+            ///
+            /// `id`: Accepts a [`u64`] or a &[`u64`].
+            ///
+            /// The identifier of the task to fetch.
+            ///
+            /// `.await` returns [`tasks::Result`]<[`Task`]>.
+            ///
+            /// See [`Get`](tasks::Get) for the endpoint documentation.
+            #[must_use = "a call does nothing until sent or awaited"]
+            pub fn get(
+                &self,
+                id: impl ::concord::arg::Arg<u64>,
+            ) -> tasks::Call<tasks::Get> {
+                tasks::Call::__new(
+                    ::concord::__private::CallData::new(
+                        ::core::clone::Clone::clone(self),
+                        (::concord::arg::Arg::into_input(id),),
+                    ),
+                )
+            }
+            /// Delete one task by its identifier.
+            ///
+            /// Call: `tasks.delete(id).await?`.
+            ///
+            /// Request: `DELETE https://tasks.example.com/api/tasks/{id}`.
+            ///
+            /// Inputs:
+            ///
+            ///
+            /// `id`: Accepts a [`u64`] or a &[`u64`].
+            ///
+            /// The identifier of the task to delete.
+            ///
+            /// `.await` returns [`tasks::Result`]<`()`>.
+            ///
+            /// See [`Delete`](tasks::Delete) for the endpoint documentation.
+            #[must_use = "a call does nothing until sent or awaited"]
+            pub fn delete(
+                &self,
+                id: impl ::concord::arg::Arg<u64>,
+            ) -> tasks::Call<tasks::Delete> {
+                tasks::Call::__new(
+                    ::concord::__private::CallData::new(
+                        ::core::clone::Clone::clone(self),
+                        (::concord::arg::Arg::into_input(id),),
+                    ),
+                )
+            }
         }
-        /// The retry policy of this client. Accepts a [`concord::Retry`].
-        pub fn with_retry(mut self, __retry: ::concord::Retry) -> Self {
-            self.__core = ::concord::__private::Core::with_retry(self.__core, __retry);
-            self
-        }
-        /// The longest a call may take. Accepts a [`std::time::Duration`].
-        pub fn with_timeout(mut self, __timeout: ::std::time::Duration) -> Self {
-            self.__core = ::concord::__private::Core::with_timeout(
-                self.__core,
-                __timeout,
-            );
-            self
-        }
-        /// The longest a transport or body read may be silent. Accepts a [`std::time::Duration`].
-        pub fn with_idle_timeout(mut self, __timeout: ::std::time::Duration) -> Self {
-            self.__core = ::concord::__private::Core::with_idle_timeout(
-                self.__core,
-                __timeout,
-            );
-            self
-        }
-        /// Replace the base URL. Accepts a [`concord::Base`] or text through [`concord::base::IntoBase`].
-        pub fn with_base(mut self, __base: impl ::concord::base::IntoBase) -> Self {
-            self.__core = ::concord::__private::Core::with_base(self.__core, __base);
-            self
-        }
-        /// Choose the [`concord::Transport`] beneath this client's middleware.
-        pub fn with_transport(mut self, __transport: impl ::concord::Transport) -> Self {
-            self.__core = ::concord::__private::Core::with_transport(
-                self.__core,
-                __transport,
-            );
-            self
-        }
-        /// Add a [`concord::Middleware`] before this client's middleware.
-        pub fn with_middleware(
-            mut self,
-            __middleware: impl ::concord::Middleware,
-        ) -> Self {
-            self.__core = ::concord::__private::Core::with_middleware(
-                self.__core,
-                __middleware,
-            );
-            self
-        }
-        /// List tasks in their current order.
-        ///
-        /// Call: `tasks.list().await?`.
-        ///
-        /// Request: `GET https://tasks.example.com/api/tasks ?done&tags`.
-        ///
-        /// Options:
-        ///
-        ///
-        /// `done`: Accepts a [`bool`], a &[`bool`], or an [`Option`]<[`bool`]>. `None` clears it.
-        ///
-        /// Filter tasks by completion state.
-        ///
-        /// `tags`: Accepts a [`Vec`]<[`String`]>, a &[`Vec`]<[`String`]>, or an [`Option`]<[`Vec`]<[`String`]>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.0.0/concord/arg/index.html).
-        ///
-        /// Keep only tasks that carry every one of these tags.
-        ///
-        /// `.await` returns [`tasks::Result`]<[`Vec`]<[`Task`]>>.
-        ///
-        /// See [`List`](tasks::List) for the endpoint documentation.
-        #[must_use = "a call does nothing until sent or awaited"]
-        pub fn list(&self) -> tasks::Call<tasks::List> {
-            tasks::Call::__new(
-                ::concord::__private::CallData::new(
-                    ::core::clone::Clone::clone(self),
-                    (::core::option::Option::None, ::core::option::Option::None),
-                ),
-            )
-        }
-        /// Create a task with a title.
-        ///
-        /// Call: `tasks.create(task).await?`.
-        ///
-        /// Request: `POST https://tasks.example.com/api/tasks`.
-        ///
-        /// Inputs:
-        ///
-        ///
-        /// `task`: Accepts a [`NewTask`] or a &[`NewTask`].
-        ///
-        /// The task to create.
-        ///
-        /// A retry does not repeat this endpoint unless `Retry::not_applied_on` lists the status.
-        ///
-        /// `.await` returns [`tasks::Result`]<[`Task`]>.
-        ///
-        /// See [`Create`](tasks::Create) for the endpoint documentation.
-        #[must_use = "a call does nothing until sent or awaited"]
-        pub fn create(
-            &self,
-            task: impl ::concord::arg::Arg<NewTask>,
-        ) -> tasks::Call<tasks::Create> {
-            tasks::Call::__new(
-                ::concord::__private::CallData::new(
-                    ::core::clone::Clone::clone(self),
-                    (::concord::arg::Arg::into_input(task),),
-                ),
-            )
-        }
-        /// Fetch one task by its identifier.
-        ///
-        /// Call: `tasks.get(id).await?`.
-        ///
-        /// Request: `GET https://tasks.example.com/api/tasks/{id}`.
-        ///
-        /// Inputs:
-        ///
-        ///
-        /// `id`: Accepts a [`u64`] or a &[`u64`].
-        ///
-        /// The identifier of the task to fetch.
-        ///
-        /// `.await` returns [`tasks::Result`]<[`Task`]>.
-        ///
-        /// See [`Get`](tasks::Get) for the endpoint documentation.
-        #[must_use = "a call does nothing until sent or awaited"]
-        pub fn get(&self, id: impl ::concord::arg::Arg<u64>) -> tasks::Call<tasks::Get> {
-            tasks::Call::__new(
-                ::concord::__private::CallData::new(
-                    ::core::clone::Clone::clone(self),
-                    (::concord::arg::Arg::into_input(id),),
-                ),
-            )
-        }
-        /// Delete one task by its identifier.
-        ///
-        /// Call: `tasks.delete(id).await?`.
-        ///
-        /// Request: `DELETE https://tasks.example.com/api/tasks/{id}`.
-        ///
-        /// Inputs:
-        ///
-        ///
-        /// `id`: Accepts a [`u64`] or a &[`u64`].
-        ///
-        /// The identifier of the task to delete.
-        ///
-        /// `.await` returns [`tasks::Result`]<`()`>.
-        ///
-        /// See [`Delete`](tasks::Delete) for the endpoint documentation.
-        #[must_use = "a call does nothing until sent or awaited"]
-        pub fn delete(
-            &self,
-            id: impl ::concord::arg::Arg<u64>,
-        ) -> tasks::Call<tasks::Delete> {
-            tasks::Call::__new(
-                ::concord::__private::CallData::new(
-                    ::core::clone::Clone::clone(self),
-                    (::concord::arg::Arg::into_input(id),),
-                ),
-            )
-        }
-    }
+    };
     impl ::core::marker::Unpin for Tasks {}
     impl ::core::clone::Clone for Tasks {
         fn clone(&self) -> Self {
@@ -757,73 +824,79 @@ const _: () = {
             )
         }
     }
-    impl tasks::List {
-        /// Option `done` of `list`.
-        ///
-        /// The first argument is the call.
-        ///
-        /// Filter tasks by completion state.
-        ///
-        /// Accepts a `bool`, a &`bool`, or an [`Option`]<`bool`>. `None` clears it.
-        #[must_use = "a call does nothing until sent or awaited"]
-        #[doc(alias = "list done")]
-        pub fn done(
-            mut __call: tasks::Call<tasks::List>,
-            done: impl ::concord::arg::Arg<::core::option::Option<bool>>,
-        ) -> tasks::Call<tasks::List> {
-            (*tasks::Call::__data_mut(&mut __call)).__inputs.0 = ::concord::arg::Arg::into_input(
-                done,
-            );
-            __call
+    const _: () = {
+        #[allow(unused_imports)]
+        use ::core::mem::drop as done;
+        #[allow(unused_imports)]
+        use ::core::mem::drop as tags;
+        impl tasks::List {
+            /// Option `done` of `list`.
+            ///
+            /// The first argument is the call.
+            ///
+            /// Filter tasks by completion state.
+            ///
+            /// Accepts a `bool`, a &`bool`, or an [`Option`]<`bool`>. `None` clears it.
+            #[must_use = "a call does nothing until sent or awaited"]
+            #[doc(alias = "list done")]
+            pub fn done(
+                mut __call: tasks::Call<tasks::List>,
+                done: impl ::concord::arg::Arg<::core::option::Option<bool>>,
+            ) -> tasks::Call<tasks::List> {
+                (*tasks::Call::__data_mut(&mut __call)).__inputs.0 = ::concord::arg::Arg::into_input(
+                    done,
+                );
+                __call
+            }
+            /// Option `tags` of `list`.
+            ///
+            /// The first argument is the call.
+            ///
+            /// Keep only tasks that carry every one of these tags.
+            ///
+            /// Accepts a `Vec`<`String`>, a &`Vec`<`String`>, or an [`Option`]<`Vec`<`String`>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.0.0/concord/arg/index.html).
+            #[must_use = "a call does nothing until sent or awaited"]
+            #[doc(alias = "list tags")]
+            pub fn tags(
+                mut __call: tasks::Call<tasks::List>,
+                tags: impl ::concord::arg::Arg<::core::option::Option<Vec<String>>>,
+            ) -> tasks::Call<tasks::List> {
+                (*tasks::Call::__data_mut(&mut __call)).__inputs.1 = ::concord::arg::Arg::into_input(
+                    tags,
+                );
+                __call
+            }
         }
-        /// Option `tags` of `list`.
-        ///
-        /// The first argument is the call.
-        ///
-        /// Keep only tasks that carry every one of these tags.
-        ///
-        /// Accepts a `Vec`<`String`>, a &`Vec`<`String`>, or an [`Option`]<`Vec`<`String`>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.0.0/concord/arg/index.html).
-        #[must_use = "a call does nothing until sent or awaited"]
-        #[doc(alias = "list tags")]
-        pub fn tags(
-            mut __call: tasks::Call<tasks::List>,
-            tags: impl ::concord::arg::Arg<::core::option::Option<Vec<String>>>,
-        ) -> tasks::Call<tasks::List> {
-            (*tasks::Call::__data_mut(&mut __call)).__inputs.1 = ::concord::arg::Arg::into_input(
-                tags,
-            );
-            __call
+        #[doc(hidden)]
+        impl tasks::Call<tasks::List> {
+            /// Option `done` of `list`.
+            ///
+            /// Filter tasks by completion state.
+            ///
+            /// Accepts a [`bool`], a &[`bool`], or an [`Option`]<[`bool`]>. `None` clears it.
+            #[must_use = "a call does nothing until sent or awaited"]
+            #[allow(deprecated)]
+            pub fn done(
+                self,
+                done: impl ::concord::arg::Arg<::core::option::Option<bool>>,
+            ) -> Self {
+                tasks::List::done(self, done)
+            }
+            /// Option `tags` of `list`.
+            ///
+            /// Keep only tasks that carry every one of these tags.
+            ///
+            /// Accepts a [`Vec`]<[`String`]>, a &[`Vec`]<[`String`]>, or an [`Option`]<[`Vec`]<[`String`]>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.0.0/concord/arg/index.html).
+            #[must_use = "a call does nothing until sent or awaited"]
+            #[allow(deprecated)]
+            pub fn tags(
+                self,
+                tags: impl ::concord::arg::Arg<::core::option::Option<Vec<String>>>,
+            ) -> Self {
+                tasks::List::tags(self, tags)
+            }
         }
-    }
-    #[doc(hidden)]
-    impl tasks::Call<tasks::List> {
-        /// Option `done` of `list`.
-        ///
-        /// Filter tasks by completion state.
-        ///
-        /// Accepts a [`bool`], a &[`bool`], or an [`Option`]<[`bool`]>. `None` clears it.
-        #[must_use = "a call does nothing until sent or awaited"]
-        #[allow(deprecated)]
-        pub fn done(
-            self,
-            done: impl ::concord::arg::Arg<::core::option::Option<bool>>,
-        ) -> Self {
-            tasks::List::done(self, done)
-        }
-        /// Option `tags` of `list`.
-        ///
-        /// Keep only tasks that carry every one of these tags.
-        ///
-        /// Accepts a [`Vec`]<[`String`]>, a &[`Vec`]<[`String`]>, or an [`Option`]<[`Vec`]<[`String`]>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.0.0/concord/arg/index.html).
-        #[must_use = "a call does nothing until sent or awaited"]
-        #[allow(deprecated)]
-        pub fn tags(
-            self,
-            tags: impl ::concord::arg::Arg<::core::option::Option<Vec<String>>>,
-        ) -> Self {
-            tasks::List::tags(self, tags)
-        }
-    }
+    };
     const _: () = {
         impl __check_problem_1::Declared for __check_problem_1::Witness {
             type Value = <tasks::List as tasks::Endpoint>::Value;
@@ -852,31 +925,28 @@ const _: () = {
             }
         }
     };
+    #[allow(deprecated)]
     #[doc(hidden)]
-    impl ::concord::__private::EndpointInputs2<1usize>
-    for tasks::Call<::concord::__private::ClientKey> {
-        type Input0 = bool;
-        type Input1 = Vec<String>;
-    }
-    impl tasks::Endpoint for tasks::List {
+    impl<__Key> ::concord::__private::EndpointStorage<__Key> for tasks::List
+    where
+        __Key: ::concord::__private::StoredType<5usize>,
+        __Key: ::concord::__private::StoredType<0usize>,
+        __Key: ::concord::__private::StoredType<1usize>,
+    {
         type Data = ::concord::__private::CallData<
-            <tasks::Call<
-                ::concord::__private::ClientKey,
-            > as ::concord::__private::StoredType<0usize>>::Value,
+            <__Key as ::concord::__private::StoredType<5usize>>::Value,
             (
                 ::core::option::Option<
-                    <tasks::Call<
-                        ::concord::__private::ClientKey,
-                    > as ::concord::__private::EndpointInputs2<1usize>>::Input0,
+                    <__Key as ::concord::__private::StoredType<0usize>>::Value,
                 >,
                 ::core::option::Option<
-                    <tasks::Call<
-                        ::concord::__private::ClientKey,
-                    > as ::concord::__private::EndpointInputs2<1usize>>::Input1,
+                    <__Key as ::concord::__private::StoredType<1usize>>::Value,
                 >,
             ),
             Self,
         >;
+    }
+    impl tasks::Endpoint for tasks::List {
         type Value = Vec<Task>;
         type Paging = ::concord::call::NoPaginate;
         type Conditional = ::concord::call::GetOrHead;
@@ -978,23 +1048,20 @@ const _: () = {
             }
         }
     };
+    #[allow(deprecated)]
     #[doc(hidden)]
-    impl ::concord::__private::EndpointInputs1<2usize>
-    for tasks::Call<::concord::__private::ClientKey> {
-        type Input0 = NewTask;
-    }
-    impl tasks::Endpoint for tasks::Create {
+    impl<__Key> ::concord::__private::EndpointStorage<__Key> for tasks::Create
+    where
+        __Key: ::concord::__private::StoredType<5usize>,
+        __Key: ::concord::__private::StoredType<2usize>,
+    {
         type Data = ::concord::__private::CallData<
-            <tasks::Call<
-                ::concord::__private::ClientKey,
-            > as ::concord::__private::StoredType<0usize>>::Value,
-            (
-                <tasks::Call<
-                    ::concord::__private::ClientKey,
-                > as ::concord::__private::EndpointInputs1<2usize>>::Input0,
-            ),
+            <__Key as ::concord::__private::StoredType<5usize>>::Value,
+            (<__Key as ::concord::__private::StoredType<2usize>>::Value,),
             Self,
         >;
+    }
+    impl tasks::Endpoint for tasks::Create {
         type Value = Task;
         type Paging = ::concord::call::NoPaginate;
         type Conditional = ::concord::call::Post;
@@ -1017,6 +1084,9 @@ const _: () = {
                 "https://tasks.example.com/api/tasks",
             );
             {
+                #[allow(unused_imports)]
+                use ::core::mem::drop as task;
+                #[allow(unused_variables)]
                 let task = &__value.__inputs.0;
                 let __body = ::concord::__private::evaluate_body(
                     <Self as tasks::Endpoint>::NAME,
@@ -1086,23 +1156,20 @@ const _: () = {
             }
         }
     };
+    #[allow(deprecated)]
     #[doc(hidden)]
-    impl ::concord::__private::EndpointInputs1<3usize>
-    for tasks::Call<::concord::__private::ClientKey> {
-        type Input0 = u64;
-    }
-    impl tasks::Endpoint for tasks::Get {
+    impl<__Key> ::concord::__private::EndpointStorage<__Key> for tasks::Get
+    where
+        __Key: ::concord::__private::StoredType<5usize>,
+        __Key: ::concord::__private::StoredType<3usize>,
+    {
         type Data = ::concord::__private::CallData<
-            <tasks::Call<
-                ::concord::__private::ClientKey,
-            > as ::concord::__private::StoredType<0usize>>::Value,
-            (
-                <tasks::Call<
-                    ::concord::__private::ClientKey,
-                > as ::concord::__private::EndpointInputs1<3usize>>::Input0,
-            ),
+            <__Key as ::concord::__private::StoredType<5usize>>::Value,
+            (<__Key as ::concord::__private::StoredType<3usize>>::Value,),
             Self,
         >;
+    }
+    impl tasks::Endpoint for tasks::Get {
         type Value = Task;
         type Paging = ::concord::call::NoPaginate;
         type Conditional = ::concord::call::GetOrHead;
@@ -1189,23 +1256,20 @@ const _: () = {
             }
         }
     };
+    #[allow(deprecated)]
     #[doc(hidden)]
-    impl ::concord::__private::EndpointInputs1<4usize>
-    for tasks::Call<::concord::__private::ClientKey> {
-        type Input0 = u64;
-    }
-    impl tasks::Endpoint for tasks::Delete {
+    impl<__Key> ::concord::__private::EndpointStorage<__Key> for tasks::Delete
+    where
+        __Key: ::concord::__private::StoredType<5usize>,
+        __Key: ::concord::__private::StoredType<4usize>,
+    {
         type Data = ::concord::__private::CallData<
-            <tasks::Call<
-                ::concord::__private::ClientKey,
-            > as ::concord::__private::StoredType<0usize>>::Value,
-            (
-                <tasks::Call<
-                    ::concord::__private::ClientKey,
-                > as ::concord::__private::EndpointInputs1<4usize>>::Input0,
-            ),
+            <__Key as ::concord::__private::StoredType<5usize>>::Value,
+            (<__Key as ::concord::__private::StoredType<4usize>>::Value,),
             Self,
         >;
+    }
+    impl tasks::Endpoint for tasks::Delete {
         type Value = ();
         type Paging = ::concord::call::NoPaginate;
         type Conditional = ::concord::call::NotGetOrHead;

@@ -1,7 +1,8 @@
-error[E0618]: expected function, found `Paging<probe::Call<List>>`
+error[E0618]: expected function, found `Paging<probe::Call<List, concord::call::Paged>>`
   --> tests/ui/rustc/paginate/call_through_ship.rs:35:130
    |
 35 | ...aginate { let p = concord::by_cursor(after, tok); move |call, page| p(call, page) }; }
    |                  -                                                     ^------------
    |                  |                                                     |
-   |                  `p` has type `Paging<probe::Call<List>>`              call expression requires function
+   |                  |                                                     call expression requires function
+   |                  `p` has type `Paging<probe::Call<List, concord::call::Paged>>`

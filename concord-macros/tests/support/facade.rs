@@ -67,6 +67,10 @@ impl Facade {
     }
 
     pub(crate) fn link(&self, command: &mut Command) {
+        self.link_as(command, "concord");
+    }
+
+    pub(crate) fn link_as(&self, command: &mut Command, name: &str) {
         for directory in &self.dependencies {
             command
                 .arg("-L")
@@ -74,6 +78,6 @@ impl Facade {
         }
         command
             .arg("--extern")
-            .arg(format!("concord={}", self.library.display()));
+            .arg(format!("{name}={}", self.library.display()));
     }
 }

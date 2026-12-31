@@ -651,6 +651,15 @@ impl Diagnostics {
         self.primary_spans.push(error.span());
         self.combine(error);
     }
+    /// An abandoned child has no AST node. Do not assign its error to the
+    /// enclosing declaration or to a sibling at the recovery cursor.
+    pub(crate) fn discarded_child(&mut self, error: syn::Error) {
+        self.combine(error);
+    }
+    /// Like `raise`, for a child the parser already removed.
+    pub(crate) fn discarded_message(&mut self, span: Span, message: Message) {
+        self.combine_message(span, message);
+    }
     fn combine(&mut self, error: syn::Error) {
         match &mut self.errors {
             Some(errors) => errors.combine(error),
@@ -659,11 +668,15 @@ impl Diagnostics {
     }
     /// Raise a message whose holes are all filled and its context-specific second place.
     pub(crate) fn raise(&mut self, span: Span, message: Message) {
+        self.primary_spans.push(span);
+        self.combine_message(span, message);
+    }
+    fn combine_message(&mut self, span: Span, message: Message) {
         #[cfg(test)]
         self.numbers.push(message.number());
         #[cfg(test)]
         self.messages.push(message.render());
-        self.push(syn::Error::new(span, message.render()));
+        self.combine(syn::Error::new(span, message.render()));
         if let Some((span, text)) = message.secondary {
             self.combine(syn::Error::new(span, text));
         }
@@ -816,7 +829,7 @@ pub(crate) fn client_attribute(attribute: &Written, destination: &str) -> Messag
     message(
         14,
         "unsupported attribute on the client".into(),
-        "a client accepts only doc comments and `#[cfg]`".into(),
+        "a client accepts only doc comments, `#[cfg]`, and `#[cfg_attr(..., cfg(...))]`".into(),
         format!("put `{}` on {destination}", attribute.text()),
     )
 }
@@ -825,7 +838,7 @@ pub(crate) fn scope_attribute(attribute: &Written) -> Message {
     message(
         14,
         "unsupported attribute on a scope".into(),
-        "a scope accepts only doc comments, `#[cfg]`, `#[deprecated]`, and `#[doc(hidden)]`".into(),
+        "a scope accepts only doc comments, `#[cfg]`, `#[cfg_attr(..., cfg(...))]`, `#[deprecated]`, and `#[doc(hidden)]`".into(),
         format!("remove `{}` from this scope", attribute.text()),
     )
 }
@@ -834,7 +847,7 @@ pub(crate) fn endpoint_attribute(attribute: &Written) -> Message {
     message(
         14,
         "unsupported attribute on an endpoint".into(),
-        "an endpoint accepts only doc comments, `#[cfg]`, `#[deprecated]`, and `#[doc(hidden)]`"
+        "an endpoint accepts only doc comments, `#[cfg]`, `#[cfg_attr(..., cfg(...))]`, `#[deprecated]`, and `#[doc(hidden)]`"
             .into(),
         format!("remove `{}` from this endpoint", attribute.text()),
     )

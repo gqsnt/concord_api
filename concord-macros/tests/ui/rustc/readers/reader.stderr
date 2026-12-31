@@ -1,11 +1,11 @@
 error[E0277]: `Bad` cannot read a `u32`
- --> tests/ui/rustc/readers/reader.rs:3:6
+ --> tests/ui/rustc/readers/reader.rs:4:14
   |
-3 | read Bad;
-  |      ^^^
-  |      |
-  |      `Bad` doesn't satisfy the trait bound
-  |      unsatisfied trait bound
+4 | GET get() -> u32; } }
+  |              ^^^
+  |              |
+  |              `Bad` doesn't satisfy the trait bound
+  |              unsatisfied trait bound
   |
 help: the trait `concord::Reader<u32>` is not implemented for `Bad`
  --> tests/ui/rustc/readers/reader.rs:1:1

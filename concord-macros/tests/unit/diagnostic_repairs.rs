@@ -211,7 +211,7 @@ fn following_the_help_of_each_message_repairs_the_description() {
         let broken = mistaken(fixture);
         let d = diagnostics(&broken);
         // `type` as a Rust expression is already refused by the parser. It has
-        // no name-validation repair to apply; the raw spelling tests the name diagnostic.
+        // no name-validation repair to apply; the short entry tests the name diagnostic.
         if fixture != "m04_plain" {
             assert!(
                 d.numbers().contains(&number),
@@ -253,7 +253,10 @@ fn repairs(fixture: &str, broken: &str, intended: &str, d: &crate::diag::Diagnos
         "m03_with" => {
             rename_mutations(fixture, broken, "with_forks", &code_after(first, "to `"))
         }
-        "m04_raw" => rename_mutations(fixture, broken, "r#type", &code_after(first, "to `")),
+        "m04_keyword" => {
+            let name = code_after(first, "to `");
+            broken.replace("type?: MatchType", &format!("{name}?: MatchType")).replace("queue; type;", &format!("queue; \"type\" = {name};"))
+        },
         "m05_input" => {
             rename_mutations(fixture, broken, "paymentIntent", &code_after(first, "to `"))
         }
@@ -672,7 +675,7 @@ fn unsupported_attributes_name_their_destination_and_statement() {
         ),
         (
             "#[allow(dead_code)] client C { base \"https://a.test\"; GET f(); }",
-            "unsupported attribute on the client\nlabel: a client accepts only doc comments and `#[cfg]`\nhelp: remove `#[allow(dead_code)]` from the client",
+            "unsupported attribute on the client\nlabel: a client accepts only doc comments, `#[cfg]`, and `#[cfg_attr(..., cfg(...))]`\nhelp: remove `#[allow(dead_code)]` from the client",
         ),
         (
             "client C { base \"https://a.test\"; #[cfg(test)] middleware Layer; GET f(); }",

@@ -72,8 +72,24 @@ statements only.
 
 The methods are `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` and `OPTIONS`;
 `METHOD "PURGE"` names any other. Names are lower snake case, and a client name is upper
-camel case. `///` lines become the generated documentation. Any node may also carry `#[cfg(…)]`, and a
-scope or an endpoint may carry `#[deprecated]` and `#[doc(hidden)]`.
+camel case. Scopes and endpoints inherit the client's visibility unless you specify a
+Rust visibility such as `pub(crate) scope admin` or `pub(super) GET audit();`. The same
+visibility applies to the factory method and its generated type. Enclosing modules still
+limit access.
+
+If you renamed the `concord-api` dependency to `http_api`, invoke `http_api::api!` and
+write `crate http_api;` once inside the client, before parts and children. An external
+crate path starts at the extern prelude. Use `crate crate::http_api;` for a re-export
+at your crate root. This setting affects generated paths only.
+
+`///` lines become generated documentation. The client, scopes and endpoints accept
+`#[cfg(predicate)]` and `#[cfg_attr(predicate, cfg(...))]`. Only `cfg` attributes can
+appear inside `cfg_attr`. Scopes and endpoints also accept `#[deprecated]` and
+`#[doc(hidden)]`. Parts, inputs and statements cannot be gated individually.
+Rust applies these conditions to the generated items **after** Concord checks the
+description. Inactive declarations still need valid syntax, distinct names and used
+inputs. For mutually exclusive descriptions with the same names, put `#[cfg(...)]`
+on separate `api!` invocations.
 
 **A node sets a value, and its children inherit it.** `base`, `read` and `idle_timeout` hold
 one value, and the nearest one is used. An entry of `query` or `headers`, and an arm of
@@ -103,6 +119,10 @@ set, set to nothing (`.milestone(None::<u64>)`), and set to a number.
 node where the statement appears; an input of a node above is named with its owner:
 `client.token`, `org.name`. An optional input cannot fill a placeholder in `base` or
 `path`. Every input must be used somewhere, or the description does not compile.
+A field in `client.id` uses the client's input. It cannot satisfy a separate `id` declared
+on the endpoint. A format capture such as `format!("{id}")` uses the input unless a
+local binding shadows it. Concord can inspect Rust expressions in macro arguments but
+cannot expand another macro to determine what it uses.
 
 A scope's input fills a placeholder in the scope's own `path`, and the endpoints below qualify
 it with its owner (`org.name`) when they use it again:
@@ -409,6 +429,10 @@ GET issues(state: String, ..paged) -> Vec<String> { path "issues"; query { state
 
 # Entries, `override` and `remove`
 
+Query and header keys are literal. A placeholder such as `"metadata[{key}]"` in a key
+is an error. For a dynamic key, use `edit_request` and the request URL's
+`query_pairs_mut()` or the request's `headers_mut()`.
+
 An entry of `query`, `headers` or a body of entries is one of these:
 
 | Syntax | Meaning |
@@ -514,7 +538,29 @@ arm matches is not read by this rule (a `HEAD` reads nothing: see below):
 | `200 { body: issue } => …` | The same field under another name. A field that is not named is not available. |
 | `override 404 => …`, `remove 404` | Replace or remove an arm set above. |
 
-**After the arrow, `Option<T>` and `Result<T, E>` are read as `T`.** A 2xx that no arm
+**`status exhaustive`** disables the automatic success reader for this node and its
+descendants. An unmatched 2xx returns a Mismatch. Other unmatched statuses still use
+the client's refusal and problem rules. The result can be an enum with no
+`Deserialize` implementation. A reader written on an arm applies only to its `body`
+binding and runs only when that arm matches.
+
+```rust
+use concord::{Json, read::Stream, ByteStream};
+enum Export { File(Box<ByteStream>), Pending(u32) }
+concord::api! {
+    client Reports {
+        base "https://reports.example";
+        GET export() -> Export {
+            status exhaustive {
+                200 read Stream { body } => Export::File(Box::new(body)),
+                202 read Json { body } => Export::Pending(body),
+            }
+        }
+    }
+}
+```
+
+**With the automatic success reader, `Option<T>` and `Result<T, E>` are read as `T`.** A 2xx that no arm
 matches is read as a `T` and returned as `Some` or `Ok`. The arms produce the rest:
 `404 => None`, `409 { body } => Err(body)`. So a 200 needs no arm of its own.
 
@@ -714,8 +760,10 @@ The spelling rules below apply to names in the description.
 
 **Names that you may not use.** Every name of an input, a scope, an endpoint or a part
 is lower snake case: a letter `a`–`z` first, then `a`–`z`, `0`–`9` and `_`, with no `__`
-and no trailing `_`. It cannot be a Rust keyword, strict or reserved (`type`, `ref`, `try`,
-`gen`, `async` among them), or a raw identifier (`r#type`). An input cannot be named
+and no trailing `_`. Rust keywords must be escaped with `r#`, and only input names
+accept this spelling. For example, declare `r#type: String` and write
+`query { r#type; }` or `body json { r#type; }` to send the wire key `type`.
+An input cannot be named
 `client`, nor take the name of a scope that encloses it (the scope that declares it included),
 nor the name of another input of its node. Those are the only rules for a required input,
 because it is an argument. An optional input becomes a setter on its receiver, and a child becomes a method on it, so

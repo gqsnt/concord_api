@@ -152,11 +152,31 @@ fn closed_arrow_spellings_and_parentheses() {
 }
 
 #[test]
-fn token_use_is_conservative_but_strings_need_a_macro() {
+fn only_free_references_and_format_captures_count() {
     for expression in [
-        "format!(\"{amount}\")",
         "object.amount",
         "|amount| 1",
+        "{ let amount = 0; amount }",
+        r#"format!("amount:{{amount}}")"#,
+        r#"format!("{amount}", amount = 1)"#,
+        "match data { Some(amount) => amount, _ => 0 }",
+        "if let Some(amount) = x { amount } else { 0 }",
+    ] {
+        refuses(
+            &format!(
+                r#"client Usage {{ base "https://uses.test"; GET run(amount: u32) {{ query {{ "x" = {expression}; }} }} }}"#
+            ),
+            "never used",
+            expression,
+        );
+    }
+    for expression in [
+        "format!(\"{amount}\")",
+        "amount.value",
+        "|other| amount + other",
+        "{ let amount = amount; amount }",
+        r#"format!("{amount:?}")"#,
+        r#"format!("{:amount$}", 1)"#,
         "opaque!(amount)",
     ] {
         accepted(&format!(

@@ -1,0 +1,25 @@
+error: variable does not need to be mutable
+ --> tests/ui/rustc/bindings/lints.rs:7:55
+  |
+7 |             query { "key" = { let unused = 1; let mut value = 2; value }; }
+  |                                                   ----^^^^^
+  |                                                   |
+  |                                                   help: remove this `mut`
+  |
+note: the lint level is defined here
+ --> tests/ui/rustc/bindings/lints.rs:2:11
+  |
+2 | #![forbid(unused_mut)]
+  |           ^^^^^^^^^^
+
+error: unused variable: `unused`
+ --> tests/ui/rustc/bindings/lints.rs:7:35
+  |
+7 |             query { "key" = { let unused = 1; let mut value = 2; value }; }
+  |                                   ^^^^^^ help: if this is intentional, prefix it with an underscore: `_unused`
+  |
+note: the lint level is defined here
+ --> tests/ui/rustc/bindings/lints.rs:1:9
+  |
+1 | #![deny(unused_variables)]
+  |         ^^^^^^^^^^^^^^^^

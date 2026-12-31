@@ -22,6 +22,7 @@ fn main() {
             headers { "x-key" = key; "x-priority" = priority; }
             scope inventory(id: Inventory, alternate?: E) {
                 query { id; alternate; }
+                GET size(bytes: u32) { query { bytes; } }
                 GET list(values: [u8; bytes()], bytes?: [u8; call]) {
                     query {
                         "values" = values.len();
@@ -37,6 +38,7 @@ fn main() {
         .priority(1_u8)
         .inventory(9_u8)
         .alternate(8_u32);
+    let _ = inventory.size(4);
     let call_value = inventory.list([1_u8; bytes()]).bytes([2_u8; call]);
     let request = catalog::inventory::List::bytes(call_value, [3_u8; call])
         .request()

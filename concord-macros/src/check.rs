@@ -5,7 +5,7 @@ use crate::{
     diag::{self, Diagnostics, Written},
     flat::{self, InputLine, Line, Origin},
 };
-use proc_macro2::{Span, TokenStream, TokenTree};
+use proc_macro2::{TokenStream, TokenTree};
 use quote::{quote, ToTokens};
 use std::collections::{BTreeMap, BTreeSet};
 use syn::{
@@ -78,6 +78,20 @@ pub(crate) fn check(client: &Client, resolved: &flat::Client<'_>, diagnostics: &
         }
         if let Some(output) = &level.node.output {
             self_types(&output.ty, checker.diagnostics);
+            struct OutputType<'a>(&'a mut Diagnostics);
+            impl<'ast> Visit<'ast> for OutputType<'_> {
+                fn visit_type_reference(&mut self, reference: &'ast syn::TypeReference) {
+                    if !reference
+                        .lifetime
+                        .as_ref()
+                        .is_some_and(|l| l.ident == "static")
+                    {
+                        self.0.push(syn::Error::new_spanned(reference, "response types must be owned; use `String` instead of `&str` or another owned type"));
+                    }
+                }
+                fn visit_type_bare_fn(&mut self, _: &'ast syn::TypeBareFn) {}
+            }
+            OutputType(checker.diagnostics).visit_type(&output.ty);
         }
     }
     for part in &client.node.parts {
@@ -308,7 +322,7 @@ fn own_type(ty: &mut syn::Type) {
 fn damaged_below(node: &Node) -> bool {
     let mut pending = vec![node];
     while let Some(node) = pending.pop() {
-        if node.parse_failed || node.statements.iter().any(|s| matches!(&s.kind, StatementKind::Status(arms) if arms.arms.iter().any(|arm| flat::status(&arm.key).is_none()))) {
+        if node.signatures_uncertain || node.parse_failed || node.statements.iter().any(|s| matches!(&s.kind, StatementKind::Status(arms) if arms.arms.iter().any(|arm| flat::status(&arm.key).is_none()))) {
             return true;
         }
         pending.extend(&node.children);
@@ -411,8 +425,19 @@ impl Checker<'_> {
                             }
                         }
                     }
+                    if let Some(reader) = &arm.reader {
+                        if flat::body_field(arm).is_none() {
+                            self.diagnostics.push(syn::Error::new_spanned(reader, "an arm with `read` must bind `body`; add `{ body }` or remove the reader"));
+                        }
+                        self.expression(reader, origin, false);
+                    }
                     if let Some(expr) = &arm.expression {
-                        self.expression(expr, origin, false);
+                        let bindings = arm
+                            .fields
+                            .iter()
+                            .flat_map(|f| &f.fields)
+                            .map(|field| field.binding.as_ref().unwrap_or(&field.name).clone());
+                        self.expression_in(expr, origin, false, bindings);
                     }
                 }
             }
@@ -420,24 +445,33 @@ impl Checker<'_> {
         }
     }
     fn expression(&mut self, expr: &syn::Expr, origin: &Origin<'_>, middleware: bool) {
+        self.expression_in(expr, origin, middleware, []);
+    }
+    fn expression_in(
+        &mut self,
+        expr: &syn::Expr,
+        origin: &Origin<'_>,
+        middleware: bool,
+        bindings: impl IntoIterator<Item = syn::Ident>,
+    ) {
         ExpressionTypes(self.diagnostics).visit_expr(expr);
-        let mut names = Vec::new();
-        expression_names(expr.to_token_stream(), false, &mut names);
+        let names = crate::usage::Uses::new(expr, bindings);
         let mut reported = BTreeSet::new();
-        for input in origin
-            .locals
-            .iter()
-            .chain(origin.owners.iter().flat_map(|o| &o.inputs))
-        {
+        for (owner, input) in origin.locals.iter().map(|i| (None, i)).chain(
+            origin
+                .owners
+                .iter()
+                .flat_map(|o| o.inputs.iter().map(|i| (Some(flat::owner_name(o.node)), i))),
+        ) {
             let name = input.input.name.to_string();
-            if let Some((_, span)) = names.iter().find(|(n, _)| n == &name) {
+            if let Some(span) = names.get(owner.as_deref(), &name) {
                 self.used.insert(input_id(input.input));
                 if middleware
                     && input.input.optional.is_some()
                     && reported.insert(input_id(input.input))
                 {
                     self.diagnostics.raise(
-                        *span,
+                        span,
                         diag::optional_middleware(&name, &flat::tokens(&input.input.ty)),
                     );
                 }
@@ -458,9 +492,9 @@ impl Checker<'_> {
                 .owners
                 .iter()
                 .find(|o| *owner == flat::owner_name(o.node))
-                .and_then(|o| o.inputs.iter().find(|i| i.input.name == name))
+                .and_then(|o| o.inputs.iter().find(|i| i.matches(reference)))
         } else {
-            origin.locals.iter().find(|i| i.input.name == name)
+            origin.locals.iter().find(|i| i.matches(reference))
         };
         if short && reference.owner.is_some() {
             self.diagnostics.raise(
@@ -502,10 +536,10 @@ impl Checker<'_> {
                 .owners
                 .iter()
                 .rev()
-                .find(|o| o.inputs.iter().any(|i| i.input.name == name))
+                .find(|o| o.inputs.iter().any(|i| i.matches(reference)))
             {
                 let owner_name = flat::owner_name(owner.node);
-                if let Some(input) = owner.inputs.iter().find(|i| i.input.name == name) {
+                if let Some(input) = owner.inputs.iter().find(|i| i.matches(reference)) {
                     self.used.insert(input_id(input.input));
                 }
                 let message = if short {
@@ -555,7 +589,19 @@ impl Checker<'_> {
             return;
         }
         for entry in &entries.entries {
-            if place == Place::Header {
+            let templated = matches!(place, Place::Header | Place::Query)
+                && match &entry.kind {
+                    EntryKind::Value { key, .. } | EntryKind::Remove(key)
+                        if key.value().split('{').skip(1).any(|s| {
+                            s.split_once('}').is_some_and(|(hole, _)| !hole.is_empty())
+                        }) =>
+                    {
+                        self.diagnostics.push(syn::Error::new(key.span(), "query and header keys are literal; put placeholders in the value or use `edit_request` for dynamic keys"));
+                        true
+                    }
+                    _ => false,
+                };
+            if place == Place::Header && !templated {
                 let key = flat::key(entry, true);
                 let span = match &entry.kind {
                     EntryKind::Short(r) => r.span,
@@ -851,47 +897,6 @@ fn header_suggestion(key: &str) -> String {
         result
     }
 }
-fn expression_names(tokens: TokenStream, in_macro: bool, names: &mut Vec<(String, Span)>) {
-    let mut pending = vec![(tokens, in_macro)];
-    while let Some((tokens, in_macro)) = pending.pop() {
-        let mut macro_group = false;
-        let mut identifier = false;
-        for token in tokens {
-            match token {
-                TokenTree::Ident(ident) => {
-                    names.push((ident.to_string(), ident.span()));
-                    identifier = true;
-                    macro_group = false;
-                }
-                TokenTree::Punct(punct) => {
-                    macro_group = punct.as_char() == '!' && identifier;
-                    identifier = false;
-                }
-                TokenTree::Group(group) => {
-                    pending.push((group.stream(), in_macro || macro_group));
-                    identifier = false;
-                    macro_group = false;
-                }
-                TokenTree::Literal(lit) => {
-                    if in_macro {
-                        if let Ok(string) = syn::parse_str::<syn::LitStr>(&lit.to_string()) {
-                            names.extend(
-                                string
-                                    .value()
-                                    .split(|ch: char| !ch.is_alphanumeric() && ch != '_')
-                                    .filter(|s| !s.is_empty())
-                                    .map(|s| (s.into(), lit.span())),
-                            );
-                        }
-                    }
-                    identifier = false;
-                    macro_group = false;
-                }
-            }
-        }
-    }
-}
-
 struct ExpressionTypes<'a>(&'a mut Diagnostics);
 impl<'ast> Visit<'ast> for ExpressionTypes<'_> {
     fn visit_expr(&mut self, expr: &'ast syn::Expr) {
@@ -927,6 +932,12 @@ fn input_type(input: &Input, diagnostics: &mut Diagnostics) {
         diagnostics: &'a mut Diagnostics,
     }
     impl<'ast> Visit<'ast> for Borrowed<'_> {
+        fn visit_type_impl_trait(&mut self, ty: &'ast syn::TypeImplTrait) {
+            self.diagnostics.push(syn::Error::new_spanned(
+                ty,
+                "inputs cannot use `impl Trait`; declare a concrete owned type such as `String`",
+            ));
+        }
         fn visit_type_reference(&mut self, reference: &'ast syn::TypeReference) {
             let mut owned = self.input.ty.clone();
             own_type(&mut owned);
@@ -947,6 +958,53 @@ fn input_type(input: &Input, diagnostics: &mut Diagnostics) {
     Borrowed { input, diagnostics }.visit_type(&input.ty);
 }
 
+/// Only conditional inclusion can be forwarded unchanged to every dependent
+/// declaration and impl. Other cfg_attr payloads would bypass the DSL whitelist.
+pub(crate) fn conditional(attr: &syn::Attribute) -> bool {
+    attr.path().is_ident("cfg") || attr.path().is_ident("cfg_attr")
+}
+
+fn validate_condition(attr: &syn::Attribute) -> syn::Result<()> {
+    use syn::{parse::ParseStream, Token};
+    fn predicate(input: ParseStream<'_>) -> syn::Result<()> {
+        if input.peek(syn::LitBool) {
+            input.parse::<syn::LitBool>()?;
+        } else {
+            input.parse::<syn::Meta>()?;
+        }
+        Ok(())
+    }
+    fn single(input: ParseStream<'_>) -> syn::Result<()> {
+        predicate(input)?;
+        input.parse::<Option<Token![,]>>()?;
+        Ok(())
+    }
+    let invalid = || {
+        syn::Error::new_spanned(
+            attr,
+            "expected one configuration predicate, for example `#[cfg(feature = \"admin\")]`",
+        )
+    };
+    if attr.path().is_ident("cfg") {
+        return attr.parse_args_with(single).map_err(|_| invalid());
+    }
+    attr.parse_args_with(|args: ParseStream<'_>| {
+        predicate(args)?;
+        args.parse::<Token![,]>()?;
+        loop {
+            let item = args.parse::<syn::MetaList>()?;
+            if !item.path.is_ident("cfg") {
+                return Err(invalid());
+            }
+            item.parse_args_with(single)?;
+            if args.is_empty() { break; }
+            args.parse::<Token![,]>()?;
+            if args.is_empty() { break; }
+        }
+        Ok(())
+    }).map_err(|_| syn::Error::new_spanned(attr, "only `#[cfg_attr(predicate, cfg(...))]` is supported here; place other conditional attributes outside `api!`"))
+}
+
 fn attributes(node: &Node, diagnostics: &mut Diagnostics) {
     fn hidden(attr: &syn::Attribute) -> bool {
         attr.path().is_ident("doc")
@@ -956,8 +1014,13 @@ fn attributes(node: &Node, diagnostics: &mut Diagnostics) {
         attr.path().is_ident("doc") && matches!(attr.meta, syn::Meta::NameValue(_))
     }
     for attr in &node.attrs {
+        if conditional(attr) && !matches!(node.kind, NodeKind::Part) {
+            if let Err(error) = validate_condition(attr) {
+                diagnostics.push(error);
+            }
+            continue;
+        }
         let valid = doc(attr)
-            || (attr.path().is_ident("cfg") && !matches!(node.kind, NodeKind::Part))
             || (matches!(node.kind, NodeKind::Scope | NodeKind::Endpoint(_))
                 && (attr.path().is_ident("deprecated") || hidden(attr)));
         if !valid {
@@ -973,10 +1036,7 @@ fn attributes(node: &Node, diagnostics: &mut Diagnostics) {
                 }
                 NodeKind::Part => {
                     let message = diag::part_attribute(&written, "a scope or endpoint");
-                    if attr.path().is_ident("cfg")
-                        || attr.path().is_ident("deprecated")
-                        || hidden(attr)
-                    {
+                    if conditional(attr) || attr.path().is_ident("deprecated") || hidden(attr) {
                         message
                     } else {
                         message.help(format!("remove `{}` from this part", written.text()))

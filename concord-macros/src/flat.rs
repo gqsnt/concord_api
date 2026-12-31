@@ -20,6 +20,14 @@ pub(crate) struct InputLine<'a> {
     pub(crate) written: &'a Node,
 }
 
+impl InputLine<'_> {
+    /// Raw and ordinary spellings refer to the same input.
+    pub(crate) fn matches(&self, reference: &Reference) -> bool {
+        use syn::ext::IdentExt;
+        self.input.name.unraw() == reference.name.unraw()
+    }
+}
+
 /// An owner view available before an author's expression.
 #[derive(Clone, Debug)]
 pub(crate) struct Owner<'a> {
@@ -134,6 +142,8 @@ pub(crate) struct Endpoint<'a> {
     pub(crate) body: Option<BodyLine<'a>>,
     /// Nearest reader; evaluating it is required only for an actual body read.
     pub(crate) reader: Option<Line<'a, syn::Expr>>,
+    /// Unmatched successes are mismatches.
+    pub(crate) exhaustive: bool,
     /// Resolved arms in asking order: exact keys before class keys.
     pub(crate) arms: Vec<Line<'a, Arm>>,
     /// Client problem declaration, if any.
@@ -207,7 +217,7 @@ pub(crate) fn body_field(arm: &Arm) -> Option<&Field> {
 /// Entry keys are decoded; only headers compare without ASCII case.
 pub(crate) fn key(entry: &Entry, header: bool) -> String {
     let key = match &entry.kind {
-        EntryKind::Short(reference) => reference.name.to_string(),
+        EntryKind::Short(reference) => reference.name.to_string().trim_start_matches("r#").into(),
         EntryKind::Value { key, .. } | EntryKind::Remove(key) => key.value(),
     };
     if header {
@@ -239,7 +249,7 @@ pub(crate) fn entry_tokens(entry: &Entry) -> proc_macro2::TokenStream {
 pub(crate) fn entry_replacement(entry: &Entry) -> proc_macro2::TokenStream {
     if let EntryKind::Short(reference) = &entry.kind {
         let name = &reference.name;
-        let key = syn::LitStr::new(&name.to_string(), name.span());
+        let key = syn::LitStr::new(name.to_string().trim_start_matches("r#"), name.span());
         quote!(#key = #name;)
     } else {
         entry_tokens(entry)
@@ -261,7 +271,8 @@ pub(crate) fn arm_tokens(arm: &Arm) -> proc_macro2::TokenStream {
         .expression
         .as_ref()
         .map_or_else(|| quote!(()), ToTokens::to_token_stream);
-    quote!(#key #fields => #expr)
+    let reader = arm.reader.as_ref().map(|r| quote!(read #r));
+    quote!(#key #reader #fields => #expr)
 }
 
 /// Ignore parentheses, invisible groups and leading `::`, but no user path or alias.
@@ -499,4 +510,19 @@ pub(crate) fn reference_text(reference: &Reference) -> String {
         || reference.name.to_string(),
         |owner| format!("{owner}.{}", reference.name),
     )
+}
+
+/// Whether the arms leave no status for the automatic success reader.
+pub(crate) fn success_covered(endpoint: &Endpoint<'_>) -> bool {
+    (200..300).all(|n| {
+        endpoint.arms.iter().any(|a| {
+            status(&a.value.key).is_some_and(|(key, class)| {
+                if class {
+                    n / 100 == key / 100
+                } else {
+                    n == key
+                }
+            })
+        })
+    })
 }

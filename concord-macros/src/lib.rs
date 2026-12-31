@@ -11,6 +11,7 @@ mod flat;
 mod name;
 mod parse;
 mod resolve;
+mod usage;
 mod write;
 
 #[doc = include_str!("reference.md")]

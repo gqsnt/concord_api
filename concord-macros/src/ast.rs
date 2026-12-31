@@ -28,7 +28,9 @@ pub(crate) struct Node {
     pub(crate) kind: NodeKind,
     /// Written attributes, including desugared doc comments.
     pub(crate) attrs: Vec<Attribute>,
-    /// Written visibility; only the client has one.
+    /// Absolute facade override on the client.
+    pub(crate) facade: Option<syn::Path>,
+    /// Written visibility, inherited from the client when omitted.
     pub(crate) visibility: Visibility,
     /// Written name and its original span.
     pub(crate) name: Ident,
@@ -230,6 +232,8 @@ pub(crate) enum Value {
 /// A status block, retaining its delimiters and arm order.
 #[derive(Debug)]
 pub(crate) struct Arms {
+    /// A success not covered by an arm is a mismatch.
+    pub(crate) exhaustive: bool,
     /// At least one arm failed to parse; validation must skip this block.
     pub(crate) parse_failed: bool,
     /// The block's delimiter spans.
@@ -247,6 +251,8 @@ pub(crate) struct Arm {
     pub(crate) edit: Option<Ident>,
     /// The key token, whose spelling is checked by `check` (`diag::status_key`).
     pub(crate) key: proc_macro2::TokenTree,
+    /// A reader specific to this arm's body.
+    pub(crate) reader: Option<Expr>,
     /// The fields, if braces were written.
     pub(crate) fields: Option<Fields>,
     /// No expression for a removal.

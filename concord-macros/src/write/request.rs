@@ -10,35 +10,40 @@ fn reference(reference: &Reference) -> TokenStream {
     }
 }
 
-fn adapt(value: TokenStream, gate: Option<&str>, span: Span) -> TokenStream {
+fn adapt(api: &TokenStream, value: TokenStream, gate: Option<&str>, span: Span) -> TokenStream {
+    let api = located(api.clone(), span);
     let value = located(value, span);
-    let value = emit_at!(span => ::concord::__private::AdaptPlacement::adapt_placement(#value));
+    let value = emit_at!(span => #api::__private::AdaptPlacement::adapt_placement(#value));
     if let Some(gate) = gate {
         let gate = ident(gate);
-        emit_at!(span => ::concord::__private::#gate(#value))
+        emit_at!(span => #api::__private::#gate(#value))
     } else {
         value
     }
 }
 
-fn adapted(value: TokenStream, gate: Option<&str>, span: Span) -> TokenStream {
-    adapt(emit_at!(span => &#value), gate, span)
+fn adapted(api: &TokenStream, value: TokenStream, gate: Option<&str>, span: Span) -> TokenStream {
+    adapt(api, emit_at!(span => &#value), gate, span)
 }
 
-fn pieces(template: &Template) -> TokenStream {
-    pieces_with(template, reference)
+fn pieces(api: &TokenStream, template: &Template) -> TokenStream {
+    pieces_with(api, template, reference)
 }
 
-fn pieces_with(template: &Template, binding: impl Fn(&Reference) -> TokenStream) -> TokenStream {
+fn pieces_with(
+    api: &TokenStream,
+    template: &Template,
+    binding: impl Fn(&Reference) -> TokenStream,
+) -> TokenStream {
     let pieces = template.pieces.iter().map(|piece| match piece {
-        TemplatePiece::Text { text, .. } => emit!(::concord::__private::Piece::Lit(#text)),
+        TemplatePiece::Text { text, .. } => emit!(#api::__private::Piece::Lit(#text)),
         TemplatePiece::Hole { reference: r, .. } => {
             let name = flat::reference_text(r);
-            let value = adapted(binding(r), None, r.span);
-            emit!(::concord::__private::Piece::Val(#name, &#value))
+            let value = adapted(api, binding(r), None, r.span);
+            emit!(#api::__private::Piece::Val(#name, &#value))
         }
     });
-    emit!(&[::concord::__private::Piece::Lit(""), #(#pieces),*])
+    emit!(&[#api::__private::Piece::Lit(""), #(#pieces),*])
 }
 
 enum PathPiece<'a> {
@@ -48,6 +53,7 @@ enum PathPiece<'a> {
 }
 
 fn path_segments(
+    api: &TokenStream,
     template: &Template,
     gate: Option<&str>,
     binding: impl Fn(&Reference) -> TokenStream,
@@ -94,7 +100,7 @@ fn path_segments(
     let flush_literals = |output: &mut TokenStream, literals: &mut Vec<&str>| {
         if !literals.is_empty() {
             output.extend(
-                emit!(::concord::__private::Draft::literal_path(&mut __draft, &[#(#literals),*]);),
+                emit!(#api::__private::Draft::literal_path(&mut __draft, &[#(#literals),*]);),
             );
             literals.clear();
         }
@@ -109,29 +115,29 @@ fn path_segments(
         }
         flush_literals(&mut output, &mut literals);
         if let [Splat(r)] = pieces.as_slice() {
-            let value = adapted(binding(r), gate, r.span);
+            let value = adapted(api, binding(r), gate, r.span);
             let name = flat::reference_text(r);
-            let tail = trailing
-                .then(|| emit!(::concord::__private::Draft::trailing_separator(&mut __draft);));
+            let tail =
+                trailing.then(|| emit!(#api::__private::Draft::trailing_separator(&mut __draft);));
             output.extend(
-                emit!(::concord::__private::Draft::segments(&mut __draft, #name, &#value); #tail),
+                emit!(#api::__private::Draft::segments(&mut __draft, #name, &#value); #tail),
             );
         } else if let [Hole(r)] = pieces.as_slice() {
-            let value = adapted(binding(r), gate, r.span);
+            let value = adapted(api, binding(r), gate, r.span);
             let name = flat::reference_text(r);
-            output.extend(emit!(::concord::__private::Draft::segment_value(&mut __draft, #name, #value, #trailing);));
+            output.extend(emit!(#api::__private::Draft::segment_value(&mut __draft, #name, #value, #trailing);));
         } else {
             let values = pieces.iter().map(|piece| match piece {
-                Literal(text) => emit!(::concord::__private::Piece::Lit(#text)),
+                Literal(text) => emit!(#api::__private::Piece::Lit(#text)),
                 Hole(r) | Splat(r) => {
-                    let value = adapted(binding(r), gate, r.span);
+                    let value = adapted(api, binding(r), gate, r.span);
                     let name = flat::reference_text(r);
-                    emit!(::concord::__private::Piece::Val(#name, &#value))
+                    emit!(#api::__private::Piece::Val(#name, &#value))
                 }
             });
-            let tail = trailing.then(|| emit!(, ::concord::__private::Piece::Lit("/")));
+            let tail = trailing.then(|| emit!(, #api::__private::Piece::Lit("/")));
             output.extend(
-                emit!(::concord::__private::Draft::segment(&mut __draft, &[#(#values),* #tail]);),
+                emit!(#api::__private::Draft::segment(&mut __draft, &[#(#values),* #tail]);),
             );
         }
     }
@@ -174,6 +180,7 @@ impl Writer<'_> {
     }
 
     pub(super) fn request(&self, index: usize, endpoint: &flat::Endpoint<'_>) -> TokenStream {
+        let api = &self.api;
         let root = &self.root;
         let method = self.request_method(endpoint);
         let literal = endpoint.base.as_ref().and_then(|line| match line.value {
@@ -185,12 +192,12 @@ impl Writer<'_> {
         });
         let (draft, base) = if let Some(base) = literal {
             (
-                emit!(::concord::__private::Draft::from_literal(#method, #base)),
+                emit!(#api::__private::Draft::from_literal(#method, #base)),
                 TokenStream::new(),
             )
         } else {
             (
-                emit!(::concord::__private::Draft::new(#method)),
+                emit!(#api::__private::Draft::new(#method)),
                 self.request_base(index, endpoint),
             )
         };
@@ -198,9 +205,15 @@ impl Writer<'_> {
         let query = self.entries(index, &endpoint.query, "query");
         let headers = self.entries(index, &endpoint.headers, "header");
         let body = self.request_body(index, endpoint);
+        let mutable = (!base.is_empty()
+            || !paths.is_empty()
+            || !query.is_empty()
+            || !headers.is_empty()
+            || !body.is_empty())
+        .then(|| emit!(mut));
         emit! {
-            fn __build_draft(__value: &Self::Data) -> #root::Result<::concord::__private::Draft> {
-                let mut __draft = #draft;
+            fn __build_draft(__value: &Self::Data) -> #root::Result<#api::__private::Draft> {
+                let #mutable __draft = #draft;
                 #base #paths #query #headers #body
                 ::core::result::Result::Ok(__draft)
             }
@@ -208,6 +221,7 @@ impl Writer<'_> {
     }
 
     fn request_method(&self, endpoint: &flat::Endpoint<'_>) -> TokenStream {
+        let api = &self.api;
         let endpoint_name = self.endpoint_name();
         let NodeKind::Endpoint(method) = &endpoint.node.kind else {
             self.internal(
@@ -218,16 +232,17 @@ impl Writer<'_> {
         };
         if let Some(custom) = &method.custom {
             emit! {
-                ::core::result::Result::map_err(::concord::http::Method::from_bytes(::core::primitive::str::as_bytes(#custom)),
-                    |__error| ::concord::__private::build_error(#endpoint_name, ::std::boxed::Box::new(__error)))?
+                ::core::result::Result::map_err(#api::http::Method::from_bytes(::core::primitive::str::as_bytes(#custom)),
+                    |__error| #api::__private::build_error(#endpoint_name, ::std::boxed::Box::new(__error)))?
             }
         } else {
             let method = &method.keyword;
-            emit!(::concord::http::Method::#method)
+            emit!(#api::http::Method::#method)
         }
     }
 
     fn request_base(&self, index: usize, endpoint: &flat::Endpoint<'_>) -> TokenStream {
+        let api = &self.api;
         endpoint
             .base
             .as_ref()
@@ -237,15 +252,15 @@ impl Writer<'_> {
                     Base::Template(template) => {
                         if let [TemplatePiece::Text { text: prefix, .. }, TemplatePiece::Hole { reference, .. }, TemplatePiece::Text { text: suffix, .. }] = template.pieces.as_slice() {
                             let name = flat::reference_text(reference);
-                            let value = adapted(binding(reference), None, reference.span);
-                            return emit!(::concord::__private::Draft::base_value(&mut __draft, #prefix, #name, #value, #suffix););
+                            let value = adapted(api, binding(reference), None, reference.span);
+                            return emit!(#api::__private::Draft::base_value(&mut __draft, #prefix, #name, #value, #suffix););
                         }
-                        let pieces = pieces_with(template, binding);
-                        emit!(::concord::__private::Draft::base(&mut __draft, #pieces);)
+                        let pieces = pieces_with(api, template, binding);
+                        emit!(#api::__private::Draft::base(&mut __draft, #pieces);)
                     }
                     Base::Reference(r) => {
                         let value = binding(r);
-                        emit_at!(r.span => ::concord::__private::Draft::base_from(&mut __draft, #value);)
+                        emit_at!(r.span => #api::__private::Draft::base_from(&mut __draft, #value);)
                     }
                 }
             })
@@ -253,11 +268,13 @@ impl Writer<'_> {
     }
 
     fn request_paths(&self, index: usize, endpoint: &flat::Endpoint<'_>) -> TokenStream {
+        let api = &self.api;
         endpoint
             .paths
             .iter()
             .map(|path| {
                 path_segments(
+                    api,
                     path.line.value,
                     path.crosses_base.then_some("inherited_path"),
                     |r| self.placement_reference(index, &path.line.origin, r),
@@ -277,9 +294,9 @@ impl Writer<'_> {
                 .owners
                 .iter()
                 .find(|o| *owner == flat::owner_name(o.node))
-                .and_then(|o| o.inputs.iter().find(|i| i.input.name == r.name))
+                .and_then(|o| o.inputs.iter().find(|i| i.matches(r)))
         } else {
-            origin.locals.iter().find(|i| i.input.name == r.name)
+            origin.locals.iter().find(|i| i.matches(r))
         };
         // Recovery can leave a reference for rustc to diagnose in its lexical block.
         let Some(input) = input else {
@@ -290,15 +307,17 @@ impl Writer<'_> {
     }
 
     fn request_body(&self, index: usize, endpoint: &flat::Endpoint<'_>) -> TokenStream {
+        let api = &self.api;
         let endpoint_name = self.endpoint_name();
         match &endpoint.body {
             Some(flat::BodyLine::Expression(line)) => {
                 let expression = line.value;
                 let bindings = self.expression_bindings(&line.origin, index, expression, None);
-                let place = emit_at!(expression.span() => ::concord::__private::Draft::whole_body(&mut __draft, __body););
+                let api = located(api.clone(), expression.span());
+                let place = emit_at!(expression.span() => #api::__private::Draft::whole_body(&mut __draft, __body););
                 emit!({
                     #bindings
-                    let __body = ::concord::__private::evaluate_body(#endpoint_name, || ::core::result::Result::Ok({ #expression }))?;
+                    let __body = #api::__private::evaluate_body(#endpoint_name, || ::core::result::Result::Ok({ #expression }))?;
                     #place
                 })
             }
@@ -315,6 +334,7 @@ impl Writer<'_> {
         function: &syn::ExprPath,
         entries: &[flat::EntryLine<'_>],
     ) -> TokenStream {
+        let api = &self.api;
         let endpoint_name = self.endpoint_name();
         let mut setup = TokenStream::new();
         let mut writes = TokenStream::new();
@@ -347,9 +367,9 @@ impl Writer<'_> {
                         value: Value::Template(template),
                         ..
                     } => {
-                        let pieces = pieces(template);
+                        let pieces = pieces(api, template);
                         (
-                            emit!(::concord::__private::Draft::body_template(#endpoint_name, #pieces)?),
+                            emit!(#api::__private::Draft::body_template(#endpoint_name, #pieces)?),
                             template.literal.span(),
                             true,
                         )
@@ -357,30 +377,31 @@ impl Writer<'_> {
                     EntryKind::Remove(_) => continue,
                 };
                 let value = if template {
-                    emit!(::concord::__private::ValueRef(#value))
+                    emit!(#api::__private::ValueRef(#value))
                 } else {
                     emit!(::core::result::Result::map(
-                        ::concord::__private::evaluate_body(#endpoint_name, || ::core::result::Result::Ok({ #value })),
-                        ::concord::__private::ValueRef,
+                        #api::__private::evaluate_body(#endpoint_name, || ::core::result::Result::Ok({ #value })),
+                        #api::__private::ValueRef,
                     )?)
                 };
                 values.bind(raw.clone(), value);
                 let key = flat::key(entry.line.value, false);
-                let value = adapt(emit!(&#raw.0), None, span);
-                writes
-                    .extend(emit!(::concord::body::Entries::__push(&mut __entries, #key, #value);));
+                let value = adapt(api, emit!(&#raw.0), None, span);
+                writes.extend(emit!(#api::body::Entries::__push(&mut __entries, #key, #value);));
             }
             setup.extend(values.block(bindings));
         }
+        let mutable = (!writes.is_empty()).then(|| emit!(mut));
         emit!({
             #setup
-            let mut __entries = ::concord::body::Entries::new();
+            let #mutable __entries = #api::body::Entries::new();
             #writes
-            ::concord::__private::Draft::whole_body(&mut __draft, #function(__entries));
+            #api::__private::Draft::whole_body(&mut __draft, #function(__entries));
         })
     }
 
     fn entries(&self, index: usize, entries: &[flat::EntryLine<'_>], method: &str) -> TokenStream {
+        let api = &self.api;
         if entries.is_empty() {
             return TokenStream::new();
         }
@@ -417,7 +438,7 @@ impl Writer<'_> {
                     write
                 } else {
                     holders.extend(self.entry_value(entry, &name, next, &mut values));
-                    emit!(::concord::__private::Draft::#method(&mut __draft, #key, #name);)
+                    emit!(#api::__private::Draft::#method(&mut __draft, #key, #name);)
                 };
                 next += 1;
                 names.push((entry.position, write));
@@ -440,6 +461,7 @@ impl Writer<'_> {
         values: &mut Values,
         placement: &Ident,
     ) -> Option<TokenStream> {
+        let api = &self.api;
         let endpoint_name = self.endpoint_name();
         let raw = ident(&format!("__EntryExpression{index}"));
         let key = flat::key(entry.line.value, false);
@@ -453,14 +475,14 @@ impl Writer<'_> {
                 value: Value::Expression(expr),
                 ..
             } => {
-                values.bind(raw.clone(), emit!(::concord::__private::evaluate_entry(#endpoint_name, #key, || ::core::result::Result::Ok({ #expr }))?));
+                values.bind(raw.clone(), emit!(#api::__private::evaluate_entry(#endpoint_name, #key, || ::core::result::Result::Ok({ #expr }))?));
                 (key.clone(), emit!(&#raw.0), expr.span())
             }
             _ => return None,
         };
-        let value = adapted(saved, entry.crosses_base.then_some("inherited"), span);
+        let value = adapted(api, saved, entry.crosses_base.then_some("inherited"), span);
         let place = ident(&format!("{placement}_value"));
-        Some(emit!(::concord::__private::Draft::#place(&mut __draft, #key, #name, #value);))
+        Some(emit!(#api::__private::Draft::#place(&mut __draft, #key, #name, #value);))
     }
 
     fn entry_value(
@@ -470,6 +492,7 @@ impl Writer<'_> {
         index: usize,
         values: &mut Values,
     ) -> TokenStream {
+        let api = &self.api;
         let gate = entry.crosses_base.then_some("inherited");
         match &entry.line.value.kind {
             EntryKind::Value {
@@ -477,11 +500,11 @@ impl Writer<'_> {
                 ..
             } => {
                 let mut setup = TokenStream::new();
-                let mut pieces = vec![emit!(::concord::__private::Piece::Lit(""))];
+                let mut pieces = vec![emit!(#api::__private::Piece::Lit(""))];
                 for (i, piece) in template.pieces.iter().enumerate() {
                     match piece {
                         TemplatePiece::Text { text, .. } => {
-                            pieces.push(emit!(::concord::__private::Piece::Lit(#text)))
+                            pieces.push(emit!(#api::__private::Piece::Lit(#text)))
                         }
                         TemplatePiece::Hole { reference: r, .. } => {
                             let reference = reference(r);
@@ -489,11 +512,10 @@ impl Writer<'_> {
                             let raw = ident(&format!("__Entry{index}Expression{i}"));
                             values.bind(raw.clone(), reference);
                             let error_name = flat::reference_text(r);
-                            let adapt = adapt(emit!(&#raw), gate, r.span);
+                            let adapt = adapt(api, emit!(&#raw), gate, r.span);
                             setup.extend(emit!(let #converted = #adapt;));
-                            pieces.push(
-                                emit!(::concord::__private::Piece::Val(#error_name, &#converted)),
-                            );
+                            pieces
+                                .push(emit!(#api::__private::Piece::Val(#error_name, &#converted)));
                         }
                     }
                 }

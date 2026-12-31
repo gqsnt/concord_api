@@ -37,6 +37,11 @@ mod contract {
     ///
     /// Closed: only Concord implements it, so a type from outside cannot add a conversion.
     #[doc(hidden)]
+    #[diagnostic::on_unimplemented(
+        message = "expected an argument for input type `{T}`, found `{Self}`",
+        label = "cannot convert this argument to `{T}`",
+        note = "pass a value of type `{T}` or a reference to one"
+    )]
     pub trait Arg<T>: sealed::Sealed<T> {
         /// The value of the input.
         fn into_input(self) -> T;

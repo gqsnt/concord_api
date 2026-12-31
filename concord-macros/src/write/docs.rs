@@ -479,6 +479,9 @@ impl Writer<'_> {
                 ),
             ]);
         }
+        if endpoint.exhaustive {
+            text.push("An unmatched 2xx response returns a Mismatch.".into());
+        }
         let cannot_repeat = match endpoint.idempotent.as_ref().map(|line| line.value) {
             None => !matches!(
                 method.as_str(),

@@ -1,10 +1,10 @@
-error[E0277]: expected `FnMut(probe::Call<List>, &Answer<Page>)` signature, found `Mine`
+error[E0277]: expected `FnMut(probe::Call<List, concord::call::Paged>, &Answer<Page>)` signature, found `Mine`
   --> tests/ui/rustc/paginate/box_own_pager.rs:28:70
    |
 28 |         GET list(after?: String) -> Page { query { after; } paginate Box::new(Mine); }
-   |                                                                      ^^^ expected `FnMut(probe::Call<List>, &Answer<Page>)` signature, found `Mine`
+   |                                                                      ^^^ expected `FnMut(probe::Call<List, concord::call::Paged>, &Answer<Page>)` signature, found `Mine`
    |
-help: the trait `for<'a> FnMut(probe::Call<List>, &'a Answer<Page>)` is not implemented for `Mine`
+help: the trait `for<'a> FnMut(probe::Call<List, concord::call::Paged>, &'a Answer<Page>)` is not implemented for `Mine`
   --> tests/ui/rustc/paginate/box_own_pager.rs:17:1
    |
 17 | pub struct Mine;
@@ -19,8 +19,8 @@ help: the following other types implement trait `Pager<C>`
    |
    | impl<C: Call> Pager<C> for Box<Paging<C>> {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Box<Paging<C>>`
-   = note: required for `Box<Mine>` to implement `for<'a> FnMut(probe::Call<List>, &'a Answer<Page>)`
-   = note: required for `Box<Mine>` to implement `Pager<probe::Call<List>>`
+   = note: required for `Box<Mine>` to implement `for<'a> FnMut(probe::Call<List, concord::call::Paged>, &'a Answer<Page>)`
+   = note: required for `Box<Mine>` to implement `Pager<probe::Call<List, concord::call::Paged>>`
 note: required by a bound in `concord::__private::pages_of_pager`
   --> $WORKSPACE/concord-core/src/__private/page.rs
    |

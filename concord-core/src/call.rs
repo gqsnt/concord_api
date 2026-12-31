@@ -35,11 +35,16 @@ pub trait PagingMode: sealed::Sealed {
     /// Evidence required to start a pager. Only generated code should name this type.
     #[doc(hidden)]
     type Proof;
+    /// Keeps the two await implementations disjoint, including in generic code.
+    #[doc(hidden)]
+    type Dispatch;
 }
 impl PagingMode for NoPaginate {
+    type Dispatch = Self;
     type Proof = std::convert::Infallible;
 }
 impl PagingMode for Paged {
+    type Dispatch = Self;
     type Proof = ();
 }
 
@@ -55,8 +60,25 @@ impl ConditionalMode for Post {}
     label = "this endpoint declares `paginate`",
     note = "use `.send().await` for one page, or `.pages()` for all pages"
 )]
-pub trait AwaitWithoutPaginate: PagingMode {}
+pub trait AwaitWithoutPaginate:
+    PagingMode<Dispatch = NoPaginate, Proof = std::convert::Infallible>
+{
+}
 impl AwaitWithoutPaginate for NoPaginate {}
+
+/// Separates the diagnostic bound from the dispatch type equality. A direct
+/// equality on the paged implementation would contradict its own signature.
+#[doc(hidden)]
+pub trait DirectAwait: PagingMode {
+    /// A pager proof and permission to await can never coexist.
+    #[doc(hidden)]
+    fn reject_paging(proof: Self::Proof) -> !;
+}
+impl<T: AwaitWithoutPaginate> DirectAwait for T {
+    fn reject_paging(proof: Self::Proof) -> ! {
+        match proof {}
+    }
+}
 
 /// Enables `.pages()` for calls with `paginate`. Only generated code should name this trait.
 #[diagnostic::on_unimplemented(

@@ -7,7 +7,7 @@ error: no `base` applies to this endpoint
   |                                         ^^^^^
 
 error: unsupported attribute on the client
-       label: a client accepts only doc comments and `#[cfg]`
+       label: a client accepts only doc comments, `#[cfg]`, and `#[cfg_attr(..., cfg(...))]`
        help: put `# [deprecated]` on a scope or endpoint
  --> tests/ui/fail/attribute/client.rs:2:5
   |

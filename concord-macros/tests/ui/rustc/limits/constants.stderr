@@ -1,15 +1,4 @@
 error[E0530]: let bindings cannot shadow constants
-  --> tests/ui/rustc/limits/constants.rs:16:12
-   |
- 9 | const __client: u16 = 24;
-   | ------------------------- the constant `__client` is defined here
-...
-16 |     client Hygienic {
-   |            ^^^^^^^^ cannot be named the same as a constant
-   |
-   = note: this error originates in the macro `::concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0530]: let bindings cannot shadow constants
   --> tests/ui/rustc/limits/constants.rs:15:1
    |
  6 |   const __draft: u16 = 21;
@@ -98,11 +87,15 @@ help: introduce a new binding instead
 error[E0308]: mismatched types
   --> tests/ui/rustc/limits/constants.rs:19:13
    |
-19 |         GET get() -> u16 { query { "value" = __value; } status { 404 => __status } }
-   |             ^^^
-   |             |
-   |             expected `&Response`, found `&u16`
-   |             arguments to this function are incorrect
+15 | / ::concord::api! {
+16 | |     client Hygienic {
+17 | |         base "https://hygiene.test";
+18 | |         read ::concord::Json;
+19 | |         GET get() -> u16 { query { "value" = __value; } status { 404 => __status } }
+   | |             ^^^ expected `&Response`, found `&u16`
+20 | |     }
+21 | | }
+   | |_- arguments to this function are incorrect
    |
    = note: expected reference `&concord::reqwest::Response`
               found reference `&u16`
@@ -209,14 +202,21 @@ error[E0618]: expected function, found `u16`
    = note: this error originates in the macro `::concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> tests/ui/rustc/limits/constants.rs:19:73
+  --> tests/ui/rustc/limits/constants.rs:15:1
    |
-19 |         GET get() -> u16 { query { "value" = __value; } status { 404 => __status } }
-   |                                                                         ^^^^^^^^
-   |                                                                         |
-   |                                                                         expected `StatusCode`, found `u16`
-   |                                                                         expected `&Headers`, found `&u16`
-   |                                                                         expected `&TryInfo`, found `&u16`
+15 | / ::concord::api! {
+16 | |     client Hygienic {
+17 | |         base "https://hygiene.test";
+18 | |         read ::concord::Json;
+19 | |         GET get() -> u16 { query { "value" = __value; } status { 404 => __status } }
+   | |                                                                         --------
+   | |                                                                         |
+   | |                                                                         expected `StatusCode`, found `u16`
+   | |                                                                         expected `&Headers`, found `&u16`
+   | |                                                                         expected `&TryInfo`, found `&u16`
+20 | |     }
+21 | | }
+   | |_^
    |
    = note: expected reference `&Headers`
               found reference `&u16`
@@ -255,10 +255,10 @@ note: method defined here
    = note: this error originates in the macro `::concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: the trait bound `concord::read::Incoming: From<u16>` is not satisfied
-  --> tests/ui/rustc/limits/constants.rs:18:14
+  --> tests/ui/rustc/limits/constants.rs:19:22
    |
-18 |         read ::concord::Json;
-   |              ^ the trait `From<u16>` is not implemented for `concord::read::Incoming`
+19 |         GET get() -> u16 { query { "value" = __value; } status { 404 => __status } }
+   |                      ^^^ the trait `From<u16>` is not implemented for `concord::read::Incoming`
    |
 help: the trait `From<u16>` is not implemented for `concord::read::Incoming`
       but trait `From<concord::reqwest::Response>` is implemented for it
@@ -278,13 +278,13 @@ note: required by a bound in `concord::__private::read_body`
    = note: this error originates in the macro `::concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
-  --> tests/ui/rustc/limits/constants.rs:18:14
+  --> tests/ui/rustc/limits/constants.rs:19:22
    |
-18 |         read ::concord::Json;
-   |              ^
-   |              |
-   |              expected `&TryInfo`, found `&u16`
-   |              arguments to this function are incorrect
+19 |         GET get() -> u16 { query { "value" = __value; } status { 404 => __status } }
+   |                      ^^^
+   |                      |
+   |                      expected `&TryInfo`, found `&u16`
+   |                      arguments to this function are incorrect
    |
    = note: expected reference `&TryInfo`
               found reference `&u16`
@@ -319,19 +319,56 @@ note: function defined here
    = note: this error originates in the macro `::concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: arguments to this function are incorrect
-  --> tests/ui/rustc/limits/constants.rs:19:13
+  --> tests/ui/rustc/limits/constants.rs:15:1
    |
-19 |         GET get() -> u16 { query { "value" = __value; } status { 404 => __status } }
-   |             ^^^
-   |             |
-   |             expected `StatusCode`, found `u16`
-   |             expected `Headers`, found `u16`
+15 | / ::concord::api! {
+16 | |     client Hygienic {
+17 | |         base "https://hygiene.test";
+18 | |         read ::concord::Json;
+19 | |         GET get() -> u16 { query { "value" = __value; } status { 404 => __status } }
+   | |             ---
+   | |             |
+   | |             expected `StatusCode`, found `u16`
+   | |             expected `Headers`, found `u16`
+20 | |     }
+21 | | }
+   | |_^
    |
 note: function defined here
   --> $WORKSPACE/concord-core/src/__private/answer.rs
    |
    | pub fn frame_answer<T, P>(
    |        ^^^^^^^^^^^^
+   = note: this error originates in the macro `::concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0308]: mismatched types
+  --> tests/ui/rustc/limits/constants.rs:16:12
+   |
+ 9 | const __client: u16 = 24;
+   | ------------------- constant defined here
+...
+16 |     client Hygienic {
+   |            ^^^^^^^^
+   |            |
+   |            expected `Hygienic`, found `u16`
+   |            `__client` is interpreted as a constant, not a new binding
+   |
+   = note: this error originates in the macro `::concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: introduce a new binding instead
+   |
+16 -     client Hygienic {
+16 +     client other___client {
+   |
+
+error[E0308]: mismatched types
+  --> tests/ui/rustc/limits/constants.rs:16:12
+   |
+16 |     client Hygienic {
+   |            ^^^^^^^^
+   |            |
+   |            expected `Hygienic`, found `u16`
+   |            expected `Hygienic` because of return type
+   |
    = note: this error originates in the macro `::concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types

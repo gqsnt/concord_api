@@ -1,19 +1,14 @@
-error[E0599]: the method `send_if_none_match` exists for struct `api::Call<Create>`, but its trait bounds were not satisfied
+error[E0277]: this call cannot be sent with `If-None-Match`
   --> tests/ui/rustc/calls/conditional_post.rs:16:33
    |
- 4 |     pub client Api {
-   |                --- method `send_if_none_match` not found for this struct
-...
 16 |     let _ = Api::new().create().send_if_none_match("tag");
-   |                                 ^^^^^^^^^^^^^^^^^^ method cannot be called on `api::Call<Create>` due to unsatisfied trait bounds
+   |                                 ^^^^^^^^^^^^^^^^^^ only a GET or HEAD call can be sent conditionally
    |
-  ::: $WORKSPACE/concord-core/src/call.rs
-   |
-   | pub struct Post;
-   | --------------- doesn't satisfy `concord::call::Post: concord::call::IsGetOrHead`
-   |
-note: trait bound `concord::call::Post: concord::call::IsGetOrHead` was not satisfied
+   = help: the trait `concord::call::IsGetOrHead` is not implemented for `concord::call::Post`
+   = note: use `.send().await` to send this call
+note: required by a bound in `_::_::<impl api::Call<E>>::send_if_none_match`
   --> tests/ui/rustc/calls/conditional_post.rs:4:16
    |
  4 |     pub client Api {
-   |                ^^^
+   |                ^^^ required by this bound in `_::<impl Call<E>>::send_if_none_match`
+   = note: this error originates in the macro `concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)

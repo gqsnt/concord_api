@@ -70,7 +70,7 @@ fn check_impl_gates(file: &syn::File, violations: &mut Vec<String>) {
     let mut gates = BTreeSet::new();
     for (module, block) in super::generation::impls(file) {
         let owner = canonical(&block.self_ty);
-        if !owner.ends_with("Call<E>") {
+        if !owner.contains("Call<E") {
             continue;
         }
         let trait_name = block
@@ -82,8 +82,27 @@ fn check_impl_gates(file: &syn::File, violations: &mut Vec<String>) {
                 continue;
             };
             let name = method.sig.ident.to_string();
+            if matches!(trait_name.as_deref(), Some("IntoFuture" | "Future")) {
+                let mode = if name == "into_future" {
+                    "NoPaginate"
+                } else {
+                    "Paged"
+                };
+                assert!(owner.ends_with(&format!("Call<E,concord::call::{mode}>")));
+                let gate = if name == "into_future" {
+                    "AwaitWithoutPaginate"
+                } else {
+                    assert!(canonical(&block.generics).contains("Paging=concord::call::Paged"));
+                    "DirectAwait"
+                };
+                assert_eq!(
+                    canonical(&block.generics.where_clause),
+                    format!("whereE::Paging:concord::call::{gate}")
+                );
+                assert!(gates.insert(name));
+                continue;
+            }
             let (field, gate) = match (trait_name.as_deref(), name.as_str()) {
-                (Some("IntoFuture"), "into_future") => ("Paging", "AwaitWithoutPaginate"),
                 (None, "pages") => ("Paging", "DeclaresPaginate"),
                 (None, "send_if_none_match" | "__prepare_if_none_match")
                 | (Some("ConditionalCall"), "set_if_none_match") => ("Conditional", "IsGetOrHead"),
@@ -91,13 +110,14 @@ fn check_impl_gates(file: &syn::File, violations: &mut Vec<String>) {
             };
             assert!(gates.insert(name.clone()), "duplicate {name}");
             let expected = format!("whereE::{field}:concord::call::{gate}");
-            let actual = block
-                .generics
-                .where_clause
-                .as_ref()
-                .map_or(String::new(), |clause| {
-                    canonical(clause).trim_end_matches(',').to_string()
-                });
+            let gated = if trait_name.is_some() {
+                &block.generics
+            } else {
+                &method.sig.generics
+            };
+            let actual = gated.where_clause.as_ref().map_or(String::new(), |clause| {
+                canonical(clause).trim_end_matches(',').to_string()
+            });
             let expected_parameter = owner.split_once("::").map_or_else(
                 || "Endpoint".into(),
                 |(root, _)| format!("{root}::Endpoint"),
@@ -112,17 +132,17 @@ fn check_impl_gates(file: &syn::File, violations: &mut Vec<String>) {
                             && parameter.default.is_none()
                             && canonical(&parameter.bounds) == expected_parameter
                     });
-            if actual != expected
-                || !correct_parameter
-                || method.sig.generics.where_clause.is_some()
-                || !method.sig.generics.params.is_empty()
-            {
-                violations.push(format!("{module} {owner}::{name} must be gated on its impl by {expected}; got {actual} and {}", canonical(&method.sig.generics)));
+            if actual != expected || !correct_parameter || !method.sig.generics.params.is_empty() {
+                violations.push(format!(
+                    "{module} {owner}::{name} must be gated by {expected}; got {actual} and {}",
+                    canonical(&method.sig.generics)
+                ));
             }
         }
     }
     let expected = [
         "into_future",
+        "poll",
         "pages",
         "send_if_none_match",
         "__prepare_if_none_match",

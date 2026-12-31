@@ -126,7 +126,7 @@ fn only_a_factory_returns_a_call() -> io::Result<()> {
         "endpoint_type_as_parameter",
         "fn old(_: gate::Plain) {} fn probe() { old(Gate::new().plain(1)); }",
         "error[E0308]",
-        "Call<Plain>",
+        "Call<Plain,",
     )?;
     Ok(())
 }
@@ -139,25 +139,25 @@ fn only_the_description_grants_call_capabilities() -> io::Result<()> {
             "await_paged",
             "async fn probe() { let _ = Gate::new().paged().await; }",
             "error[E0277]",
-            "remove the `.await`",
+            "a paged call cannot be awaited directly",
         ),
         (
             "page_unpaged",
             "fn probe() { let _ = Gate::new().plain(1).pages(); }",
-            "error[E0599]",
-            "NoPaginate: DeclaresPaginate",
+            "error[E0277]",
+            "this call has no pager",
         ),
         (
             "conditional_post",
             r#"fn probe() { let _ = Gate::new().post().send_if_none_match("\"v1\""); }"#,
-            "error[E0599]",
-            "Post: IsGetOrHead",
+            "error[E0277]",
+            "only a GET or HEAD",
         ),
         (
             "conditional_other",
             r#"fn probe() { let _ = Gate::new().delete().send_if_none_match("tag"); }"#,
-            "error[E0599]",
-            "NotGetOrHead: IsGetOrHead",
+            "error[E0277]",
+            "only a GET or HEAD",
         ),
         (
             "conditional_prepare_post",
@@ -199,13 +199,13 @@ fn only_the_description_grants_call_capabilities() -> io::Result<()> {
             "cross_slot_read",
             "fn probe(slot: impl concord::page::Slot<gate::Call<gate::Plain>, Value = u32>) { let _ = slot.get(&Gate::new().paged()); }",
             "error[E0308]",
-            "Call<Paged>",
+            "Call<Paged,",
         ),
         (
             "cross_slot_write",
             "fn probe(slot: impl concord::page::Slot<gate::Call<gate::Plain>, Value = u32>) { let _ = slot.set(Gate::new().paged(), 2); }",
             "error[E0308]",
-            "Call<Paged>",
+            "Call<Paged,",
         ),
         (
             "register_endpoint",
@@ -239,8 +239,8 @@ fn only_the_description_grants_call_capabilities() -> io::Result<()> {
         assert!(
             !output.status.success()
                 && text.contains("error[E0308]")
-                && text.contains("Call<Paged>")
-                && text.contains("Call<Plain>"),
+                && text.contains("Call<Paged,")
+                && text.contains("Call<Plain,"),
             "{name} must reject use of the concrete slot on Plain
 {text}"
         );
@@ -248,56 +248,8 @@ fn only_the_description_grants_call_capabilities() -> io::Result<()> {
     Ok(())
 }
 
-/// Awaiting a paged call: the message without the two parts of its `IntoFuture` hint that are
-/// expected, the location inside the macro invocation and the note that the error originates
-/// in the macro. The hint must be there, in either wording of the compiler ("is
-/// conditionally implemented" from Rust 1.97, "is implemented" before). Its header and the
-/// requirement it names stay in the text and are checked like the rest; the private names
-/// are checked on the message as the compiler printed it.
-fn without_impl_location(text: &str) -> String {
-    let headers = [
-        "help: the trait `IntoFuture` is conditionally implemented for",
-        "help: the trait `IntoFuture` is implemented for",
-    ];
-    let mut kept = Vec::new();
-    let mut lines = text.lines();
-    let mut found = false;
-    while let Some(line) = lines.next() {
-        kept.push(line.to_owned());
-        if !headers.iter().any(|header| line.starts_with(header)) {
-            continue;
-        }
-        found = true;
-        // The location: the `-->` line and the snippet of the invocation, up to the note.
-        for line in lines.by_ref() {
-            if line
-                .trim_start()
-                .starts_with("= note: this error originates in the macro")
-            {
-                break;
-            }
-            let snippet = line.trim_start().starts_with("-->")
-                || line.trim_start().starts_with("...")
-                || line
-                    .trim_start()
-                    .trim_start_matches(|c: char| c.is_ascii_digit())
-                    .trim_start()
-                    .starts_with('|');
-            if !snippet {
-                kept.push(line.to_owned());
-            } else if let Some((_, requirement)) =
-                line.split_once("unsatisfied requirement introduced here: ")
-            {
-                kept.push(format!("requirement: {requirement}"));
-            }
-        }
-    }
-    assert!(found, "no hint of the IntoFuture impl:\n{text}");
-    kept.join("\n")
-}
-
 #[test]
-fn rule_diagnostics_name_the_call_and_the_bound_at_the_call_site() -> io::Result<()> {
+fn rule_diagnostics_explain_the_remedy_at_the_call_site() -> io::Result<()> {
     let compiler = Compiler::new("rule_diagnostics")?;
     let mut violations = Vec::new();
     for (name, code, required) in [
@@ -306,39 +258,39 @@ fn rule_diagnostics_name_the_call_and_the_bound_at_the_call_site() -> io::Result
             "async fn probe() { let _ = Gate::new().paged().await; }",
             [
                 "error[E0277]",
-                "Call<Paged>",
-                "is not a future",
-                "remove the `.await`",
+                "a paged call cannot be awaited directly",
+                "this endpoint declares `paginate`",
+                "use `.send().await` for one page, or `.pages()` for all pages",
             ],
         ),
         (
             "page_unpaged",
             "fn probe() { let _ = Gate::new().plain(1).pages(); }",
             [
-                "error[E0599]",
-                "Call<Plain>",
-                "NoPaginate: DeclaresPaginate",
-                "pages",
+                "error[E0277]",
+                "this call has no pager",
+                "this endpoint does not declare `paginate`",
+                "use `.await` or `.send().await`",
             ],
         ),
         (
             "conditional_post",
             r#"fn probe() { let _ = Gate::new().post().send_if_none_match("tag"); }"#,
             [
-                "error[E0599]",
-                "Call<Post>",
-                "Post: IsGetOrHead",
-                "send_if_none_match",
+                "error[E0277]",
+                "this call cannot be sent with `If-None-Match`",
+                "only a GET or HEAD",
+                "use `.send().await`",
             ],
         ),
         (
             "conditional_other",
             r#"fn probe() { let _ = Gate::new().delete().send_if_none_match("tag"); }"#,
             [
-                "error[E0599]",
-                "Call<Delete>",
-                "NotGetOrHead: IsGetOrHead",
-                "send_if_none_match",
+                "error[E0277]",
+                "this call cannot be sent with `If-None-Match`",
+                "only a GET or HEAD",
+                "use `.send().await`",
             ],
         ),
     ] {
@@ -358,14 +310,7 @@ fn rule_diagnostics_name_the_call_and_the_bound_at_the_call_site() -> io::Result
                     "{name} ({context}) names a private item\n{printed}"
                 ));
             }
-            let text = if name == "await_paged" {
-                // Awaiting a paged call names the generic `IntoFuture` impl and its unmet bound
-                // in one hint, pointing into the description (the impl carries no
-                // `#[diagnostic::do_not_recommend]`): only its location is set aside.
-                without_impl_location(&printed)
-            } else {
-                printed
-            };
+            let text = printed;
             let expected_line = declaration.bytes().filter(|byte| *byte == b'\n').count() + 2;
             let primary = text
                 .lines()
@@ -378,7 +323,6 @@ fn rule_diagnostics_name_the_call_and_the_bound_at_the_call_site() -> io::Result
             if output.status.success()
                 || !missing.is_empty()
                 || text.contains("__")
-                || text.contains("originates in the macro")
                 || text.lines().any(|line| line.contains("| / concord::api!"))
                 || !primary.is_some_and(|line| line.contains(&format!(".rs:{expected_line}:")))
             {
@@ -426,7 +370,11 @@ fn discarded_calls_give_the_text_for_each_operation() -> io::Result<()> {
             "Gate::new().paged().with_timeout(Duration::from_secs(1));",
             GENERAL,
         ),
-        ("clone_call", "Gate::new().plain(1).clone();", GENERAL),
+        (
+            "clone_call",
+            "Gate::new().plain(1).clone();",
+            "cloning is often expensive and is not expected to have side effects",
+        ),
     ] {
         let output = compiler.compile(
             name,
@@ -439,13 +387,30 @@ fn discarded_calls_give_the_text_for_each_operation() -> io::Result<()> {
             line == format!("= note: {expected}") || line == format!("= help: {expected}")
         });
         if output.status.success()
-            || !text.contains("that must be used")
+            || text.matches("that must be used").count() != 1
             || !found
             || (expected == GENERAL && text.contains(PAGED))
         {
             failures.push(format!("{name}: expected {expected}\n{text}"));
         }
     }
+    let config = compiler.compile(
+        "unused_configuration",
+        r#"#![deny(unused_must_use)]
+        concord::api! {
+            client Config {
+                base "https://settings.test";
+                scope group(limit?: u32) { query { limit; } GET list(); }
+            }
+        }
+        fn probe() {
+            Config::new().with_base("https://other.test");
+            Config::new().group().limit(2);
+        }"#,
+        false,
+    )?;
+    let text = stderr(&config);
+    assert_eq!(text.matches("that must be used").count(), 2, "{text}");
     let awaited = compiler.compile(
         "awaited",
         "#![deny(unused_must_use)]\nuse client::Gate;\nasync fn probe() { Gate::new().paged().await; }",
@@ -453,7 +418,7 @@ fn discarded_calls_give_the_text_for_each_operation() -> io::Result<()> {
     )?;
     let text = stderr(&awaited);
     if awaited.status.success()
-        || !text.contains("is not a future")
+        || !text.contains("a paged call cannot be awaited directly")
         || text.contains(GENERAL)
         || text.contains(PAGED)
     {
@@ -771,5 +736,45 @@ fn secret_crossing_base_diagnostic_and_span() -> io::Result<()> {
                 .is_some_and(|m| m.contains("declare this entry again with `override`"))
         });
     assert!(has_override_note, "missing override guidance note: {error}");
+    Ok(())
+}
+
+#[test]
+fn renamed_facade_compiles_and_documents_without_the_default_extern() -> io::Result<()> {
+    let compiler = Compiler::new("rename")?;
+    let path = compiler.directory.join("rename.rs");
+    fs::write(
+        &path,
+        r#"
+        http_api::api! {
+            pub client Renamed {
+                crate http_api;
+                base "https://rename.test";
+                read http_api::Json;
+                pub(crate) scope admin { pub(crate) GET audit(); }
+                GET records(id: u32) -> u32 { path "{id}"; }
+            }
+        }
+        pub async fn run() -> renamed::Result<u32> {
+            let client = Renamed::new();
+            let _ = client.admin().audit();
+            client.records(42).await
+        }
+    "#,
+    )?;
+    for (tool, default) in [("RUSTC", "rustc"), ("RUSTDOC", "rustdoc")] {
+        let mut command = Command::new(std::env::var_os(tool).unwrap_or_else(|| default.into()));
+        facade::Facade::get().link_as(&mut command, "http_api");
+        let output = command
+            .args(["--edition=2021", "--crate-type=rlib", "-Dwarnings", "-o"])
+            .arg(compiler.directory.join(if tool == "RUSTC" {
+                "librename.rlib"
+            } else {
+                "docs"
+            }))
+            .arg(&path)
+            .output()?;
+        assert!(output.status.success(), "{}", stderr(&output));
+    }
     Ok(())
 }

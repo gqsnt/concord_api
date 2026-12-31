@@ -1,11 +1,11 @@
-error[E0277]: the trait bound `std::result::Result<Option<api::Call<Get>>, LocalError>: concord_core::page::sealed::Sealed<api::Call<Get>>` is not satisfied
+error[E0277]: the trait bound `std::result::Result<Option<api::Call<Get, concord::call::NoPaginate>>, LocalError>: concord_core::page::sealed::Sealed<api::Call<Get, concord::call::NoPaginate>>` is not satisfied
   --> tests/ui/rustc/calls/implement_into_next.rs:11:45
    |
 11 | impl concord::page::IntoNext<Generated> for Result<Option<Generated>, LocalError> {
    |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
-help: the trait `concord_core::page::sealed::Sealed<api::Call<Get>>` is not implemented for `Result<Option<Call<Get>>, LocalError>`
-      but it is implemented for `Result<Option<Call<Get>>, Fail<()>>`
+help: the trait `concord_core::page::sealed::Sealed<api::Call<Get, concord::call::NoPaginate>>` is not implemented for `Result<Option<Call<Get, NoPaginate>>, LocalError>`
+      but it is implemented for `Result<Option<Call<Get, NoPaginate>>, Fail<()>>`
   --> $WORKSPACE/concord-core/src/page.rs
    |
    |     impl<C: Call> Sealed<C> for Result<Option<C>, Fail<C::Problem>> {}

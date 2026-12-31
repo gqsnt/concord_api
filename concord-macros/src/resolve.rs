@@ -28,6 +28,7 @@ struct State<'a> {
     header_positions: BTreeMap<String, usize>,
     sequence: usize,
     reader: Option<Line<'a, syn::Expr>>,
+    exhaustive: bool,
     arms: Vec<Line<'a, Arm>>,
     clock: Option<Line<'a, syn::Expr>>,
     problem: Option<Line<'a, Statement>>,
@@ -113,7 +114,14 @@ pub(crate) fn resolve<'a>(client: &'a Client, diagnostics: &mut Diagnostics) -> 
                 #[cfg(test)]
                 inspect(Inspection::Index);
                 input_names
-                    .entry(input.input.name.to_string())
+                    .entry(
+                        input
+                            .input
+                            .name
+                            .to_string()
+                            .trim_start_matches("r#")
+                            .to_owned(),
+                    )
                     .or_insert_with(|| input.clone());
             }
             if let Some(signature) = &node.signature {
@@ -181,7 +189,9 @@ pub(crate) fn resolve<'a>(client: &'a Client, diagnostics: &mut Diagnostics) -> 
                         let input_name = input.input.name.to_string();
                         #[cfg(test)]
                         inspect(Inspection::SpreadInput);
-                        let first = match input_names.entry(input_name) {
+                        let first = match input_names
+                            .entry(input_name.trim_start_matches("r#").to_owned())
+                        {
                             Entry::Occupied(slot) => slot.into_mut(),
                             Entry::Vacant(slot) => {
                                 slot.insert(input.clone());
@@ -434,15 +444,18 @@ pub(crate) fn resolve<'a>(client: &'a Client, diagnostics: &mut Diagnostics) -> 
                         });
                     }
                 }
-                StatementKind::Status(arms) if !arms.parse_failed => resolve_arms(
-                    arms,
-                    line,
-                    &mut local_arms,
-                    &mut state.arms,
-                    &inherited_arms,
-                    &edited_exacts,
-                    diagnostics,
-                ),
+                StatementKind::Status(arms) if !arms.parse_failed => {
+                    state.exhaustive |= arms.exhaustive;
+                    resolve_arms(
+                        arms,
+                        line,
+                        &mut local_arms,
+                        &mut state.arms,
+                        &inherited_arms,
+                        &edited_exacts,
+                        diagnostics,
+                    );
+                }
                 StatementKind::Problem { ty, read } => {
                     state.problem = Some(line.clone());
                     state.problem_reader = read
@@ -519,6 +532,7 @@ pub(crate) fn resolve<'a>(client: &'a Client, diagnostics: &mut Diagnostics) -> 
                     headers,
                     body,
                     reader: state.reader.clone(),
+                    exhaustive: state.exhaustive,
                     arms: state.arms.clone(),
                     problem: state.problem.clone(),
                     problem_reader: state.problem_reader.clone(),
@@ -905,12 +919,16 @@ fn resolve_arms<'a>(
 }
 
 fn arm_move_safe(arm: &Line<'_, Arm>) -> bool {
-    !arm.value.expression.as_ref().is_some_and(|expr| {
-        arm.origin
-            .locals
-            .iter()
-            .any(|input| crate::name::expression_uses(expr, &input.input.name.to_string()))
-    })
+    !arm.value
+        .reader
+        .iter()
+        .chain(&arm.value.expression)
+        .any(|expr| {
+            arm.origin
+                .locals
+                .iter()
+                .any(|input| crate::name::expression_uses(expr, &input.input.name.to_string()))
+        })
 }
 
 fn endpoint_checks(endpoint: &flat::Endpoint<'_>, head: bool, diagnostics: &mut Diagnostics) {
@@ -958,7 +976,8 @@ fn endpoint_checks(endpoint: &flat::Endpoint<'_>, head: bool, diagnostics: &mut 
                 } else {
                     quote!(Some(#expr))
                 };
-                let replacement = Written::new(quote!(#key #fields => #expression));
+                let reader = arm.value.reader.as_ref().map(|r| quote!(read #r));
+                let replacement = Written::new(quote!(#key #reader #fields => #expression));
                 let message = if endpoint.wrapper == Some(flat::Wrapper::Result) {
                     diag::result_arm(&key.to_string(), &replacement, arm.origin.span)
                 } else {
@@ -982,23 +1001,18 @@ fn endpoint_checks(endpoint: &flat::Endpoint<'_>, head: bool, diagnostics: &mut 
                     diagnostics.raise_spanned(quote!(#arrow), message);
                 }
             }
-            if !head && endpoint.reader.is_none() && !endpoint.tainted {
+            if !head && arm.value.reader.is_none() && endpoint.reader.is_none() && !endpoint.tainted
+            {
                 missing_reader(field.name.span(), diagnostics);
             }
         }
     }
-    let success_covered = (200..300).all(|n| {
-        endpoint.arms.iter().any(|a| {
-            flat::status(&a.value.key).is_some_and(|(key, class)| {
-                if class {
-                    n / 100 == key / 100
-                } else {
-                    n == key
-                }
-            })
-        })
-    });
-    if !head && !success_covered && endpoint.reader.is_none() && !endpoint.tainted {
+    if !head
+        && !endpoint.exhaustive
+        && !flat::success_covered(endpoint)
+        && endpoint.reader.is_none()
+        && !endpoint.tainted
+    {
         if let Some(output) = &endpoint.node.output {
             let arrow = &output.arrow;
             let ty = &output.ty;
