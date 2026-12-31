@@ -699,8 +699,9 @@ impl Rotating {
     ///
     /// ```no_run
     /// fn configure(auth: concord::auth::Rotating) -> concord::auth::Rotating {
-    ///     // This provider accepts a replaced refresh token for one more minute.
-    ///     auth.reuse_within(std::time::Duration::from_secs(60))
+    ///     // This provider accepts a replaced refresh token for one more minute, and the token
+    ///     // client gives up after 5 seconds, its retries included.
+    ///     auth.reuse_within(std::time::Duration::from_secs(55))
     /// }
     /// ```
     #[must_use = "attach the configured credential as middleware"]

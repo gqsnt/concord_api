@@ -159,6 +159,8 @@ These rules are Concord's, for the redirects that reach it:
   description instead.
 - A `reqwest::Client` that you pass as the transport follows redirects by itself, under its own
   rules, unless you build it with `redirect(reqwest::redirect::Policy::none())`.
+- A [`Transport`](crate::Transport) of your own receives the redirected request without those
+  headers, and answers for whatever it adds to it.
 
 # Rate limits
 

@@ -1149,15 +1149,17 @@ impl Renewed {
         if version.token.remaining() > state.policy.margin {
             return (None, Retired::default());
         }
-        let running = !state.is_stale()
-            && state
-                .flight
-                .as_ref()
-                .is_some_and(|flight| flight.upgrade().is_some());
-        if !running
-            && state
-                .quiet_until
-                .is_some_and(|until| Instant::now() < until)
+        // Not dropped here, under the lock: it may be the last handle of that renewal.
+        let running = match &state.flight {
+            Some(flight) if !state.is_stale() => flight.upgrade(),
+            _ => None,
+        };
+        if running.is_some() {
+            return (running, Retired::default());
+        }
+        if state
+            .quiet_until
+            .is_some_and(|until| Instant::now() < until)
         {
             return (None, Retired::default());
         }

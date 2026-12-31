@@ -637,12 +637,12 @@ where
         run.clear();
         // The record of this attempt's sends: the engine owns it, `next` borrows it, and the
         // attempt's `TryInfo` holds a clone.
-        let record = Arc::new(Sends::default());
+        let own = run.at_attempt();
+        let record = Arc::new(Sends::of_attempt(own.clone()));
         let next = crate::Next {
             sends: Some(&record),
             ..next
         };
-        let own = run.at_attempt();
         let info = TryInfo::for_run(own.clone(), n, record.clone()).__for_method(&method);
         let result = if let Some(observed) = &control {
             let mut info = info;

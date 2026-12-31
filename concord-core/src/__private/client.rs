@@ -383,7 +383,9 @@ impl<P> Options<P> {
                     .path()
                     .strip_prefix(bare(base).as_str())
                     .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-                && bare(base).starts_with(bare(&from).as_str());
+                // And a first page that was given under the own base is a saved position.
+                && (self.answered_from.is_none()
+                    || bare(base).starts_with(bare(&from).as_str()));
             if let Some(rest) = rest.filter(|_| url.origin() == from.origin() && !is_own) {
                 let mut own = base.clone();
                 own.set_path(&format!("{}{rest}", bare(base)));

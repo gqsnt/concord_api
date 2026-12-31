@@ -310,6 +310,10 @@ impl<'a> Next<'a> {
         mut info: TryInfo,
     ) -> Result<reqwest::Response, TransportError> {
         let Some(run) = info.run().cloned() else {
+            // A middleware passed a `TryInfo` of its own: the attempt still has its clocks.
+            if let Some(clock) = self.sends.and_then(|record| record.over()) {
+                return Err(TransportError::clock(clock));
+            }
             return self.transport.send(request, info).await;
         };
         let own = self.transport.redirects();

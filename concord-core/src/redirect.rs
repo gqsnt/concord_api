@@ -117,6 +117,9 @@ pub(crate) fn adds_its_own(client: &reqwest::Client) -> bool {
 }
 
 /// Reads `"name": "value", …}` as `HeaderMap` prints it. A sensitive value has no quotes.
+///
+/// A quote inside a value is printed after a backslash, and a backslash is printed as it is, so
+/// a text with one can be read in two ways: any backslash counts as something unknown.
 fn names_only_kept_headers(mut text: &str) -> bool {
     if text.starts_with('}') {
         return true;
@@ -128,28 +131,15 @@ fn names_only_kept_headers(mut text: &str) -> bool {
         else {
             return false;
         };
-        if !KEPT_ACROSS_ORIGINS.iter().any(|kept| kept == name) {
-            return false;
-        }
-        // The value ends at the first quote that no backslash escapes.
-        let mut escaped = false;
-        let Some(end) = rest.find(|c| match c {
-            _ if escaped => {
-                escaped = false;
-                false
-            }
-            '\\' => {
-                escaped = true;
-                false
-            }
-            c => c == '"',
-        }) else {
+        let Some((value, rest)) = rest.split_once('"') else {
             return false;
         };
-        let after = rest.get(end..).unwrap_or_default();
-        match after.strip_prefix("\", ") {
+        if value.contains('\\') || !KEPT_ACROSS_ORIGINS.iter().any(|kept| kept == name) {
+            return false;
+        }
+        match rest.strip_prefix(", ") {
             Some(next) => text = next,
-            None => return after.starts_with("\"}"),
+            None => return rest.starts_with('}'),
         }
     }
 }
@@ -230,7 +220,7 @@ mod tests {
                 .unwrap()
         };
         assert!(!adds_its_own(&reqwest::Client::new()));
-        let agent = reqwest::Client::builder().user_agent("a \"b\" \\ {c}, d");
+        let agent = reqwest::Client::builder().user_agent("a/1 (b; {c}, d)");
         assert!(!adds_its_own(&agent.build().unwrap()));
         assert!(!adds_its_own(&with(&[
             ("accept", "text/plain", false),
@@ -243,6 +233,9 @@ mod tests {
             &[("cookie", "a=b", false)],
             &[("user-agent", "secret", true)],
             &[("accept", "a\", \"b", false), ("x-own", "1", false)],
+            // `http` escapes a quote, and leaves a backslash as it is.
+            &[("accept", "a\\\"}", false), ("x-own", "1", false)],
+            &[("accept", "a\\", false), ("x-own", "1", false)],
             &[("accept", "default_headers: {}", false)],
         ] {
             assert!(adds_its_own(&with(entries)), "{entries:?}");

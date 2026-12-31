@@ -41,8 +41,9 @@ have done.
 
 - Settings of a client and of a call: `with_attempt_timeout`, and `with_redirects`, which follows
   redirects without giving another origin credentials, a body or headers of your own.
-  `Http::follow_redirects` does the same for a transport. A `reqwest` client that has default
-  headers or cookies of its own does not leave the origin.
+  `Http::follow_redirects` does the same for a transport. A redirect that Concord follows does
+  not leave the origin when the `reqwest` client has default headers or cookies of its own. A
+  `reqwest::Client` passed as the transport needs `Policy::none()` to leave redirects to Concord.
 - `Retry::backoff` with `Jitter`, `Retry::when_exactly` for a rule whose wait is not randomized, and
   `Tried::earlier`.
 - `auth::replay_after_401`, which covers a `POST`; `Renewed::driver`, a future that finishes a renewal

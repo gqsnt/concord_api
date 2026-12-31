@@ -228,9 +228,11 @@ impl<C: Call, F> Machine<C, F> {
 
     /// Whether the whole list ran out of time. Wakes the task when it does.
     fn late(&mut self, cx: &mut Context<'_>) -> bool {
-        self.deadline
-            .as_mut()
-            .is_some_and(|deadline| deadline.as_mut().poll(cx).is_ready())
+        self.deadline.as_mut().is_some_and(|deadline| {
+            // The timer rounds up to its next tick: the clock itself decides.
+            deadline.deadline() <= tokio::time::Instant::now()
+                || deadline.as_mut().poll(cx).is_ready()
+        })
     }
 }
 
@@ -245,6 +247,14 @@ where
     }
 
     fn next_url(&self) -> Option<reqwest::Url> {
+        // A relative link is resolved against the last page, which may be another client's.
+        let mut last = self
+            .last
+            .iter()
+            .filter_map(|last| last.sent.secrets.url.as_ref());
+        if last.any(SecretUrl::outside_of_the_query) {
+            return None;
+        }
         match &self.state {
             State::Ready(call) => match &self.limits.links_from {
                 Some(base) => call.clone().links_from(base.clone()).public_url(),
@@ -429,6 +439,13 @@ pub struct SecretUrl {
     pub path: Vec<std::ops::Range<usize>>,
     /// The path held a secret, and another path replaced it: its place there is unknown.
     pub path_lost: bool,
+}
+
+impl SecretUrl {
+    /// Whether the host or the path holds a secret, or may.
+    pub(super) fn outside_of_the_query(&self) -> bool {
+        !self.host.is_empty() || !self.path.is_empty() || self.path_lost
+    }
 }
 
 /// The URL without its fragment and without the query pairs that these keys name.

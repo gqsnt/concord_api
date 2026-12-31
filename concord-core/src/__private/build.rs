@@ -321,7 +321,7 @@ impl Draft {
             .finish_prepared::<P>(core, options, endpoint, false)
             .ok()?;
         let marks = secrets.url?;
-        (marks.host.is_empty() && marks.path.is_empty() && !marks.path_lost)
+        (!marks.outside_of_the_query())
             .then(|| super::page::url_without_secrets(request.url(), &secrets.query))
     }
 

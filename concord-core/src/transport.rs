@@ -444,9 +444,23 @@ pub struct TryInfo {
 pub(crate) struct Sends {
     started: AtomicU32,
     unsent: AtomicU32,
+    // The clocks of the attempt, for a send whose `TryInfo` has none.
+    run: Option<crate::__private::Run>,
 }
 
 impl Sends {
+    pub(crate) fn of_attempt(run: crate::__private::Run) -> Sends {
+        Sends {
+            run: Some(run),
+            ..Sends::default()
+        }
+    }
+
+    /// The clock that forbids another send of this attempt.
+    pub(crate) fn over(&self) -> Option<crate::answer::BodyTimeout> {
+        self.run.as_ref().and_then(crate::__private::Run::over)
+    }
+
     fn add(count: &AtomicU32) {
         // Saturating: a count that reached the maximum never compares equal below.
         let mut now = count.load(Ordering::SeqCst);

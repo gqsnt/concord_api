@@ -18,16 +18,13 @@ type Cause = Box<dyn std::error::Error + Send + Sync>;
 pub(super) fn clocked(response: reqwest::Response, run: Run, n: u32) -> reqwest::Response {
     let url = response.url().clone();
     let status = response.status();
-    // Made here, inside the runtime of the call: the body may be polled outside of any, where
-    // a timer can be moved but not made.
-    let timer = Box::pin(tokio::time::sleep_until(Instant::now()));
     crate::transport::rebuilt(response, url, move |body| {
         reqwest::Body::wrap(Clocked {
             body: Some(body),
             run,
             n,
             status,
-            timer,
+            timer: Box::pin(None),
             waiting: None,
         })
     })
@@ -39,9 +36,9 @@ struct Clocked {
     run: Run,
     n: u32,
     status: http::StatusCode,
-    timer: Pin<Box<Sleep>>,
-    // The clock that `timer` stands for, while a read waits.
-    waiting: Option<BodyTimeout>,
+    timer: Pin<Box<Option<Sleep>>>,
+    // When the read that waits must end, and by which clock.
+    waiting: Option<(Instant, BodyTimeout)>,
 }
 
 impl Clocked {
@@ -78,20 +75,28 @@ impl Body for Clocked {
             this.waiting = None;
             return Poll::Ready(frame.map(|frame| frame.map_err(Cause::from)));
         }
-        let timeout = match this.waiting {
-            Some(timeout) => timeout,
+        let (end, timeout) = match this.waiting {
+            Some(waiting) => waiting,
             None => {
                 let (end, timeout) = this.run.next_end();
                 let Some(end) = end else {
                     return Poll::Pending;
                 };
-                this.timer.as_mut().reset(end);
-                this.waiting = Some(timeout);
-                timeout
+                *this.waiting.insert((end, timeout))
             }
         };
-        if this.timer.as_mut().poll(cx).is_pending() {
-            return Poll::Pending;
+        if Instant::now() < end {
+            // The body may be read in another runtime than its call, which may be gone, or in
+            // none. A timer belongs to one, and panics without it: make it anew each time, where
+            // there is one. Elsewhere, the clock is looked at whenever the read is polled.
+            if tokio::runtime::Handle::try_current().is_err() {
+                return Poll::Pending;
+            }
+            this.timer.set(Some(tokio::time::sleep_until(end)));
+            let timer = this.timer.as_mut().as_pin_mut();
+            if timer.is_some_and(|timer| timer.poll(cx).is_pending()) {
+                return Poll::Pending;
+            }
         }
         Poll::Ready(Some(Err(this.ended(timeout))))
     }

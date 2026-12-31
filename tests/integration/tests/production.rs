@@ -53,6 +53,20 @@ concord::api! {
     }
 }
 
+concord::api! {
+    pub client Prefixed(key: Secret) {
+        base "https://api.test/v1/{key}";
+        GET items() -> Vec<u32> {
+            path "items";
+            read Json;
+            paginate |_, _| {
+                let other = Prefixed::new("x").with_base("https://api.test/v1");
+                Some(other.items().at_url("next"))
+            };
+        }
+    }
+}
+
 const TOKEN: &str = "s3cr3t";
 
 fn secs(n: u64) -> Duration {
@@ -205,7 +219,7 @@ async fn the_default_headers_of_a_client_never_reach_another_origin() {
     for engine in [false, true] {
         from();
         other.on("GET", "/zip").reply(200).body("PK");
-        let http = Http::with(|builder| builder.no_proxy().user_agent("agent \"1\"")).unwrap();
+        let http = Http::with(|builder| builder.no_proxy().user_agent("agent/1")).unwrap();
         let client = if engine {
             files().with_transport(http).with_redirects(1)
         } else {
@@ -214,7 +228,7 @@ async fn the_default_headers_of_a_client_never_reach_another_origin() {
         assert_eq!(client.whole("me").await.unwrap(), "PK");
     }
     for sent in other.requests() {
-        assert_eq!(sent.header("user-agent"), Some("agent \"1\""));
+        assert_eq!(sent.header("user-agent"), Some("agent/1"));
         assert_eq!(sent.header("authorization"), None);
     }
 }
@@ -355,6 +369,60 @@ async fn an_attempt_that_times_out_after_its_head_leaves_its_status_in_the_histo
     assert_eq!((error.tries(), error.status()), (2, None));
     let previous = error.previous_status().map(|status| status.as_u16());
     assert_eq!(previous, Some(206));
+}
+
+/// Middleware that blocks past the end of the attempt, and passes on a `TryInfo` of its own.
+#[tokio::test]
+async fn a_try_info_without_clocks_does_not_outlive_the_attempt() {
+    struct Blocks;
+    impl Middleware for Blocks {
+        async fn handle(
+            &self,
+            request: Request,
+            info: TryInfo,
+            next: Next<'_>,
+        ) -> Result<Response, TransportError> {
+            std::thread::sleep(Duration::from_millis(60));
+            let info = TryInfo::new(info.endpoint(), info.number());
+            next.send(request, info).await
+        }
+    }
+    let script = Script::new();
+    script.ok_text("late");
+    let client = files(&script).with_middleware(Blocks);
+    let call = client
+        .whole("me")
+        .with_attempt_timeout(Duration::from_millis(20));
+    assert!(call.await.unwrap_err().is_timeout());
+    assert_eq!(script.request_count(), 0);
+}
+
+#[test]
+fn a_raw_body_outlives_the_runtime_of_its_call() {
+    let runtime = || {
+        let mut builder = tokio::runtime::Builder::new_current_thread();
+        builder.enable_all().start_paused(true).build().unwrap()
+    };
+    let pieces = futures_util::StreamExt::chain(
+        futures_util::stream::iter([Ok::<_, std::io::Error>("a")]),
+        futures_util::stream::pending(),
+    );
+    let body = Mutex::new(Some(concord::reqwest::Body::wrap_stream(pieces)));
+    let stalls =
+        concord::fake(move |_| Ok(concord::reply(200, body.lock().unwrap().take().unwrap())));
+    let client = Files::new(TOKEN).with_transport(stalls);
+    let first = runtime();
+    let call = client.whole("me").with_idle_timeout(secs(5));
+    let mut raw = first.block_on(call.send_raw()).unwrap();
+    first.block_on(async {
+        assert!(raw.chunk().await.unwrap().is_some());
+        // A read that waits, so that a timer of this runtime exists.
+        let waits = tokio::time::timeout(secs(1), raw.chunk()).await;
+        assert!(waits.is_err());
+    });
+    drop(first);
+    let error = runtime().block_on(raw.chunk()).unwrap_err();
+    assert!(error.is_timeout(), "{error:?}");
 }
 
 #[test]
@@ -718,6 +786,17 @@ async fn a_link_that_is_under_the_own_base_already_is_left_alone() {
     let sent = script.requests();
     assert_eq!(sent[1].url().as_str(), "https://api.test/v1/numbers?page=2");
     assert_eq!(sent[2].url().as_str(), "https://api.test/v1/numbers?page=3");
+
+    // A saved position is under the own base, also when it looks like a link of the API.
+    page(&script, "[1]", None);
+    let saved = "https://api.test/v1/numbers";
+    let call = files(&script).with_base("https://api.test").numbers();
+    let mut pages = call
+        .at_url(saved)
+        .pages()
+        .with_links_from("https://api.test/v1");
+    pages.try_next().await.unwrap();
+    assert_eq!(script.requests()[3].url().as_str(), saved);
 }
 
 #[tokio::test(start_paused = true)]
@@ -732,6 +811,13 @@ async fn a_position_whose_path_may_hold_a_secret_is_not_shown() {
     assert!(pages.next_url().is_none());
     pages.try_next().await.unwrap();
     assert_eq!(script.requests()[1].path(), "/v1/hidden/PRIVATE/2");
+
+    // The link is relative to the page that arrived, whatever call the pager makes of it.
+    page(&script, "[1]", None);
+    let client = Prefixed::new("PRIVATE").with_transport(script.clone());
+    let mut pages = client.items().pages();
+    pages.try_next().await.unwrap();
+    assert!(pages.next_url().is_none());
 }
 
 #[tokio::test(start_paused = true)]
