@@ -62,7 +62,9 @@ What this shows:
   of that wait, the response's `Retry-After`, and a random delay of up to 1 s before attempt 2,
   2 s before attempt 3, then 4, 8, … at most 60 s, also after `none()`. A rule that asks for at
   least that much, as this one does, gets exactly its wait; a rule that asks for 1 s each time
-  waits between 1 and 2 s before attempt 3. A wait over 60 s, or one that would end after the
+  waits between 1 and 2 s before attempt 3. A rule given to `when_exactly` instead gets its wait,
+  or the response's `Retry-After` when that is longer, with no random delay, and `backoff` changes
+  the random delay of every other retry. A wait over 60 s, or one that would end after the
   call's `timeout`, means no further attempt.
 - **The method decides first.** A rule sees the failure, not the method: a `POST` without
   `idempotent;`, or any endpoint with `idempotent false;`, is never retried, whatever a rule

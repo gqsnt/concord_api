@@ -101,11 +101,57 @@ When most lists page alike, put the inputs and the `paginate` line in a
 A loop over pages ends early only if the API said it was over:
 
 - A page that announces more items and gives no way to reach them is an error, not the end.
-- A next page that would be the request just sent is an error, not an endless loop.
+- A next page that would repeat one of the last requests of the walk is an error, not an endless
+  loop: also when page A leads to B and B back to A.
 - A next page on another origin is refused before anything is sent there, so a response cannot
   steer your credentials to another host.
 
 The page that arrived is always delivered first.
+
+For a list that you do not trust to end, [`with_max_pages`](crate::Pages::with_max_pages) and
+[`with_total_timeout`](crate::Pages::with_total_timeout) make a walk that goes on too long an error.
+
+# Gateways and checkpoints
+
+Behind a gateway, an API still writes links to itself, and they would be refused. Name the base
+that those links use, and each is requested at the same place under your own base:
+
+```rust
+use concord::{by_link, fake, reply_with, Json};
+
+concord::api! {
+    pub client Github {
+        base "https://api.github.com";
+        read Json;
+        GET repos() -> Vec<u64> { path "user/repos"; paginate by_link(); }
+    }
+}
+
+# #[tokio::main(flavor = "current_thread")]
+# async fn main() -> github::Result<()> {
+let github = Github::new().with_base("https://gateway.example/github").with_transport(fake(|request| {
+    assert_eq!(request.url().path(), "/github/user/repos");
+    let next = r#"<https://api.github.com/user/repos?page=2>; rel="next""#;
+    Ok(match request.url().query() {
+        Some("page=2") => reply_with(200, &[], "[3]"),
+        _ => reply_with(200, &[("link", next)], "[1, 2]"),
+    })
+}));
+
+let mut pages = github.repos().pages().with_links_from("https://api.github.com");
+assert_eq!(pages.try_next().await?, Some(vec![1, 2]));
+
+// Where the walk stands. Save it, and go on from there later.
+use concord::page::Call as _; // for `at_url`
+let next = pages.next_url().unwrap();
+assert_eq!(next.as_str(), "https://gateway.example/github/user/repos?page=2");
+assert_eq!(pages.last_page().unwrap().number(), 1);
+
+let mut rest = github.repos().at_url(next.as_str()).pages();
+assert_eq!(rest.try_next().await?, Some(vec![3]));
+# Ok(())
+# }
+```
 
 # Your own rule
 

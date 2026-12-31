@@ -47,6 +47,8 @@ An option of the API keeps its own name. A setting of Concord starts with `with_
 |---|---|---|
 | `with_timeout(duration)` | client, call | Bounds the whole call: attempts, waits and reading the body. No limit by default. |
 | `with_idle_timeout(duration)` | client, call | Ends a call when no data moves for this long. 30 seconds by default. |
+| `with_attempt_timeout(duration)` | client, call | Bounds each attempt, so that a [retry](crate::guide::resilience) can follow a slow one. No limit by default. |
+| `with_redirects(max)` | client, call | Follows up to this many [redirects](crate::guide::resilience#redirects). None by default. |
 | `with_retry(policy)` | client, call | Turns [retries](crate::guide::resilience) on. Off by default. |
 | `with_middleware(layer)` | client | Adds a layer that every request passes through. |
 | `with_transport(transport)` | client | Replaces what sends the request. |
@@ -96,5 +98,6 @@ let github = Github::new().with_transport(http.clone()); // clients can share on
 # let _ = github; Ok(()) }
 ```
 
-The [`feature flags`](crate#feature-flags) decide what the builder can do: `gzip` and `deflate`
-make decompression available, `socks` a SOCKS proxy, and `rustls` is the default TLS stack.
+The [`feature flags`](crate#feature-flags) decide what the builder can do: `gzip`, `deflate`,
+`brotli` and `zstd` make decompression available, `cookies` a cookie store, `socks` a SOCKS proxy.
+`rustls` is the default TLS stack, and `native-tls` the one of the system.

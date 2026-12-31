@@ -65,6 +65,14 @@ script.assert_exhausted();
 # }
 ```
 
+When the order of the calls is not fixed, script by route: `script.on("GET", "/app/stars")` takes
+only that request, `.times(n)` or `.always()` takes several, and `.with_query`, `.with_header` and
+`.with_json` ask for more.
+
+A request that finds nothing scripted gets a `599`, and a line on stderr that names it and the
+closest attempts. Code under test may ignore that error, so `Script::new().strict()` fails the
+test for it when the script is dropped, and for anything scripted that was never used.
+
 A response can also arrive late (`.after`), pause between chunks (`.pause`), stall (`.stall`) or
 break off (`.cut`), and `script.never()` is a server that says nothing at all.
 
@@ -87,6 +95,10 @@ Github::new().with_transport(http).with_base(server.url()).ping().await?;
 assert_eq!(server.requests()[0].header("accept"), Some("*/*"));
 # Ok(()) }
 ```
+
+A server has the same conditions, `.times(n)`, `.always()` and `strict()`, and
+`requests[0].json::<T>()` reads a body. Printing a recorded request leaves out its body and the
+values that usually carry credentials; `full_debug()` prints everything.
 
 [`Script`]: https://docs.rs/concord-testkit/latest/concord_testkit/struct.Script.html
 [`Server`]: https://docs.rs/concord-testkit/latest/concord_testkit/struct.Server.html

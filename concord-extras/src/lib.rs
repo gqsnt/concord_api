@@ -8,7 +8,7 @@
 //! |---|---|---|
 //! | [`body`] | JSON, nested form and optional gzip and multipart writers | `concord_core::Body` |
 //! | [`read`] | `Json`, `Text`, `Binary`, `Stream`, `JsonLines`, `Sse` | `concord_core::Reader` |
-//! | `auth` (feature `auth`) | `Renewed`, `AccessToken`, `after_401` | `concord_core::Middleware` |
+//! | `auth` (feature `auth`) | `Renewed`, `AccessToken`, `after_401`, `replay_after_401` | `concord_core::Middleware` |
 //! | `auth` (feature `rotating`) | `Rotating`, `RotationDriver`, durable credential records | `concord_core::Middleware`, `Future` |
 //! | `sign` (feature `sign`) | `SigV4`, `Credentials`, `body_bytes`, `check_origin` | `concord_core::Middleware`, `reqwest::Request` |
 //! | `limit` (feature `limit`) | `Limit`, `Bucket`, `Window`, header learners | `concord_core::Middleware` |

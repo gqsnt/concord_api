@@ -16,6 +16,9 @@ let archive = github.archive("rust-lang", "rust").with_timeout(Duration::from_se
 # let _ = archive;
 ```
 
+`with_attempt_timeout` bounds each attempt instead: one that takes longer ends with a timeout, and
+the retry policy may start another while the call still has time.
+
 An endpoint that is silent on purpose, such as a long poll, says so in the description with
 `idle_timeout`, and its callers need not know.
 
@@ -37,6 +40,10 @@ three of these hold:
 2. **It may be repeated.** Its method is idempotent, or the description says `idempotent;`, or
    the policy knows that the API did not apply it.
 3. **It is worth it.** The network failed, or the status was `408`, `429`, `502`, `503` or `504`.
+
+The random wait suits a public API. For a service of your own with a budget of a few hundred
+milliseconds, choose it: `Retry::standard().backoff(base, cap, jitter)` with a
+[`Jitter`](crate::Jitter).
 
 So a `POST` is never repeated on a guess. Whether repeating is safe is a fact about the API, and
 belongs in the description:
@@ -102,6 +109,49 @@ assert_eq!(github.zen().await?, "Keep it logically awesome.");
 # }
 ```
 
+The wait of a `when` rule is a minimum, to which the random wait applies. Use
+[`when_exactly`](crate::Retry::when_exactly) for a rule whose own wait is the right one, even zero.
+
+# Redirects
+
+A `3xx` is a response: no redirect is followed, because one could send your credentials anywhere.
+GitHub answers a request for an archive with a redirect to another host, so allow it where it is
+expected:
+
+```rust
+use concord::{fake, reply, reply_with};
+
+concord::api! {
+    pub client Github(token: concord::Secret) {
+        base "https://api.github.com";
+        headers { "authorization" = "Bearer {token}"; }
+        GET zipball(owner: String, repo: String) -> concord::bytes::Bytes {
+            path "repos/{owner}/{repo}/zipball";
+            read concord::Binary;
+        }
+    }
+}
+
+# #[tokio::main(flavor = "current_thread")]
+# async fn main() -> github::Result<()> {
+let github = Github::new("ghp_example").with_transport(fake(|request| {
+    if request.url().host_str() == Some("api.github.com") {
+        let to = [("location", "https://codeload.github.com/me/app.zip")];
+        return Ok(reply_with(302, &to, ""));
+    }
+    assert!(!request.headers().contains_key("authorization")); // not for another origin
+    Ok(reply(200, "PK"))
+}));
+assert_eq!(github.zipball("me", "app").with_redirects(3).await?, "PK");
+# Ok(())
+# }
+```
+
+Another origin receives a `GET` or a `HEAD` only, without a body, credentials or any header other
+than those that choose a representation, such as `Accept`. `https` is never left for `http`. A
+redirect that is not followed is returned as the response. `with_redirects` is also a setting of
+the client, and [`Http::follow_redirects`](crate::Http::follow_redirects) one of the transport.
+
 # Rate limits
 
 Retrying reacts to a refusal. With the feature `limit`, [`Limit`](crate::limit::Limit) avoids it:
@@ -133,3 +183,41 @@ let github = Github::new().with_middleware(limit.clone()); // clones share one b
 Middleware runs on every attempt and every page. A caller's layers run first, then those of the
 description, then the transport, so a signature declared by the description covers what a caller
 added. A wait inside middleware does not count as silence, but does count towards the call timeout.
+
+# Logs and metrics
+
+Concord writes to [`tracing`](https://docs.rs/tracing) under the target `concord`, at the level
+`DEBUG`: a span `call` with a span `attempt` for each attempt, an event for each retry, and an
+event `call_end`. Their fields are the endpoint, the method, the path template, the status, the
+number of attempts and the kind of error. A template is the text of the description, such as
+`/repos/{owner}/{repo}`, so it makes a good label: it holds no value of the call.
+
+For metrics, middleware has the same names. [`TryInfo::path_template`]
+is known in `handle`, and [`on_call_end`](crate::Middleware::on_call_end) receives the final outcome
+of each call, including a response that arrived and could not be decoded:
+
+```rust
+use concord::middleware::CallEnd;
+use concord::reqwest::{Request, Response};
+use concord::transport::{TransportError, TryInfo};
+use concord::{Middleware, Next};
+
+struct Metrics;
+
+impl Middleware for Metrics {
+    async fn handle(&self, request: Request, info: TryInfo, next: Next<'_>)
+        -> Result<Response, TransportError>
+    {
+        next.send(request, info).await
+    }
+
+    fn on_call_end(&self, end: &CallEnd<'_>) {
+        let outcome = end.kind().map_or("ok".to_owned(), |kind| format!("{kind:?}"));
+        record(end.endpoint(), &outcome, end.attempts(), end.elapsed());
+    }
+}
+# fn record(_: &str, _: &str, _: u32, _: std::time::Duration) {}
+# fn main() {}
+```
+
+[`TryInfo::path_template`]: crate::transport::TryInfo::path_template

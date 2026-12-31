@@ -683,6 +683,8 @@ there is no `timeout`, `retry` or `override read` statement.
 | What | Where |
 |---|---|
 | A timeout for the whole call | `with_timeout(Duration)` on the client or on a call. No limit unless set. |
+| A timeout for each attempt | `with_attempt_timeout(Duration)` on the client or on a call. No limit unless set. |
+| Redirects | `with_redirects(max)` on the client or on a call. None is followed unless set, and another origin receives no credential. |
 | Retries | `with_retry(Retry::standard())` on the client or on a call. Off until set. A call's policy replaces the client's. An author who knows the API's own retry rule ships it as a function next to the description (`pub fn retry() -> github::Retry`), and the caller passes it: `with_retry(retry())`. See the documentation of `concord::Retry` for a worked example. |
 | The idle timeout | `with_idle_timeout(…)`; 30 seconds by default. The description's `idle_timeout` takes precedence over the client's, and the call's over both. |
 | Another server | `with_base(…)` on the client. |
@@ -720,11 +722,11 @@ For `pub client Github`, with a scope `issues` and an endpoint `get` in it:
 |---|---|
 | `Github` | The client: `Send + Sync + Clone + Debug`. Clones share the transport and the middleware. |
 | `Github::new(…)` | Takes the required inputs of the client, in order. |
-| `with_retry`, `with_timeout`, `with_idle_timeout`, `with_base`, `with_transport`, `with_middleware` | The client's settings. Each returns the changed client. |
+| `with_retry`, `with_timeout`, `with_idle_timeout`, `with_attempt_timeout`, `with_redirects`, `with_base`, `with_transport`, `with_middleware` | The client's settings. Each returns the changed client. |
 | `github.issues()` | A method for each child. A setter for each optional input of the client. |
 | `github::Issues` | The handle of the scope. |
 | `github::issues::Get` | The endpoint type. Its page shows the request, inputs, options and what a send returns. |
-| `github::Call<github::issues::Get>` | The value returned by `Issues::get`. `.await` (or `send()`) sends it; `send_full()`, `send_raw()`, `request()`, `into_request()`, `edit_request(…)`, `read_response(…)`, `with_retry`, `with_timeout`, `with_idle_timeout`; `send_if_none_match(etag)` on a `GET` or `HEAD`; with `paginate`, `pages()` and no `.await`. Calls are `Send + Sync + Clone`. |
+| `github::Call<github::issues::Get>` | The value returned by `Issues::get`. `.await` (or `send()`) sends it; `send_full()`, `send_raw()`, `request()`, `into_request()`, `edit_request(…)`, `read_response(…)`, `with_retry`, `with_timeout`, `with_idle_timeout`, `with_attempt_timeout`, `with_redirects`; `send_if_none_match(etag)` on a `GET` or `HEAD`; with `paginate`, `pages()` and no `.await`. Calls are `Send + Sync + Clone`. |
 | `github::Endpoint` | The client's sealed trait. Each endpoint type implements it, with the value of a successful send as `Value`. |
 | `github::Error` | `concord::Error<P>`, where `P` is the `problem` type (`()` without one). Every endpoint returns this error type. |
 | `github::Result<T>` | `Result<T, github::Error>`. |

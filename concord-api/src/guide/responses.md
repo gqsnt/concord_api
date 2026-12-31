@@ -144,7 +144,8 @@ assert_eq!(error.to_string(), "refused: status 403, in github.zen");
 
 Printing an error is safe in any log: it names the endpoint, the status and the place in the body
 that did not decode, never a URL, a credential or a value. [`details()`](crate::Error::details)
-is the version that shows everything, for when you decide to.
+is the version that shows the headers and the body, for when you decide to. It hides the value of
+headers that usually carry credentials.
 
 # Streams
 

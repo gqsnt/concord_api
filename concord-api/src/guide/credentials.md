@@ -40,8 +40,13 @@ A secret stays with the `base` it was written under. When a branch goes to anoth
 description does not compile until that branch writes the entry again or removes it. There is an
 example under [a second host](crate::guide::describing#a-second-host).
 
-What you print yourself is yours to guard: a raw `reqwest` request, `error.details()`, and
-the requests that the test kit records all show real values.
+What you print yourself is yours to guard. A raw `reqwest` request shows its URL and its headers.
+`error.details()` hides the headers that usually carry credentials, such as `set-cookie`, and shows
+the body.
+
+[`bearer`](crate::bearer), [`basic`](crate::basic) and [`api_key`](crate::api_key) write the usual
+header values. For a user name that comes from outside, [`try_basic`](crate::try_basic) refuses
+what HTTP Basic cannot carry, such as a colon.
 
 # A token that expires
 
@@ -98,11 +103,30 @@ let github = Github::new()
 
 The token goes only to the origin you name. `Renewed` never sends a request again by itself:
 [`after_401`](crate::auth::after_401) asks for the next attempt, under the usual
-[rules for retries](crate::guide::resilience).
+[rules for retries](crate::guide::resilience), once per call and whichever attempt got the `401`.
+Those rules keep a `POST` from being repeated. When the API checks the token before it does
+anything, [`replay_after_401`](crate::auth::replay_after_401) says so and covers a `POST` too:
+
+```rust
+use concord::{auth::replay_after_401, Retry};
+let retry = replay_after_401(Retry::<()>::standard());
+# let _ = retry;
+```
+
+Within `early_by`, the token that is still valid goes on being sent, and its renewal runs beside
+those requests. Only an expired token makes a call wait. A renewal that a call waits for ends with
+the last call that waits, so calls with a timeout shorter than the renewal would never see it
+finish. If yours are that short, run [`renewed.driver()`](crate::auth::Renewed::driver) in a
+task of your own: it finishes what a call began.
 
 When a server replaces the *refresh* token at each use, a lost response can lock you out. The
 feature `rotating` has [`Rotating`](crate::auth::Rotating), which saves each new pair in a store
-of yours before either token is used.
+of yours before either token is used. An identity server that cannot be reached costs nothing: a
+request that was never sent leaves the refresh token as it was, when the exchange maps its error
+with [`RenewalError::from_call`](crate::auth::RenewalError::from_call). After any other failure
+the token may have been used, and the account needs a new authorization, unless your provider
+documents that a replaced token stays valid for a while:
+[`reuse_within`](crate::auth::Rotating::reuse_within) allows that.
 
 # Signatures
 
