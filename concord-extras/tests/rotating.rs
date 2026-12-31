@@ -568,6 +568,115 @@ async fn failed_exchange_and_invalid_replacement_never_reuse_old_refresh() {
     }
 }
 
+/// The identity server answers `503` twice, then exchanges the token: within the grace, each
+/// call sends the same refresh token again, and the store keeps the marker meanwhile.
+#[tokio::test(start_paused = true)]
+async fn within_its_grace_a_refresh_token_is_exchanged_again() {
+    let rig = Rig::new(expired());
+    rig.tokens.answer(503).body("down");
+    rig.tokens.answer(503).body("down");
+    rig.issue("a1", "r1", 0);
+    rig.resource.answer(200).body("ok");
+    let (auth, driver) = rig.auth();
+    let api = rig.client(auth.reuse_within(sec(60)));
+    let task = tokio::spawn(driver);
+    for _ in 0..2 {
+        assert_renewal(&api.get().await.unwrap_err(), |e| {
+            matches!(e, RenewalError::Failed(_))
+        });
+        rig.store.marker();
+        tokio::time::sleep(sec(20)).await;
+    }
+    assert_eq!(api.get().await.unwrap(), "ok");
+    rig.store.ready("a1", "r1");
+    header(&rig.resource, 0, "Bearer a1");
+    // One load and one marker for the three exchanges.
+    rig.events(&[
+        "load",
+        "mark",
+        "exchange r0",
+        "exchange r0",
+        "exchange r0",
+        "save r1",
+    ]);
+    drop(api);
+    task.await.unwrap().unwrap();
+}
+
+/// The time counts from the first exchange: failures do not extend it.
+#[tokio::test(start_paused = true)]
+async fn the_grace_ends_a_fixed_time_after_the_first_exchange() {
+    let rig = Rig::new(expired());
+    for _ in 0..3 {
+        rig.tokens.answer(503).body("down");
+    }
+    let (auth, driver) = rig.auth();
+    let api = rig.client(auth.reuse_within(sec(60)));
+    let task = tokio::spawn(driver);
+    api.get().await.unwrap_err();
+    tokio::time::sleep(sec(59)).await;
+    assert_renewal(&api.get().await.unwrap_err(), |e| {
+        matches!(e, RenewalError::Failed(_))
+    });
+    tokio::time::sleep(sec(1)).await;
+    assert!(matches!(
+        cause(&api.get().await.unwrap_err()),
+        RotationError::NeedsReauthorization
+    ));
+    rig.store.marker();
+    rig.sent(2, 0);
+    drop(api);
+    assert!(task.await.unwrap().is_err());
+}
+
+/// A later exchange that was not sent proves nothing about the first: the marker stays, and
+/// the grace goes on. An answer that breaks the rotation ends it.
+#[tokio::test(start_paused = true)]
+async fn an_unsent_or_invalid_exchange_within_the_grace_does_not_put_the_pair_back() {
+    let rig = Rig::new(expired());
+    let outcomes = Arc::new(Mutex::new(0));
+    let (auth, driver) = Rotating::new(&base(), rig.store.clone(), {
+        let outcomes = outcomes.clone();
+        move |_: Exchange| {
+            let turn = {
+                let mut outcomes = outcomes.lock().unwrap();
+                *outcomes += 1;
+                *outcomes
+            };
+            async move {
+                let cause = std::io::Error::other("offline");
+                match turn {
+                    1 => Err(RenewalError::failed(cause)),
+                    2 => Err(RenewalError::not_sent(cause)),
+                    _ => Ok(pair("a1", "r0", 100)),
+                }
+            }
+        }
+    });
+    let api = rig.client(auth.reuse_within(sec(60)));
+    let task = tokio::spawn(driver);
+    assert_renewal(&api.get().await.unwrap_err(), |e| {
+        matches!(e, RenewalError::Failed(_))
+    });
+    assert_renewal(&api.get().await.unwrap_err(), |e| {
+        matches!(e, RenewalError::NotSent(_))
+    });
+    rig.store.marker();
+    assert!(matches!(
+        cause(&api.get().await.unwrap_err()),
+        RotationError::InvalidRefreshToken
+    ));
+    assert!(matches!(
+        cause(&api.get().await.unwrap_err()),
+        RotationError::NeedsReauthorization
+    ));
+    assert_eq!(*outcomes.lock().unwrap(), 3);
+    rig.store.marker();
+    rig.sent(0, 0);
+    drop(api);
+    assert!(task.await.unwrap().is_err());
+}
+
 #[tokio::test(start_paused = true)]
 async fn unusable_access_still_saves_valid_refresh() {
     for (access, no_expiry, life) in [

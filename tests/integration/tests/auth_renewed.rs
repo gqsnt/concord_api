@@ -553,7 +553,7 @@ async fn after_401_gives_a_get_one_more_attempt_with_a_new_token() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn after_401_is_worth_an_attempt_only_after_the_first() {
+async fn after_401_is_worth_one_attempt_whichever_receives_it() {
     // A budget of five tries: a second 401 is final.
     let script = Script::new();
     answer(&script, 401, "denied");
@@ -573,21 +573,23 @@ async fn after_401_is_worth_an_attempt_only_after_the_first() {
     assert_eq!(script.requests().len(), 2);
     assert_eq!(script.unused(), 1);
 
-    // A 401 on the second attempt of the standard policy, after a 503: no third.
+    // A 401 on the second attempt of the standard policy, after a 503: a third.
     let script = Script::new();
     answer(&script, 503, "busy");
     answer(&script, 401, "denied");
     answer(&script, 200, "title");
 
-    let error = failure(
+    success(
         docs(&script, Issuer::new().renewed())
             .with_retry(Retry::standard().when(after_401))
             .title()
             .await,
     );
 
-    assert!(error.is_status(401));
-    assert_eq!(script.requests().len(), 2);
+    assert_eq!(
+        authorizations(&script),
+        vec![bearer(1), bearer(1), bearer(2)]
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -1060,7 +1062,7 @@ async fn no_task_is_started() {
 #[tokio::test(start_paused = true)]
 async fn early_by_renews_before_the_token_expires() {
     let script = Script::new();
-    for _ in 0..3 {
+    for _ in 0..4 {
         answer(&script, 200, "title");
     }
     let issuer = Issuer::new().lifetime(secs(60));
@@ -1070,11 +1072,12 @@ async fn early_by_renews_before_the_token_expires() {
     sleep(secs(39)).await;
     success(client.title().await); // 21 s left: the token is kept
     sleep(secs(2)).await;
-    success(client.title().await); // 19 s left: renews
+    success(client.title().await); // 19 s left: sent, and renewed beside the call
+    success(client.title().await); // the new token
 
     assert_eq!(
         authorizations(&script),
-        vec![bearer(1), bearer(1), bearer(2)]
+        vec![bearer(1), bearer(1), bearer(1), bearer(2)]
     );
     assert_eq!(issuer.count(), 2);
 }
@@ -1317,10 +1320,11 @@ async fn a_notification_or_a_header_that_panics_publishes_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_seed_inside_the_margin_is_accepted_in_any_order_and_the_first_call_renews() {
+async fn a_seed_inside_the_margin_is_accepted_in_any_order_and_sent_while_it_is_renewed() {
     // A seed of 10 s with a margin of 20 s, the margin set before or after the seed.
     for margin_first in [true, false] {
         let script = Script::new();
+        answer(&script, 200, "title");
         answer(&script, 200, "title");
         let issuer = Issuer::new();
         let seed = AccessToken::expires_in("s3cr3t-0", secs(10)).expect("a token of 10 s");
@@ -1337,11 +1341,13 @@ async fn a_seed_inside_the_margin_is_accepted_in_any_order_and_the_first_call_re
             Err(error) => panic!("margin first {margin_first}: the seed is refused: {error:?}"),
         };
 
-        success(docs(&script, auth).title().await);
+        let client = docs(&script, auth);
+        success(client.title().await);
+        success(client.title().await);
 
         assert_eq!(
             authorizations(&script),
-            vec![bearer(1)],
+            vec![bearer(0), bearer(1)],
             "margin first {margin_first}"
         );
         assert_eq!(issuer.count(), 1, "margin first {margin_first}");

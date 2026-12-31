@@ -124,7 +124,7 @@ fn one_connection<T: Send + 'static>(
 }
 
 #[test]
-fn http_leaves_delivery_unknown_for_a_refused_connection() {
+fn http_states_not_sent_for_a_refused_connection() {
     // Nothing listens on the port: no byte can have arrived anywhere.
     let url = leak(format!("http://{}/token", closed_port()));
     let error = run(async {
@@ -138,11 +138,11 @@ fn http_leaves_delivery_unknown_for_a_refused_connection() {
         error.to_string(),
         "transport error: connection refused, in tokens.exchange"
     );
-    assert!(!error.request_not_sent());
+    assert!(error.request_not_sent());
 }
 
 #[test]
-fn http_leaves_delivery_unknown_when_dns_fails() {
+fn http_states_not_sent_when_dns_fails() {
     // A host name that does not resolve: the connector fails before any socket.
     struct NoHost;
     impl reqwest::dns::Resolve for NoHost {
@@ -161,7 +161,7 @@ fn http_leaves_delivery_unknown_when_dns_fails() {
     assert_eq!(error.kind(), Kind::Transport);
     assert_eq!(error.tries(), 1);
     assert_eq!(error.class(), Some(Class::Connect));
-    assert!(!error.request_not_sent());
+    assert!(error.request_not_sent());
     assert_eq!(
         error.to_string(),
         "transport error: the host name could not be resolved, in tokens.exchange"
@@ -260,7 +260,7 @@ async fn post_stream(core: &Core<()>, url: &'static str, body: Body) -> Error {
 
 #[cfg(feature = "rustls")]
 #[test]
-fn http_leaves_delivery_unknown_after_the_connect_timeout() {
+fn http_states_not_sent_after_the_connect_timeout() {
     // The server reads the TLS handshake and never answers it: no connection exists, and
     // what arrived is TLS handshake records only, never application data.
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -310,7 +310,7 @@ fn http_leaves_delivery_unknown_after_the_connect_timeout() {
     }
     assert_eq!(error.kind(), Kind::Transport);
     assert_eq!(error.tries(), 1);
-    assert!(!error.request_not_sent());
+    assert!(error.request_not_sent());
     assert_eq!(error.class(), Some(Class::Timeout));
     assert_eq!(
         error.to_string(),

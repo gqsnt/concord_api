@@ -111,7 +111,13 @@ impl Incoming {
             .and_then(|value| value.to_str().ok())
             .filter(|text| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
             .and_then(|text| text.parse().ok())
-            .or_else(|| response.content_length());
+            .or_else(|| response.content_length())
+            // These statuses never have a body: the length is that of another response.
+            .filter(|_| {
+                !status.is_informational()
+                    && status != http::StatusCode::NO_CONTENT
+                    && status != http::StatusCode::NOT_MODIFIED
+            });
         Incoming {
             stream: ByteStream {
                 body: Some(Box::pin(response.bytes_stream())),
@@ -127,6 +133,21 @@ impl Incoming {
         }
     }
 
+    /// Says which method the request had, for a response that you sent for yourself. A call
+    /// knows it already.
+    ///
+    /// The response to a `HEAD` has no body, and its `Content-Length` is the size that a `GET`
+    /// would have: with this, the empty body is a whole one. [`headers`](Incoming::headers)
+    /// keeps the header. The same holds without it for the statuses that never have a body:
+    /// `1xx`, `204` and `304`.
+    #[must_use]
+    pub fn for_method(mut self, method: &http::Method) -> Incoming {
+        if method == http::Method::HEAD {
+            self.stream.announced = None;
+        }
+        self
+    }
+
     /// Attach the call engine's clocks. Pass this Incoming to an answer helper.
     /// A directly constructed Incoming deliberately has no clocks.
     #[doc(hidden)]
@@ -137,6 +158,9 @@ impl Incoming {
 
     pub(crate) fn with_info(mut self, info: &TryInfo) -> Self {
         self.stream.info = info.clone();
+        if info.head {
+            self.stream.announced = None;
+        }
         if self.stream.clock.is_none() {
             self.stream.clock = info
                 .run()
@@ -633,6 +657,21 @@ impl ReadError {
             kept: self.kept,
             details: self.details,
         }
+    }
+
+    /// Why a complete body is not the API's own problem; `None` when reading it failed for
+    /// another reason than the body itself.
+    pub(crate) fn into_problem_failure(
+        self,
+        headers: &Headers,
+    ) -> Option<(MismatchFailure, Option<String>)> {
+        let failure = match self.kind {
+            ReadKind::Decode => decode_failure(self.source, &self.body, self.kept, headers),
+            ReadKind::ContentType => MismatchFailure::ContentType,
+            ReadKind::Limit => MismatchFailure::BodyLimit,
+            ReadKind::Transport(_) | ReadKind::Forward(_) => return None,
+        };
+        Some((failure, self.details))
     }
 
     pub(crate) fn into_refused<P>(

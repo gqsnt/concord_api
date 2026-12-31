@@ -15,6 +15,8 @@ pub struct Core<P> {
     retry: Option<Retry<P>>,
     timeout: Option<Duration>,
     idle_timeout: Option<Duration>,
+    attempt_timeout: Option<Duration>,
+    redirects: Option<u32>,
     middlewares: Vec<Arc<dyn ErasedMiddleware>>,
     caller_middlewares: usize,
     base: Option<Result<Base, BaseError>>,
@@ -35,6 +37,8 @@ impl<P> Clone for Core<P> {
             retry: self.retry.clone(),
             timeout: self.timeout,
             idle_timeout: self.idle_timeout,
+            attempt_timeout: self.attempt_timeout,
+            redirects: self.redirects,
             middlewares: self.middlewares.clone(),
             caller_middlewares: self.caller_middlewares,
             base: self.base.clone(),
@@ -50,6 +54,8 @@ impl<P> Default for Core<P> {
             retry: None,
             timeout: None,
             idle_timeout: None,
+            attempt_timeout: None,
+            redirects: None,
             middlewares: Vec::new(),
             caller_middlewares: 0,
             base: None,
@@ -130,6 +136,25 @@ impl<P> Core<P> {
         self
     }
 
+    /// `with_attempt_timeout` of a client: one attempt.
+    pub fn with_attempt_timeout(mut self, timeout: Duration) -> Core<P> {
+        self.attempt_timeout = Some(timeout);
+        self
+    }
+
+    /// `with_redirects` of a client: the most redirects that one attempt follows.
+    pub fn with_redirects(mut self, max: u32) -> Core<P> {
+        self.redirects = Some(max);
+        self
+    }
+
+    /// Tells every middleware how the call ended, in the order of the chain.
+    pub(super) fn call_ended(&self, end: &crate::middleware::CallEnd<'_>) {
+        for middleware in &self.middlewares {
+            middleware.on_call_end(end);
+        }
+    }
+
     /// `with_base` of a client. An invalid text is kept as a Build error for each call,
     /// so configuring the client remains infallible.
     pub fn with_base(mut self, base: impl IntoBase) -> Core<P> {
@@ -155,9 +180,12 @@ pub struct Options<P> {
     description_idle_timeout: Option<Duration>,
     timeout: Option<Duration>,
     idle_timeout: Option<Duration>,
+    attempt_timeout: Option<Duration>,
+    redirects: Option<u32>,
     at_url: Option<String>,
     edits: Vec<Arc<RequestEdit>>,
     answered_from: Option<reqwest::Url>,
+    links_from: Option<Result<Base, BaseError>>,
     conditional_etag: Option<String>,
 }
 
@@ -174,9 +202,12 @@ impl<P> Clone for Options<P> {
             description_idle_timeout: self.description_idle_timeout,
             timeout: self.timeout,
             idle_timeout: self.idle_timeout,
+            attempt_timeout: self.attempt_timeout,
+            redirects: self.redirects,
             at_url: self.at_url.clone(),
             edits: self.edits.clone(),
             answered_from: self.answered_from.clone(),
+            links_from: self.links_from.clone(),
             conditional_etag: self.conditional_etag.clone(),
         }
     }
@@ -189,9 +220,12 @@ impl<P> Default for Options<P> {
             description_idle_timeout: None,
             timeout: None,
             idle_timeout: None,
+            attempt_timeout: None,
+            redirects: None,
             at_url: None,
             edits: Vec::new(),
             answered_from: None,
+            links_from: None,
             conditional_etag: None,
         }
     }
@@ -230,9 +264,24 @@ impl<P> Options<P> {
         self.idle_timeout = Some(timeout);
     }
 
+    /// `with_attempt_timeout` of a call.
+    pub fn with_attempt_timeout(&mut self, timeout: Duration) {
+        self.attempt_timeout = Some(timeout);
+    }
+
+    /// `with_redirects` of a call.
+    pub fn with_redirects(&mut self, max: u32) {
+        self.redirects = Some(max);
+    }
+
     /// The URL of the answer that a pager saw. Set on its next call before preparation.
     pub fn answered_from(&mut self, url: reqwest::Url) {
         self.answered_from = Some(url);
+    }
+
+    /// Read a replacement URL under this base as one under the call's own base.
+    pub fn links_from(&mut self, base: Result<Base, BaseError>) {
+        self.links_from = Some(base);
     }
 
     /// `at_url` of a call: replaces the URL the description builds. A relative URL
@@ -266,6 +315,14 @@ impl<P> Options<P> {
     pub(super) fn timeout(&self, core: &Core<P>) -> Option<Duration> {
         self.timeout.or(core.timeout)
     }
+    /// The timeout of one attempt; absent until the caller sets it.
+    pub(super) fn attempt_timeout(&self, core: &Core<P>) -> Option<Duration> {
+        self.attempt_timeout.or(core.attempt_timeout)
+    }
+    /// The most redirects to follow; absent leaves the choice to the transport.
+    pub(super) fn redirects(&self, core: &Core<P>) -> Option<u32> {
+        self.redirects.or(core.redirects)
+    }
     /// The effective silence limit: call, description, client, then 30 seconds.
     pub(super) fn idle_timeout(&self, core: &Core<P>) -> Duration {
         self.idle_timeout
@@ -285,18 +342,49 @@ impl<P> Options<P> {
             IdleSource::Default
         }
     }
-    /// Resolve a replacement URL against its answer, or the URL built by the call.
-    pub(super) fn replacement_url(&self, built: &reqwest::Url) -> Result<Option<reqwest::Url>, ()> {
-        self.at_url
-            .as_deref()
-            .map(|text| {
-                self.answered_from
-                    .as_ref()
-                    .unwrap_or(built)
-                    .join(super::without_fragment(text))
-                    .map_err(|_| ())
-            })
-            .transpose()
+    /// Resolve a replacement URL against its answer, or the URL built by the call. A URL
+    /// under the base given to `links_from` becomes the same one under the call's own base.
+    pub(super) fn replacement_url(
+        &self,
+        built: &reqwest::Url,
+        base: &reqwest::Url,
+    ) -> Result<Option<reqwest::Url>, crate::error::BuildFailure> {
+        use crate::error::BuildFailure;
+        let Some(text) = self.at_url.as_deref() else {
+            return Ok(None);
+        };
+        let mut url = self
+            .answered_from
+            .as_ref()
+            .unwrap_or(built)
+            .join(super::without_fragment(text))
+            .map_err(|_| BuildFailure::NextUrl)?;
+        if !url.username().is_empty() || url.password().is_some() {
+            return Err(BuildFailure::UserInformation);
+        }
+        if let Some(from) = &self.links_from {
+            let from = from
+                .as_ref()
+                .ok()
+                .and_then(|from| reqwest::Url::parse(&from.to_string()).ok())
+                .ok_or(BuildFailure::Base)?;
+            let bare = |url: &reqwest::Url| {
+                let path = url.path();
+                path.strip_suffix('/').unwrap_or(path).to_owned()
+            };
+            let rest = url
+                .path()
+                .strip_prefix(bare(&from).as_str())
+                .filter(|rest| rest.is_empty() || rest.starts_with('/'));
+            if let Some(rest) = rest.filter(|_| url.origin() == from.origin()) {
+                let mut own = base.clone();
+                own.set_path(&format!("{}{rest}", bare(base)));
+                own.set_query(url.query());
+                own.set_fragment(None);
+                url = own;
+            }
+        }
+        Ok(Some(url))
     }
     /// Run caller edits in insertion order; report whether any edit changed the URL.
     pub(super) fn edit(&self, request: &mut reqwest::Request) -> bool {

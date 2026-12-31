@@ -289,7 +289,8 @@ pub enum RotationError {
     InvalidRefreshToken,
     /// No known refresh token is safe to use and no replacement is known: for example the
     /// store holds a `Refreshing` marker or an empty refresh token, or an exchange failed
-    /// or returned an invalid one. An exchange that failed with `RenewalError::NotSent`
+    /// or returned an invalid one, outside of what
+    /// [`reuse_within`](Rotating::reuse_within) allows. An exchange that failed with `RenewalError::NotSent`
     /// leads here only if saving the previous pair again failed, or if a panic destroyed
     /// the exchange's future, which the caller then sees as `RenewalError::Panicked`. The
     /// application must
@@ -555,7 +556,8 @@ impl fmt::Debug for RotationDriver {
 /// `NeedsReauthorization`. After an unusable access token was saved (`Expired`, or a
 /// header that cannot be built), the next call renews with the saved refresh token and
 /// never sends that access token. When the outcome of an exchange is uncertain, the
-/// account must be authorized again. An exchange that fails with
+/// account must be authorized again, unless the provider accepts a replaced token for a while
+/// and [`reuse_within`](Rotating::reuse_within) says so. An exchange that fails with
 /// [`RenewalError::NotSent`] states that its request never left: the pair from before the
 /// exchange is saved again over the marker, without a usable expiry (its `expires_at()`
 /// is `None`), because its access token was being replaced. Once that save succeeds, the
@@ -666,6 +668,40 @@ impl Rotating {
     #[must_use = "attach the configured credential as middleware"]
     pub fn renewal_timeout(self, timeout: Duration) -> Self {
         self.inner.lock().policy.timeout = timeout;
+        self
+    }
+
+    /// Allows the same refresh token to be exchanged again for `grace` after its first
+    /// exchange, when that exchange failed and its outcome is unknown: never by default.
+    ///
+    /// Without it, an exchange that may have reached the server, and that failed (a timeout, a
+    /// lost connection, a `503`), makes every later call fail with
+    /// [`RotationError::NeedsReauthorization`], because a server that replaced the token and
+    /// sees the old one again may revoke the whole account. **Set it only if your provider
+    /// documents a reuse interval** (also called a grace period, an overlap or a leeway), and to
+    /// no more than that interval.
+    ///
+    /// The time counts from the start of the first exchange of the token, and no later failure
+    /// extends it. Until then each call that needs a token exchanges the same refresh token
+    /// again, together with the calls that wait beside it; a failure goes to those calls. Once
+    /// the time is over, the calls receive `NeedsReauthorization`. An exchange that returns an
+    /// empty or unchanged refresh token, or that panics, ends the grace at once.
+    ///
+    /// The pair is kept in memory for this, by this instance and its clones; the store keeps the
+    /// `Refreshing` marker until a replacement is saved. A process that restarts meanwhile
+    /// needs a new authorization, as without a grace. A grace that ends beyond what the clock
+    /// can represent is none. An exchange that fails with [`RenewalError::NotSent`] needs no
+    /// grace: the token was not sent.
+    ///
+    /// ```no_run
+    /// fn configure(auth: concord::auth::Rotating) -> concord::auth::Rotating {
+    ///     // This provider accepts a replaced refresh token for one more minute.
+    ///     auth.reuse_within(std::time::Duration::from_secs(60))
+    /// }
+    /// ```
+    #[must_use = "attach the configured credential as middleware"]
+    pub fn reuse_within(self, grace: Duration) -> Self {
+        self.inner.lock().policy.grace = Some(grace);
         self
     }
 

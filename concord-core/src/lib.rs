@@ -42,6 +42,7 @@ pub mod error;
 pub mod middleware;
 pub mod page;
 pub mod read;
+mod redirect;
 pub mod retry;
 pub mod secret;
 pub mod transport;
@@ -56,7 +57,7 @@ pub use error::{mismatch, CarriesProblem, Error, Fail};
 pub use middleware::{Middleware, Next};
 pub use page::{Items, Pages};
 pub use read::{ByteStream, Reader};
-pub use retry::Retry;
+pub use retry::{Jitter, Retry};
 pub use secret::Secret;
 pub use transport::{fake, reply, reply_with, Http, Transport};
 

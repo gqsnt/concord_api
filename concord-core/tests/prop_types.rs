@@ -43,6 +43,16 @@ impl TestCall {
     }
 }
 impl __private::Call for TestCall {
+    fn links_from(
+        mut self,
+        base: Result<concord_core::Base, concord_core::base::BaseError>,
+    ) -> Self {
+        self.options.links_from(base);
+        self
+    }
+    fn public_url(&self) -> Option<concord_core::reqwest::Url> {
+        Self::draft().public_url(&self.core, &self.options, "props.types")
+    }
     fn request(&self) -> Result<concord_core::reqwest::Request, Error> {
         Self::draft().finish(&self.core, &self.options, "props.types")
     }

@@ -54,6 +54,13 @@ pub trait Call: crate::page::Call {
     /// before checking its origin and before running caller edits.
     fn answered_from(self, url: reqwest::Url) -> Self;
 
+    /// Records the base whose links a pager may return, on the call it returned: a URL under
+    /// it is read as one under the call's own base. Nothing is ever sent to that base.
+    fn links_from(self, base: Result<crate::Base, crate::base::BaseError>) -> Self;
+
+    /// The URL that the call would be sent to, without what secrets wrote in it.
+    fn public_url(&self) -> Option<reqwest::Url>;
+
     /// First half of a send: start the Run, evaluate the description's
     /// `idle_timeout` (even with a call override), then `idempotent`, then build
     /// and finish the request for sending, including one-shot body claims and edits.

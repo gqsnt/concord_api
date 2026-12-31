@@ -104,8 +104,11 @@ proptest! {
             let bytes: Vec<_> = chunks.iter().flatten().copied().collect();
             let mut headers = headers;
             headers.push(("content-type".into(), label.as_bytes().to_vec()));
-            let make = || response(&chunks, announced, status, &headers);
+            let given = announced;
+            let make = || response(&chunks, given, status, &headers);
             let info = TryInfo::new("props.read", 1);
+            // 1xx, 204 and 304 never have a body, so their length says nothing about it.
+            let announced = announced.filter(|_| status >= 200 && status != 204 && status != 304);
             let limited = announced.is_some_and(|n| n > limit as u64) || bytes.len() > limit;
             let broken = announced.is_some_and(|n| n > bytes.len() as u64);
             let binary: Result<Bytes, Error> = read_body(&Binary.limit(limit), make(), &info).await;
@@ -255,8 +258,13 @@ proptest! {
                 .await
                 .unwrap();
             assert!(stream.try_next().await.unwrap().is_some());
-            let e = stream.try_next().await.unwrap_err();
-            assert!(!diagnostic(&e).contains(&sentinel));
+            let end = stream.try_next().await;
+            if status < 200 || status == 204 || status == 304 {
+                // Never a body: the announced length is not that of this response.
+                assert!(end.unwrap().is_none());
+            } else {
+                assert!(!diagnostic(&end.unwrap_err()).contains(&sentinel));
+            }
         });
     }
 }

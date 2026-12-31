@@ -282,6 +282,8 @@ impl Writer<'_> {
                 type Conditional = #api::call::NotGetOrHead;
                 const NAME: &'static ::core::primitive::str = "";
                 const __DEBUG: &'static ::core::primitive::str = "";
+                const __TEMPLATE: &'static ::core::primitive::str = "";
+                const __METHOD: &'static ::core::primitive::str = "";
                 fn __core(value: &Self::Data) -> &#api::__private::Core<__Problem> { match *value {} }
                 fn __build_draft(value: &Self::Data) -> Result<#api::__private::Draft> { match *value {} }
                 async fn __read_answer(value: &Self::Data, _: #api::reqwest::Response, _: #api::transport::TryInfo)
@@ -306,6 +308,10 @@ impl Writer<'_> {
                 const NAME: &'static ::core::primitive::str;
                 #[doc(hidden)]
                 const __DEBUG: &'static ::core::primitive::str;
+                #[doc(hidden)]
+                const __TEMPLATE: &'static ::core::primitive::str;
+                #[doc(hidden)]
+                const __METHOD: &'static ::core::primitive::str;
                 #[doc(hidden)]
                 fn __core(__value: &Self::Data) -> &#api::__private::Core<__Problem>;
                 #[doc(hidden)]
@@ -520,6 +526,11 @@ impl Writer<'_> {
         );
         let path = &endpoint.path;
         let debug = name::type_name(&node.node.name.to_string());
+        let template = docs::path_template(endpoint);
+        let verb = match &endpoint.node.kind {
+            NodeKind::Endpoint(verb) => method(verb),
+            _ => String::new(),
+        };
         let problem = self.problem_alias();
         let core = self.core(index);
         let request = self.request(index, endpoint);
@@ -641,6 +652,8 @@ impl Writer<'_> {
                 #modes
                 const NAME: &'static ::core::primitive::str = #path;
                 const __DEBUG: &'static ::core::primitive::str = #debug;
+                const __TEMPLATE: &'static ::core::primitive::str = #template;
+                const __METHOD: &'static ::core::primitive::str = #verb;
                 fn __core(__value: &Self::Data) -> &#api::__private::Core<#problem> { &#core }
                 #settings #request #answer #paging_method
             }
@@ -654,6 +667,8 @@ impl Writer<'_> {
         let prepare_call = self.at_problem(emit!(#api::__private::prepare_call));
         let timeout_doc = call_docs::with_timeout();
         let idle_doc = call_docs::with_idle_timeout();
+        let attempt_doc = call_docs::with_attempt_timeout();
+        let redirects_doc = call_docs::with_redirects();
         let read_doc = call_docs::read_response();
         let request_doc = call_docs::request();
         let into_request_doc = call_docs::into_request();
@@ -718,7 +733,8 @@ impl Writer<'_> {
                 }
 
                 fn __prepare_inner(mut self) -> Result<#api::__private::Prepared<E::Value, __Problem>> {
-                    let run = #api::__private::Run::start(<E as Endpoint>::__core(&self.__data), &self.__options, <E as Endpoint>::NAME);
+                    let run = #api::__private::Run::start(<E as Endpoint>::__core(&self.__data), &self.__options, <E as Endpoint>::NAME)
+                        .with_template(<E as Endpoint>::__TEMPLATE);
                     let idempotent = <E as Endpoint>::__settings(&self.__data, &mut self.__options);
                     let draft = <E as Endpoint>::__build_draft(&self.__data)?;
                     #prepare_call(
@@ -736,12 +752,22 @@ impl Writer<'_> {
                     #api::__private::Options::with_idle_timeout(&mut self.__options, timeout); self
                 }
 
+                #attempt_doc
+                #[must_use = "a call does nothing until sent or awaited"] pub fn with_attempt_timeout(mut self, timeout: ::std::time::Duration) -> Self {
+                    #api::__private::Options::with_attempt_timeout(&mut self.__options, timeout); self
+                }
+
+                #redirects_doc
+                #[must_use = "a call does nothing until sent or awaited"] pub fn with_redirects(mut self, max: ::core::primitive::u32) -> Self {
+                    #api::__private::Options::with_redirects(&mut self.__options, max); self
+                }
+
                 #read_doc
                 pub fn read_response(&self, response: #api::reqwest::Response)
                     -> impl ::core::future::Future<Output = Result<E::Value>> + ::core::marker::Send + '_ {
                     async move {
                         ::core::result::Result::map(
-                            <E as Endpoint>::__read_answer(&self.__data, response, #api::transport::TryInfo::new(<E as Endpoint>::NAME, 0)).await,
+                            <E as Endpoint>::__read_answer(&self.__data, response, #api::__private::read_info(<E as Endpoint>::NAME, <E as Endpoint>::__METHOD)).await,
                             #api::Answer::into_value,
                         )
                     }
@@ -786,6 +812,13 @@ impl Writer<'_> {
                 fn request(&self) -> Result<#api::reqwest::Request> { Self::__build_request(self, false) }
                 fn prepare(self) -> Result<#api::__private::Prepared<E::Value, __Problem>> { Self::__prepare_inner(self) }
                 fn answered_from(mut self, url: #api::reqwest::Url) -> Self { #api::__private::Options::answered_from(&mut self.__options, url); self }
+                fn links_from(mut self, base: ::core::result::Result<#api::Base, #api::base::BaseError>) -> Self { #api::__private::Options::links_from(&mut self.__options, base); self }
+                fn public_url(&self) -> ::core::option::Option<#api::reqwest::Url> {
+                    #api::__private::Draft::public_url(
+                        ::core::result::Result::ok(<E as Endpoint>::__build_draft(&self.__data))?,
+                        <E as Endpoint>::__core(&self.__data), &self.__options, <E as Endpoint>::NAME,
+                    )
+                }
                 fn edit_request(self, edit: impl ::core::ops::Fn(&mut #api::reqwest::Request) + ::core::marker::Send + ::core::marker::Sync + 'static) -> Self { Self::edit_request(self, edit) }
             }
         }

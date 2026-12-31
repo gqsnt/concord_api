@@ -7,7 +7,7 @@ use concord::error::Class;
 use concord::http::header::{HeaderName, HeaderValue};
 use concord::page::Call as _;
 use concord::{Base, Body, Retry, Secret};
-use concord_extras::auth::{after_401, AccessToken, RenewalError, Renewed};
+use concord_extras::auth::{after_401, replay_after_401, AccessToken, RenewalError, Renewed};
 use concord_testkit::Script;
 use futures_util::{future::join_all, FutureExt};
 use serde::Deserialize;
@@ -161,7 +161,7 @@ async fn renewed_expires_on_virtual_time_and_early_margin() {
     let tokens = Script::new();
     mint(&tokens, 1);
     let api = Script::new();
-    for _ in 0..2 {
+    for _ in 0..3 {
         api.answer(200).body("ok");
     }
     let token = initial("old-secret", 10);
@@ -171,12 +171,19 @@ async fn renewed_expires_on_virtual_time_and_early_margin() {
     client.get().await.unwrap();
     assert_attempts(&tokens, &[]);
     tokio::time::sleep(seconds(1)).await;
+    // One second is left, the margin: the token is sent while its renewal, of one second,
+    // begins. A second later, that renewal is what the next call uses.
+    client.get().await.unwrap();
+    assert_eq!(token.remaining(), seconds(1));
+    assert_attempts(&tokens, &[1]);
+    tokio::time::sleep(seconds(1)).await;
     client.get().await.unwrap();
     assert_eq!(token.remaining(), Duration::ZERO);
     assert_attempts(&tokens, &[1]);
-    assert_attempts(&api, &[1, 1]);
+    assert_attempts(&api, &[1, 1, 1]);
     assert_header(&api, 0, "authorization", "Bearer old-secret");
-    assert_header(&api, 1, "authorization", "Bearer new-secret");
+    assert_header(&api, 1, "authorization", "Bearer old-secret");
+    assert_header(&api, 2, "authorization", "Bearer new-secret");
 }
 
 #[tokio::test(start_paused = true)]
@@ -264,8 +271,14 @@ async fn renewed_after_401_composes_with_policy_budget_and_veto() {
             vec![1, 2, 3],
         ),
         (
-            vec![503, 401],
+            vec![503, 401, 200],
             Retry::standard().when(after_401),
+            vec![1, 2, 3],
+        ),
+        // The new token is refused too: a second 401 is final.
+        (
+            vec![401, 401],
+            Retry::standard().tries(5).when(after_401),
             vec![1, 2],
         ),
         (vec![401], Retry::none().when(after_401), vec![1]),
@@ -297,7 +310,7 @@ async fn renewed_after_401_composes_with_policy_budget_and_veto() {
             assert_eq!(error.tries(), u32::try_from(expected.len()).unwrap());
         }
         assert_attempts(&api, &expected);
-        assert_attempts(&tokens, if expected.len() == 3 { &[1] } else { &[] });
+        assert_attempts(&tokens, if expected.len() > 1 { &[1] } else { &[] });
     }
 }
 
@@ -573,6 +586,7 @@ async fn renewed_renews_at_exactly_the_early_margin() {
     mint(&tokens, 0);
     let api = Script::new();
     api.answer(200).body("ok");
+    api.answer(200).body("ok");
     let token = initial("old-secret", 10);
     let auth = renewed(&tokens).early_by(seconds(2));
     let client = client(&api, auth.with_token(token.clone()).unwrap());
@@ -580,7 +594,10 @@ async fn renewed_renews_at_exactly_the_early_margin() {
     assert_eq!(token.remaining(), seconds(2));
     assert_eq!(client.get().await.unwrap(), "ok");
     assert_attempts(&tokens, &[1]);
-    assert_header(&api, 0, "authorization", "Bearer new-secret");
+    assert_header(&api, 0, "authorization", "Bearer old-secret");
+    assert_eq!(client.get().await.unwrap(), "ok");
+    assert_attempts(&tokens, &[1]);
+    assert_header(&api, 1, "authorization", "Bearer new-secret");
 }
 
 #[tokio::test(start_paused = true)]
@@ -1180,6 +1197,7 @@ async fn renewed_accepts_seeds_inside_margin_in_either_builder_order() {
             mint(&tokens, 0);
             let api = Script::new();
             api.answer(200).body("ok");
+            api.answer(200).body("ok");
             let notifications = Arc::new(AtomicUsize::new(0));
             let auth = renewed(&tokens).on_renewed({
                 let notifications = notifications.clone();
@@ -1196,11 +1214,16 @@ async fn renewed_accepts_seeds_inside_margin_in_either_builder_order() {
             assert_eq!(notifications.load(Ordering::SeqCst), 0);
             assert_attempts(&tokens, &[]);
             assert_attempts(&api, &[]);
-            assert_eq!(client(&api, auth).get().await.unwrap(), "ok");
+            // The seed is valid: the first call sends it, and renews beside its request.
+            let client = client(&api, auth);
+            assert_eq!(client.get().await.unwrap(), "ok");
             assert_eq!(notifications.load(Ordering::SeqCst), 1);
-            assert_header(&api, 0, "authorization", "Bearer new-secret");
+            assert_header(&api, 0, "authorization", "Bearer seed-secret");
             assert_attempts(&tokens, &[1]);
-            assert_attempts(&api, &[1]);
+            assert_eq!(client.get().await.unwrap(), "ok");
+            assert_header(&api, 1, "authorization", "Bearer new-secret");
+            assert_attempts(&tokens, &[1]);
+            assert_attempts(&api, &[1, 1]);
         }
     }
 }
@@ -1388,7 +1411,7 @@ async fn late_waiter_does_not_reuse_a_rejected_shared_token() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn late_waiter_rechecks_the_early_margin() {
+async fn a_late_waiter_inside_the_margin_sends_the_token_that_is_still_valid() {
     let tokens = Script::new();
     tokens
         .answer(200)
@@ -1406,10 +1429,11 @@ async fn late_waiter_rechecks_the_early_margin() {
     tokio::time::advance(seconds(1)).await;
     assert_eq!(first.await.unwrap(), "first");
     tokio::time::advance(seconds(3)).await;
+    // Two seconds are left: the token is sent, and a renewal goes on beside the call.
     assert_eq!(late.await.unwrap(), "second");
     assert_attempts(&tokens, &[1, 1]);
     assert_attempts(&api, &[1, 1]);
-    assert_header(&api, 1, "authorization", "Bearer new-secret");
+    assert_header(&api, 1, "authorization", "Bearer short-secret");
 }
 
 #[tokio::test(start_paused = true)]
@@ -2508,4 +2532,156 @@ mod watched {
         assert!(frame(&mut body).await.is_none());
         assert_eq!(calls.load(Ordering::SeqCst), 0);
     }
+}
+
+/// A renewal of ten seconds, by a caller whose calls last three at most.
+fn slow_renewal(tokens: &Script) -> Renewed {
+    let client = TokenApi::new().with_transport(tokens.clone());
+    Renewed::new(&base(), move || {
+        let client = client.clone();
+        async move {
+            let reply = client.issue().await?;
+            AccessToken::expires_in(reply.access_token, seconds(reply.expires_in))
+        }
+    })
+    .early_by(seconds(30))
+    .renewal_timeout(seconds(20))
+}
+
+#[tokio::test(start_paused = true)]
+async fn calls_inside_the_margin_share_one_renewal_and_none_waits_for_it() {
+    let tokens = Script::new();
+    mint(&tokens, 10);
+    let api = Script::new();
+    for _ in 0..6 {
+        api.answer(200).body("ok");
+    }
+    let auth = slow_renewal(&tokens)
+        .with_token(initial("old-secret", 25))
+        .unwrap();
+    let client = client(&api, auth);
+    let begun = Instant::now();
+    let (a, b, c) = tokio::join!(client.get(), client.get(), client.get());
+    assert_eq!(
+        (a.unwrap(), b.unwrap(), c.unwrap()),
+        ("ok".into(), "ok".into(), "ok".into())
+    );
+    assert_eq!(begun.elapsed(), Duration::ZERO);
+    // No call polls the renewal between two calls: the next one goes on with the same.
+    tokio::time::sleep(seconds(5)).await;
+    client.get().await.unwrap();
+    tokio::time::sleep(seconds(6)).await;
+    client.get().await.unwrap();
+    client.get().await.unwrap();
+    assert_eq!(begun.elapsed(), seconds(11));
+    assert_attempts(&tokens, &[1]);
+    for at in 0..5 {
+        assert_header(&api, at, "authorization", "Bearer old-secret");
+    }
+    assert_header(&api, 5, "authorization", "Bearer new-secret");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_early_renewal_that_fails_leaves_the_token_and_waits_a_second() {
+    let tokens = Script::new();
+    tokens.answer(503).body("down");
+    tokens.answer(503).body("down");
+    mint(&tokens, 0);
+    let api = Script::new();
+    for _ in 0..5 {
+        api.answer(200).body("ok");
+    }
+    let auth = slow_renewal(&tokens)
+        .with_token(initial("old-secret", 3))
+        .unwrap();
+    let client = client(&api, auth);
+    client.get().await.unwrap();
+    client.get().await.unwrap();
+    assert_attempts(&tokens, &[1]); // the second call does not ask again at once
+    tokio::time::sleep(seconds(1)).await;
+    client.get().await.unwrap();
+    assert_attempts(&tokens, &[1, 1]);
+    // Expired: the call has nothing to send, and renews whatever failed before.
+    tokio::time::sleep(seconds(2)).await;
+    client.get().await.unwrap();
+    client.get().await.unwrap();
+    assert_attempts(&tokens, &[1, 1, 1]);
+    assert_header(&api, 2, "authorization", "Bearer old-secret");
+    assert_header(&api, 3, "authorization", "Bearer new-secret");
+    assert_header(&api, 4, "authorization", "Bearer new-secret");
+}
+
+#[tokio::test(start_paused = true)]
+async fn short_calls_starve_a_slow_renewal_only_without_a_driver() {
+    for driven in [false, true] {
+        let tokens = Script::new();
+        for _ in 0..4 {
+            mint(&tokens, 10);
+        }
+        let api = Script::new();
+        api.answer(200).body("ok");
+        let auth = slow_renewal(&tokens);
+        let driver = driven.then(|| tokio::spawn(auth.driver()));
+        let client = client(&api, auth).with_timeout(seconds(3));
+        let mut answered = 0;
+        for _ in 0..4 {
+            match client.get().await {
+                Ok(_) => answered += 1,
+                Err(error) => assert!(error.is_timeout(), "{error}"),
+            }
+        }
+        if let Some(driver) = driver {
+            assert_eq!(answered, 1);
+            assert_attempts(&tokens, &[1]);
+            assert_header(&api, 0, "authorization", "Bearer new-secret");
+            // The last clone of the credential ends the driver.
+            assert!(!driver.is_finished());
+            drop(client);
+            driver.await.unwrap();
+        } else {
+            assert_eq!(answered, 0);
+            assert_attempts(&tokens, &[1, 1, 1, 1]);
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_driver_finishes_an_early_renewal_between_two_calls() {
+    let tokens = Script::new();
+    mint(&tokens, 10);
+    let api = Script::new();
+    api.answer(200).body("ok");
+    api.answer(200).body("ok");
+    let auth = slow_renewal(&tokens)
+        .with_token(initial("old-secret", 25))
+        .unwrap();
+    let driver = tokio::spawn(auth.driver());
+    let client = client(&api, auth);
+    client.get().await.unwrap();
+    tokio::time::sleep(seconds(11)).await;
+    client.get().await.unwrap();
+    assert_attempts(&tokens, &[1]);
+    assert_header(&api, 0, "authorization", "Bearer old-secret");
+    assert_header(&api, 1, "authorization", "Bearer new-secret");
+    drop(client);
+    driver.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn replay_after_401_sends_a_post_again_at_once() {
+    let tokens = Script::new();
+    mint(&tokens, 0);
+    let api = Script::new();
+    api.answer(401).read_upload();
+    api.answer(200).read_upload().body("ok");
+    let auth = renewed(&tokens)
+        .with_token(initial("old-secret", 100))
+        .unwrap();
+    let client = client(&api, auth).with_retry(replay_after_401(Retry::standard()));
+    let begun = Instant::now();
+    assert_eq!(client.upload(Body::from("payload")).await.unwrap(), "ok");
+    assert_eq!(begun.elapsed(), Duration::ZERO);
+    assert_attempts(&api, &[1, 2]);
+    assert_attempts(&tokens, &[1]);
+    assert_header(&api, 1, "authorization", "Bearer new-secret");
 }

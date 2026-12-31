@@ -124,10 +124,12 @@
 //! | `sign` | | AWS Signature Version 4, and helpers for other schemes. |
 //! | `limit` | | [Rate and concurrency limits](https://docs.rs/concord-api/latest/concord/limit/), learned from responses or fixed. |
 //! | `tower` | | A `tower` service as the transport. |
-//! | `gzip`, `deflate` | | Decompressing responses, once [turned on](Http::with) for a client. |
+//! | `gzip`, `deflate`, `brotli`, `zstd` | | Decompressing responses, once [turned on](Http::with) for a client. |
+//! | `cookies` | | A cookie store, once [turned on](Http::with) for a client. |
+//! | `native-tls` | | HTTPS through the TLS library of the system. With `rustls` as well, it is the one used unless [`Http::with`] chooses. |
 //! | `socks` | | SOCKS proxies. |
 //!
-//! With `default-features = false`, enable `rustls` again unless you supply the
+//! With `default-features = false`, enable `rustls` or `native-tls` unless you supply the
 //! [transport](Transport) or its TLS yourself.
 //!
 //! # Runtime
@@ -211,17 +213,16 @@ pub use concord_core::call;
 /// ```
 #[doc(inline)]
 pub use concord_core::Body;
-#[doc = include_str!("retry.md")]
-pub use concord_core::Retry;
 pub use concord_core::{bytes, http, reqwest};
 pub use concord_core::{fake, reply, reply_with};
 pub use concord_core::{
     mismatch, Answer, Base, ByteStream, Error, Fail, Headers, Http, Items, Middleware, Next, Pages,
     Reader, Secret, Sending, Transport,
 };
+#[doc = include_str!("retry.md")]
+pub use concord_core::{Jitter, Retry};
 pub use concord_core::{KIB, MIB};
 
-pub use concord_extras::basic;
 #[cfg(feature = "form")]
 #[cfg_attr(docsrs, doc(cfg(feature = "form")))]
 pub use concord_extras::body::form;
@@ -250,6 +251,7 @@ pub use concord_extras::page::{
 #[cfg_attr(docsrs, doc(cfg(feature = "json")))]
 pub use concord_extras::read::Json;
 pub use concord_extras::read::{Binary, Text};
+pub use concord_extras::{api_key, basic, bearer, try_basic, BasicError};
 
 /// Text that is sent on the wire and shown nowhere else.
 pub mod secret {

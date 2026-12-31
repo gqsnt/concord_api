@@ -70,11 +70,68 @@ use concord_core::Secret;
 /// `headers { "authorization" = basic(user, password); }`.
 ///
 /// It is a [`Secret`], so the header is marked sensitive and the value is redacted in default `Debug` output.
+///
+/// It encodes what it is given. A user name that contains a colon cannot be sent this way: the
+/// server ends the name at the first colon. For a name or a password that comes from outside
+/// your program, use [`try_basic`].
 pub fn basic(user: impl Into<Secret>, password: impl Into<Secret>) -> Secret {
     let (user, password) = (user.into(), password.into());
     let pair = format!("{}:{}", &*user.expose(), &*password.expose());
     Secret::new(format!("Basic {}", base64(pair.as_bytes())))
 }
+
+/// Like [`basic`], for a user name and a password that may not be valid in HTTP Basic: it
+/// refuses what RFC 7617 excludes, instead of sending credentials that the server would read
+/// differently.
+///
+/// ```
+/// # use concord_extras as concord;
+/// use concord::{try_basic, BasicError};
+/// assert!(try_basic("mona", "hunter:2").is_ok());
+/// assert_eq!(try_basic("mona:lisa", "hunter2").unwrap_err(), BasicError::ColonInUser);
+/// ```
+///
+/// Call it where the values arrive, and give the client the [`Secret`] that it returns.
+pub fn try_basic(
+    user: impl Into<Secret>,
+    password: impl Into<Secret>,
+) -> Result<Secret, BasicError> {
+    let (user, password) = (user.into(), password.into());
+    if user.expose().contains(':') {
+        return Err(BasicError::ColonInUser);
+    }
+    if user.expose().chars().any(char::is_control) {
+        return Err(BasicError::ControlInUser);
+    }
+    if password.expose().chars().any(char::is_control) {
+        return Err(BasicError::ControlInPassword);
+    }
+    Ok(basic(user, password))
+}
+
+/// Why [`try_basic`] refuses a user name or a password. It never contains either.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BasicError {
+    /// The user name contains a colon, which ends the name in HTTP Basic.
+    ColonInUser,
+    /// The user name contains a control character.
+    ControlInUser,
+    /// The password contains a control character.
+    ControlInPassword,
+}
+
+impl std::fmt::Display for BasicError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::ColonInUser => "HTTP Basic: the user name contains a colon",
+            Self::ControlInUser => "HTTP Basic: the user name contains a control character",
+            Self::ControlInPassword => "HTTP Basic: the password contains a control character",
+        })
+    }
+}
+
+impl std::error::Error for BasicError {}
 
 /// Returns the value of an `Authorization` header for Bearer authentication.
 ///
@@ -161,5 +218,23 @@ mod tests {
         let value = super::basic("Aladdin", "open sesame");
         assert_eq!(&*value.expose(), "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
         assert_eq!(format!("{value:?}"), "Secret(…)");
+    }
+
+    #[test]
+    fn try_basic_refuses_what_the_rfc_excludes_and_nothing_else() {
+        use super::BasicError::{ColonInUser, ControlInPassword, ControlInUser};
+        for (user, password) in [("Aladdin", "open:sesame"), ("", ""), ("é", "日本")] {
+            let value = super::try_basic(user, password).unwrap();
+            assert_eq!(*value.expose(), *super::basic(user, password).expose());
+        }
+        for (user, password, expected) in [
+            ("a:b", "p", ColonInUser),
+            (":", "p", ColonInUser),
+            ("a\nb", "p", ControlInUser),
+            ("a", "p\0", ControlInPassword),
+            ("a", "\u{85}", ControlInPassword),
+        ] {
+            assert_eq!(super::try_basic(user, password).unwrap_err(), expected);
+        }
     }
 }

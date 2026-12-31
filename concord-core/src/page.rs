@@ -92,7 +92,8 @@ impl<T: Send> IntoItems for Vec<T> {
 /// A shared one-shot stream body causes a Build error on the second page; a body that the
 /// description creates anew for each send gives each page its own stream.
 ///
-/// A repeated request is a Mismatch: the same method, URL, body bytes and headers,
+/// A repeated request is a Mismatch, whether it repeats the last page or one of the 32
+/// before it: the same method, URL, body bytes and headers,
 /// leaving out the fragment and every part that a secret filled in: parts of the host or
 /// path, query pairs and header values. Sensitive header values are left out too, including
 /// those marked by `edit_request`. Body bytes are compared as they are, so when a secret in
@@ -114,6 +115,58 @@ pub struct Pages<T, E = ()> {
 
 pub(crate) trait PageSource<T, E>: Send {
     fn poll_page(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<T, Error<E>>>>;
+
+    // What `Pages` offers beside its pages. The items of pages have none of it.
+    fn limits(&mut self) -> Option<&mut Limits> {
+        None
+    }
+    fn next_url(&self) -> Option<reqwest::Url> {
+        None
+    }
+    fn last_page(&self) -> Option<PageInfo> {
+        None
+    }
+}
+
+/// What the caller set on a list.
+#[derive(Default)]
+pub(crate) struct Limits {
+    pub(crate) max_pages: Option<u32>,
+    pub(crate) timeout: Option<std::time::Duration>,
+    pub(crate) links_from: Option<Result<crate::Base, crate::base::BaseError>>,
+}
+
+/// What is known of a page that arrived, from [`Pages::last_page`].
+#[derive(Clone, Debug)]
+pub struct PageInfo {
+    number: u32,
+    status: http::StatusCode,
+    headers: crate::Headers,
+}
+
+impl PageInfo {
+    pub(crate) fn new(number: u32, status: http::StatusCode, headers: crate::Headers) -> Self {
+        Self {
+            number,
+            status,
+            headers,
+        }
+    }
+
+    /// Returns the number of the page in this walk: 1 for the first that it requested.
+    pub fn number(&self) -> u32 {
+        self.number
+    }
+
+    /// Returns the status of its response.
+    pub fn status(&self) -> http::StatusCode {
+        self.status
+    }
+
+    /// Returns the headers of its response, such as a total count or what is left of a quota.
+    pub fn headers(&self) -> &crate::Headers {
+        &self.headers
+    }
 }
 
 impl<T, E> Pages<T, E> {
@@ -176,6 +229,96 @@ impl<T: Send, E: Send> Pages<T, E> {
     }
 }
 
+impl<T, E> Pages<T, E> {
+    fn limit(mut self, set: impl FnOnce(&mut Limits)) -> Self {
+        if let Some(limits) = self
+            .source
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .limits()
+        {
+            set(limits);
+        }
+        self
+    }
+
+    /// Ends the walk with a Mismatch when the list goes on after this many pages.
+    ///
+    /// There is no limit by default. The pages up to the limit are returned first, and the
+    /// error is never silent: a list cut short does not look like a whole one. To read only the
+    /// first pages of a long list, stop calling `try_next` instead.
+    ///
+    /// ```
+    /// # use concord_core as concord;
+    /// # fn check(pages: concord::Pages<Vec<String>>) {
+    /// let items = pages.with_max_pages(1000).items();
+    /// # let _ = items;
+    /// # }
+    /// ```
+    pub fn with_max_pages(self, max: u32) -> Self {
+        self.limit(|limits| limits.max_pages = Some(max))
+    }
+
+    /// Sets a timeout for the whole walk, from the first request to the last page. It is a
+    /// Transport error whose class is `Timeout`.
+    ///
+    /// The time that your own code spends between two pages counts. `with_timeout` on the call
+    /// is another clock: it starts again for each page.
+    pub fn with_total_timeout(self, timeout: std::time::Duration) -> Self {
+        self.limit(|limits| limits.timeout = Some(timeout))
+    }
+
+    /// Reads a link under this base as the same link under the base of the call.
+    ///
+    /// Use it behind a gateway. A client whose base is `https://gateway.example/github`
+    /// receives links that the API wrote for itself, `https://api.github.com/user/repos?page=2`,
+    /// and they are refused, because they leave the origin of the call. With
+    /// `with_links_from("https://api.github.com")`, that page is requested at
+    /// `https://gateway.example/github/user/repos?page=2`.
+    ///
+    /// Nothing is sent to the base given here: it is only recognized, with its path. A link to
+    /// any other origin is still a Build error, and so is a text that is not a
+    /// [`Base`](crate::Base).
+    ///
+    /// ```
+    /// # use concord_core as concord;
+    /// # fn check(pages: concord::Pages<Vec<String>>) {
+    /// let pages = pages.with_links_from("https://api.github.com");
+    /// # let _ = pages;
+    /// # }
+    /// ```
+    pub fn with_links_from(self, base: impl crate::base::IntoBase) -> Self {
+        let base = base.into_base();
+        self.limit(|limits| limits.links_from = Some(base))
+    }
+
+    /// Returns the URL of the page that the next `try_next()` requests, or `None` when there
+    /// is none, or when a request is in flight.
+    ///
+    /// Save it to continue the walk later, from another process if you like: pass it to
+    /// [`at_url`](Call::at_url) on the same call, then ask for its `pages()`. Query pairs that hold
+    /// a secret are left out, and the call adds its own again. When a secret is part of the host
+    /// or of the path, or when an `edit_request` changed the URL, this is `None` rather than a
+    /// text that shows a secret.
+    ///
+    /// The URL is all of the next page only when the pager writes its position there. A cursor
+    /// in a body or in a header is not in it.
+    pub fn next_url(&self) -> Option<reqwest::Url> {
+        self.source
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .next_url()
+    }
+
+    /// Returns the number, the status and the headers of the last page that arrived.
+    pub fn last_page(&self) -> Option<PageInfo> {
+        self.source
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .last_page()
+    }
+}
+
 impl<T: Send, E: Send> Pages<T, E> {
     /// Returns the next page, or `None` after the last one. Nothing is sent before the first
     /// call.
@@ -189,7 +332,7 @@ impl<T: Send, E: Send> Pages<T, E> {
     /// # Errors
     ///
     /// The error of the call for that page, or a Mismatch when the pager returns the
-    /// request that was just sent.
+    /// request of the last page, or of one of the 32 pages before it.
     ///
     /// `Fail::from(problem)` in a pager becomes a Refused error with that problem;
     /// `concord::mismatch(…)` becomes a Mismatch. Both are returned by the `try_next()`
@@ -235,6 +378,9 @@ pub struct Items<I, E = ()> {
     pages: Pages<I, E>,
 }
 
+/// The pages that one poll of the items goes through before it yields.
+const EMPTY_PAGES: u32 = 32;
+
 struct Flatten<T: IntoItems, E> {
     pages: Pages<T, E>,
     items: std::vec::IntoIter<T::Item>,
@@ -242,10 +388,18 @@ struct Flatten<T: IntoItems, E> {
 
 impl<T: IntoItems, E: Send> PageSource<T::Item, E> for Flatten<T, E> {
     fn poll_page(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<T::Item, Error<E>>>> {
+        // Pages that are ready at once and empty give the caller nothing to await: let the
+        // other tasks of the thread run from time to time.
+        let mut empty = 0;
         loop {
             if let Some(item) = self.items.next() {
                 return Poll::Ready(Some(Ok(item)));
             }
+            if empty == EMPTY_PAGES {
+                cx.waker().wake_by_ref();
+                return Poll::Pending;
+            }
+            empty += 1;
             match self.pages.poll_page(cx) {
                 Poll::Ready(Some(Ok(page))) => self.items = page.into_items().into_iter(),
                 Poll::Ready(Some(Err(error))) => return Poll::Ready(Some(Err(error))),

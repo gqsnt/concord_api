@@ -91,6 +91,26 @@ pub(super) fn with_idle_timeout() -> TokenStream {
     }
 }
 
+pub(super) fn with_attempt_timeout() -> TokenStream {
+    emit! {
+        /// The longest one attempt may take, from its entry into the middleware to the end of the reading. No limit by default. Accepts a [`std::time::Duration`].
+        /// An attempt that takes longer ends with a timeout, which the retry policy may try again; `with_timeout` still bounds the whole call.
+        /// The body that `send_raw` or a stream hands over is read after the attempt, under the two other clocks.
+    }
+}
+
+pub(super) fn with_redirects() -> TokenStream {
+    emit! {
+        /// The most redirects that one attempt follows. None by default: a `3xx` is a response.
+        ///
+        /// Another origin receives a `GET` or a `HEAD` only, without a body, `Authorization`,
+        /// cookies, API keys, signatures or any header of the API other than those that
+        /// choose a representation, such as `Accept`. `https` is never left for `http`. A redirect
+        /// that is not followed is returned as the response.
+        /// This replaces the setting of the client and of its transport.
+    }
+}
+
 pub(super) fn read_response() -> TokenStream {
     emit! {
         /// Read a response that you obtained yourself using this endpoint's reader and status rules. No retry, call timeout, or idle timeout is started; pages are not advanced, and errors report zero attempts.

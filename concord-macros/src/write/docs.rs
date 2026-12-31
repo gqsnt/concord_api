@@ -49,6 +49,21 @@ fn endpoint_name(endpoint: &flat::Endpoint<'_>) -> String {
         .join("::")
 }
 
+/// The path of an endpoint as its description writes it, for `TryInfo::path_template`.
+pub(super) fn path_template(endpoint: &flat::Endpoint<'_>) -> String {
+    let mut path = String::new();
+    for piece in &endpoint.paths {
+        if !path.ends_with('/') {
+            path.push('/');
+        }
+        path.push_str(piece.line.value.literal.value().trim_start_matches('/'));
+    }
+    if path.is_empty() {
+        path.push('/');
+    }
+    path
+}
+
 impl Writer<'_> {
     pub(super) fn problem_type(&self) -> Option<&syn::Type> {
         self.model

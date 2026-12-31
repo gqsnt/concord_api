@@ -308,6 +308,23 @@ impl Draft {
         self.finish_prepared(core, options, endpoint, take)
             .map(|(request, _)| request.request)
     }
+    /// The URL that this request would be sent to, without what secrets wrote in it: whole
+    /// query pairs are left out. `None` when a secret is part of the host or the path, when an
+    /// edit changed the URL, or when the request cannot be built.
+    pub fn public_url<P>(
+        self,
+        core: &Core<P>,
+        options: &Options<P>,
+        endpoint: &'static str,
+    ) -> Option<reqwest::Url> {
+        let (request, secrets) = self
+            .finish_prepared::<P>(core, options, endpoint, false)
+            .ok()?;
+        let marks = secrets.url?;
+        (marks.host.is_empty() && marks.path.is_empty())
+            .then(|| super::page::url_without_secrets(request.url(), &secrets.query))
+    }
+
     /// Finish a request and expose its secret placements for assertions.
     #[cfg(test)]
     fn finish_marked<P>(
@@ -338,6 +355,7 @@ impl Draft {
             None => self.base.unwrap_or(Err(BuildFailure::Base)),
         }
         .map_err(fail)?;
+        let own_base = url.clone();
         let has_path = !self.path.is_empty();
         let prefix = url.path().strip_suffix('/').unwrap_or(url.path());
         let mut path = if has_path || self.trailing {
@@ -484,8 +502,8 @@ impl Draft {
             return Err(fail(BuildFailure::InspectStream));
         }
         if let Some(mut replacement) = options
-            .replacement_url(request.url())
-            .map_err(|_| fail(BuildFailure::NextUrl))?
+            .replacement_url(request.url(), &own_base)
+            .map_err(fail)?
         {
             if replacement.origin() != request.url().origin() {
                 return Err(fail(BuildFailure::Origin));

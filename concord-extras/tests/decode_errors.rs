@@ -90,6 +90,12 @@ fn link_malformed_field_must_not_mean_end_of_pages() {
         "</a>junk; rel=next",
         "garbage, </a>; rel=next",
         "</a>; rel=next next",
+        "</a>; rel",
+        "</a>; rel=",
+        "</a>; rel=\"\"",
+        "</a>; rel=\" \"",
+        "</a>; rel=prev, </b>; REL",
+        "</a>; rel=next; rel",
     ] {
         let got = link(&[s.as_bytes()]);
         if got.is_ok() {

@@ -93,7 +93,8 @@ async fn serve(mut jobs: tokio::sync::mpsc::Receiver<()>, store: FileStore, appl
     let (auth, driver) = Rotating::new(&base, store, move |exchange: Exchange| {
         let tokens = tokens.clone();
         async move {
-            let reply = tokens.exchange(exchange.refresh()).await?;
+            // A connection that was never made keeps the refresh token; `?` alone would not.
+            let reply = tokens.exchange(exchange.refresh()).await.map_err(RenewalError::from_call)?;
             Ok(TokenPair::expires_in(reply.access_token, reply.refresh_token, Duration::from_secs(reply.expires_in)))
         }
     });

@@ -55,6 +55,8 @@ pub mod tasks {
         type Conditional = ::concord::call::NotGetOrHead;
         const NAME: &'static ::core::primitive::str = "";
         const __DEBUG: &'static ::core::primitive::str = "";
+        const __TEMPLATE: &'static ::core::primitive::str = "";
+        const __METHOD: &'static ::core::primitive::str = "";
         fn __core(value: &Self::Data) -> &::concord::__private::Core<__Problem> {
             match *value {}
         }
@@ -92,6 +94,10 @@ pub mod tasks {
         const NAME: &'static ::core::primitive::str;
         #[doc(hidden)]
         const __DEBUG: &'static ::core::primitive::str;
+        #[doc(hidden)]
+        const __TEMPLATE: &'static ::core::primitive::str;
+        #[doc(hidden)]
+        const __METHOD: &'static ::core::primitive::str;
         #[doc(hidden)]
         fn __core(__value: &Self::Data) -> &::concord::__private::Core<__Problem>;
         #[doc(hidden)]
@@ -183,10 +189,11 @@ pub mod tasks {
             mut self,
         ) -> Result<::concord::__private::Prepared<E::Value, __Problem>> {
             let run = ::concord::__private::Run::start(
-                <E as Endpoint>::__core(&self.__data),
-                &self.__options,
-                <E as Endpoint>::NAME,
-            );
+                    <E as Endpoint>::__core(&self.__data),
+                    &self.__options,
+                    <E as Endpoint>::NAME,
+                )
+                .with_template(<E as Endpoint>::__TEMPLATE);
             let idempotent = <E as Endpoint>::__settings(
                 &self.__data,
                 &mut self.__options,
@@ -228,6 +235,29 @@ pub mod tasks {
             );
             self
         }
+        /// The longest one attempt may take, from its entry into the middleware to the end of the reading. No limit by default. Accepts a [`std::time::Duration`].
+        /// An attempt that takes longer ends with a timeout, which the retry policy may try again; `with_timeout` still bounds the whole call.
+        /// The body that `send_raw` or a stream hands over is read after the attempt, under the two other clocks.
+        #[must_use = "a call does nothing until sent or awaited"]
+        pub fn with_attempt_timeout(mut self, timeout: ::std::time::Duration) -> Self {
+            ::concord::__private::Options::with_attempt_timeout(
+                &mut self.__options,
+                timeout,
+            );
+            self
+        }
+        /// The most redirects that one attempt follows. None by default: a `3xx` is a response.
+        ///
+        /// Another origin receives a `GET` or a `HEAD` only, without a body, `Authorization`,
+        /// cookies, API keys, signatures or any header of the API other than those that
+        /// choose a representation, such as `Accept`. `https` is never left for `http`. A redirect
+        /// that is not followed is returned as the response.
+        /// This replaces the setting of the client and of its transport.
+        #[must_use = "a call does nothing until sent or awaited"]
+        pub fn with_redirects(mut self, max: ::core::primitive::u32) -> Self {
+            ::concord::__private::Options::with_redirects(&mut self.__options, max);
+            self
+        }
         /// Read a response that you obtained yourself using this endpoint's reader and status rules. No retry, call timeout, or idle timeout is started; pages are not advanced, and errors report zero attempts.
         pub fn read_response(
             &self,
@@ -240,7 +270,10 @@ pub mod tasks {
                     <E as Endpoint>::__read_answer(
                             &self.__data,
                             response,
-                            ::concord::transport::TryInfo::new(<E as Endpoint>::NAME, 0),
+                            ::concord::__private::read_info(
+                                <E as Endpoint>::NAME,
+                                <E as Endpoint>::__METHOD,
+                            ),
                         )
                         .await,
                     ::concord::Answer::into_value,
@@ -325,6 +358,23 @@ pub mod tasks {
         fn answered_from(mut self, url: ::concord::reqwest::Url) -> Self {
             ::concord::__private::Options::answered_from(&mut self.__options, url);
             self
+        }
+        fn links_from(
+            mut self,
+            base: ::core::result::Result<::concord::Base, ::concord::base::BaseError>,
+        ) -> Self {
+            ::concord::__private::Options::links_from(&mut self.__options, base);
+            self
+        }
+        fn public_url(&self) -> ::core::option::Option<::concord::reqwest::Url> {
+            ::concord::__private::Draft::public_url(
+                ::core::result::Result::ok(
+                    <E as Endpoint>::__build_draft(&self.__data),
+                )?,
+                <E as Endpoint>::__core(&self.__data),
+                &self.__options,
+                <E as Endpoint>::NAME,
+            )
         }
         fn edit_request(
             self,
@@ -662,6 +712,27 @@ const _: () = {
                 );
                 self
             }
+            /// The longest one attempt may take, reading included. No limit by default. The retry policy may try again after an attempt that took longer. Accepts a [`std::time::Duration`].
+            #[must_use]
+            pub fn with_attempt_timeout(
+                mut self,
+                __timeout: ::std::time::Duration,
+            ) -> Self {
+                self.__core = ::concord::__private::Core::with_attempt_timeout(
+                    self.__core,
+                    __timeout,
+                );
+                self
+            }
+            /// The most redirects that one attempt follows. None by default: a `3xx` is a response. Another origin never receives credentials or a body.
+            #[must_use]
+            pub fn with_redirects(mut self, __max: ::core::primitive::u32) -> Self {
+                self.__core = ::concord::__private::Core::with_redirects(
+                    self.__core,
+                    __max,
+                );
+                self
+            }
             /// Replace the base URL. Accepts a [`concord::Base`] or text through [`concord::base::IntoBase`].
             #[must_use]
             pub fn with_base(mut self, __base: impl ::concord::base::IntoBase) -> Self {
@@ -952,6 +1023,8 @@ const _: () = {
         type Conditional = ::concord::call::GetOrHead;
         const NAME: &'static ::core::primitive::str = "tasks.list";
         const __DEBUG: &'static ::core::primitive::str = "List";
+        const __TEMPLATE: &'static ::core::primitive::str = "/";
+        const __METHOD: &'static ::core::primitive::str = "GET";
         fn __core(
             __value: &Self::Data,
         ) -> &::concord::__private::Core<
@@ -1067,6 +1140,8 @@ const _: () = {
         type Conditional = ::concord::call::Post;
         const NAME: &'static ::core::primitive::str = "tasks.create";
         const __DEBUG: &'static ::core::primitive::str = "Create";
+        const __TEMPLATE: &'static ::core::primitive::str = "/";
+        const __METHOD: &'static ::core::primitive::str = "POST";
         fn __core(
             __value: &Self::Data,
         ) -> &::concord::__private::Core<
@@ -1175,6 +1250,8 @@ const _: () = {
         type Conditional = ::concord::call::GetOrHead;
         const NAME: &'static ::core::primitive::str = "tasks.get";
         const __DEBUG: &'static ::core::primitive::str = "Get";
+        const __TEMPLATE: &'static ::core::primitive::str = "/{id}";
+        const __METHOD: &'static ::core::primitive::str = "GET";
         fn __core(
             __value: &Self::Data,
         ) -> &::concord::__private::Core<
@@ -1275,6 +1352,8 @@ const _: () = {
         type Conditional = ::concord::call::NotGetOrHead;
         const NAME: &'static ::core::primitive::str = "tasks.delete";
         const __DEBUG: &'static ::core::primitive::str = "Delete";
+        const __TEMPLATE: &'static ::core::primitive::str = "/{id}";
+        const __METHOD: &'static ::core::primitive::str = "DELETE";
         fn __core(
             __value: &Self::Data,
         ) -> &::concord::__private::Core<

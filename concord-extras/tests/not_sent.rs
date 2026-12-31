@@ -302,7 +302,7 @@ async fn an_exchange_stopped_before_send_keeps_the_refresh_token() {
 }
 
 #[tokio::test]
-async fn an_http_dns_failure_requires_reauthorization() {
+async fn an_http_dns_failure_keeps_the_pair_and_the_next_call_tries_again() {
     #[derive(Default)]
     struct NoHost(AtomicUsize);
     impl reqwest::dns::Resolve for NoHost {
@@ -338,24 +338,29 @@ async fn an_http_dns_failure_requires_reauthorization() {
         .with_middleware(rotating);
     let error = data.get().await.unwrap_err();
     match RotationError::find(&error) {
-        Some(RotationError::Renewal(RenewalError::Failed(cause))) => {
+        // No connection existed, so the identity server cannot have seen the refresh token.
+        Some(RotationError::Renewal(RenewalError::NotSent(cause))) => {
             let call = cause.downcast_ref::<concord::Error>().unwrap();
             assert_eq!(call.class(), Some(concord::error::Class::Connect));
-            assert!(!call.request_not_sent());
+            assert!(call.request_not_sent());
         }
         other => panic!("{other:?}"),
     }
-    assert!(matches!(*store.0.lock().unwrap(), Stored::Refreshing));
+    assert_eq!(store.pair(), ("a0".into(), "r0".into()));
     let error = data.get().await.unwrap_err();
     assert!(matches!(
         RotationError::find(&error),
-        Some(RotationError::NeedsReauthorization)
+        Some(RotationError::Renewal(RenewalError::NotSent(_)))
     ));
-    assert!(matches!(*store.0.lock().unwrap(), Stored::Refreshing));
-    assert_eq!(resolver.0.load(Ordering::Relaxed), 1);
+    assert_eq!(store.pair(), ("a0".into(), "r0".into()));
+    assert_eq!(resolver.0.load(Ordering::Relaxed), 2);
     assert!(script.requests().is_empty());
     drop(data);
-    assert!(driver.await.unwrap().is_err());
+    // The driver ends with the failure of the last exchange, and holds no pair to save.
+    assert!(matches!(
+        driver.await.unwrap(),
+        Err(RotationError::Renewal(RenewalError::NotSent(_)))
+    ));
 }
 
 #[tokio::test]
@@ -439,4 +444,81 @@ async fn from_call_is_failed_after_more_than_one_attempt() {
         RenewalError::from_call(error),
         RenewalError::Failed(_)
     ));
+}
+
+/// The identity server is down when the pair must be exchanged, and comes back: nothing listens
+/// on its port, then something does. The account keeps its refresh token through the outage.
+#[tokio::test]
+async fn an_account_recovers_from_an_identity_server_that_refused_connections() {
+    // Bound, then closed: a connection to this port is refused.
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = port.local_addr().unwrap();
+    drop(port);
+    let api = Server::start().await;
+    api.on("GET", "/data").reply(200).body("ok");
+
+    let tokens = Tokens::new()
+        .with_base(format!("http://{address}"))
+        .with_transport(http());
+    let store = Memory(Arc::new(Mutex::new(Stored::Ready(TokenPair::new(
+        "a0", "r0", None,
+    )))));
+    let base: Base = api.url().parse().unwrap();
+    let (rotating, driver) = Rotating::new(&base, store.clone(), move |exchange: Exchange| {
+        let tokens = tokens.clone();
+        async move {
+            let reply = tokens
+                .exchange(exchange.refresh())
+                .await
+                .map_err(RenewalError::from_call)?;
+            Ok(TokenPair::expires_in(
+                reply.access,
+                reply.refresh,
+                Duration::from_secs(3600),
+            ))
+        }
+    });
+    let driver = tokio::spawn(driver);
+    let data = Data::new()
+        .with_base(api.url())
+        .with_transport(http())
+        .with_middleware(rotating);
+
+    for _ in 0..3 {
+        let error = data.get().await.unwrap_err();
+        assert!(
+            matches!(
+                RotationError::find(&error),
+                Some(RotationError::Renewal(RenewalError::NotSent(_)))
+            ),
+            "{error}"
+        );
+        assert_eq!(store.pair(), ("a0".into(), "r0".into()));
+    }
+    assert!(api.requests().is_empty());
+
+    // The identity server is back at the same address, and answers one exchange by hand.
+    let listener = tokio::net::TcpListener::bind(address).await.unwrap();
+    let identity = tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut read = Vec::new();
+        while !read.ends_with(b"refresh_token=r0") {
+            assert_ne!(stream.read_buf(&mut read).await.unwrap(), 0);
+        }
+        let body = r#"{ "access": "a1", "refresh": "r1" }"#;
+        let answer = format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(answer.as_bytes()).await.unwrap();
+    });
+    assert_eq!(data.get().await.unwrap(), "ok");
+    identity.await.unwrap();
+    assert_eq!(store.pair(), ("a1".into(), "r1".into()));
+    let calls = api.requests();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].header("authorization"), Some("Bearer a1"));
+    drop(data);
+    driver.await.unwrap().unwrap();
 }

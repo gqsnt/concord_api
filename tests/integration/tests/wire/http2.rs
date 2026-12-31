@@ -84,12 +84,12 @@ async fn graceful_shutdown(wire: Wire) {
     }
     server.stopped().await;
 
-    // The port is closed: a call with no retry policy makes one attempt, fails to connect,
-    // and Http leaves delivery unknown.
+    // The port is closed: a call with no retry policy makes one attempt and fails to connect,
+    // so Http states that nothing was sent.
     let error = slow.held().await.unwrap_err();
     assert_eq!(error.kind(), Kind::Transport);
     assert_eq!(error.class(), Some(Class::Connect));
-    assert!(!error.request_not_sent());
+    assert!(error.request_not_sent());
     assert_eq!(error.tries(), 1);
     assert_eq!(server.seen.len(), 3);
 }

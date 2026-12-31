@@ -1,4 +1,4 @@
-error[E0046]: not all trait items implemented, missing: `Paging`, `Conditional`, `NAME`, `__DEBUG`, `__core`, `__build_draft`, `__read_answer`, `__pages`
+error[E0046]: not all trait items implemented, missing: `Paging`, `Conditional`, `NAME`, `__DEBUG`, `__TEMPLATE`, `__METHOD`, `__core`, `__build_draft`, `__read_answer`, `__pages`
   --> tests/ui/rustc/calls/register_endpoint.rs:16:1
    |
  3 | / concord::api! {
@@ -13,13 +13,15 @@ error[E0046]: not all trait items implemented, missing: `Paging`, `Conditional`,
    | | `Conditional` from trait
    | | `NAME` from trait
    | | `__DEBUG` from trait
+   | | `__TEMPLATE` from trait
+   | | `__METHOD` from trait
    | | `__core` from trait
    | | `__build_draft` from trait
    | |_`__read_answer` from trait
    |   `__pages` from trait
 15 |   struct Added;
 16 |   impl api::Endpoint for Added {
-   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `Paging`, `Conditional`, `NAME`, `__DEBUG`, `__core`, `__build_draft`, `__read_answer`, `__pages` in implementation
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `Paging`, `Conditional`, `NAME`, `__DEBUG`, `__TEMPLATE`, `__METHOD`, `__core`, `__build_draft`, `__read_answer`, `__pages` in implementation
 
 error[E0277]: the trait bound `Added: Sealed` is not satisfied
   --> tests/ui/rustc/calls/register_endpoint.rs:16:24

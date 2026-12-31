@@ -523,9 +523,19 @@ fn call_timeout_cells() -> Vec<Cell> {
                     Ok(response) => response,
                     Err(error) => return Err(format!("{error}")),
                 };
-                let body = response.bytes().await.map_err(|e| e.to_string())?;
-                check(&body[..] == b"late" && start.elapsed() == secs(100), || {
-                    "a clock followed the answer".to_owned()
+                // The shorter clock ends it: here the one for silence, then the call's own.
+                let error = response.bytes().await.err().ok_or("no clock followed")?;
+                check(error.is_timeout() && start.elapsed() == secs(5), || {
+                    format!("{error} after {:?}", start.elapsed())
+                })?;
+                let script = Script::new();
+                script.answer(200).pause(secs(100)).body("late");
+                let start = Instant::now();
+                let call = tasks(&script).get(7).with_timeout(secs(10));
+                let response = call.send_raw().await.map_err(|e| e.to_string())?;
+                let error = response.bytes().await.err().ok_or("no clock followed")?;
+                check(error.is_timeout() && start.elapsed() == secs(10), || {
+                    format!("{error} after {:?}", start.elapsed())
                 })
             },
         ),
@@ -721,10 +731,17 @@ fn idle_timeout_cells() -> Vec<Cell> {
                     Ok(response) => response,
                     Err(error) => return Err(format!("{error}")),
                 };
+                let error = response.bytes().await.err().ok_or("no clock followed")?;
+                check(error.is_timeout() && start.elapsed() == secs(30), || {
+                    format!("{error} after {:?}", start.elapsed())
+                })?;
+                // A body that pauses for less than the clock is read whole.
+                let script = Script::new();
+                script.answer(200).pause(secs(20)).body("late");
+                let response = tasks(&script).get(7).send_raw().await;
+                let response = response.map_err(|e| e.to_string())?;
                 let body = response.bytes().await.map_err(|e| e.to_string())?;
-                check(&body[..] == b"late" && start.elapsed() == secs(40), || {
-                    "a clock followed the answer".to_owned()
-                })
+                check(&body[..] == b"late", || "the body changed".to_owned())
             },
         ),
     ]
@@ -982,8 +999,9 @@ async fn timeout_is_one_clock_for_the_tries_the_waits_and_a_readers_own_wait() {
     assert_eq!(script.requests().len(), 2);
     assert_eq!(
         error.to_string(),
-        "transport error: the call took longer than 10 s (with_timeout), in tasks.get, after 2 attempts"
+        "transport error: the call took longer than 10 s (with_timeout), in tasks.get, after 2 attempts (an earlier one got status 503)"
     );
+    assert_eq!(error.previous_status().map(|s| s.as_u16()), Some(503));
 
     // The same through a generated client: the second body never ends, and the clock for
     // silence is longer than the call.

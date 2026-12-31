@@ -3,10 +3,6 @@
 use crate::error::Fail;
 use std::time::{Duration, SystemTime};
 
-// Share the retry package's parser without adding a format or a dependency.
-// Both consumers compile the same private HTTP-date parser.
-#[allow(clippy::duplicate_mod)] // The parser is private to retry; both consumers use the same source.
-#[path = "retry/http_date.rs"]
 mod http_date;
 
 /// A timer for one pending body piece, supplied by the call engine.
@@ -112,6 +108,10 @@ impl Headers {
     ///
     /// A date is measured against the system clock when this method is called: a date in the
     /// past yields zero. A value that is neither a number of seconds nor a date yields `None`.
+    /// When the header appears several times, a proxy having added its own for example, the
+    /// longest of its valid values counts: it satisfies each of them.
+    ///
+    /// The retry policy and `concord::limit::Limit` read the header with this method too.
     ///
     /// This is the header only. [`Error::retry_after`](crate::Error::retry_after) is the wait
     /// that Concord recorded when it decided about another attempt: the longer of this header
@@ -123,12 +123,19 @@ impl Headers {
     /// Read `Retry-After` against a supplied wall clock, for deterministic decisions.
     #[doc(hidden)]
     pub fn retry_after_at(&self, now: SystemTime) -> Option<Duration> {
-        let text = self.get("retry-after")?.trim();
-        if !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()) {
-            Some(Duration::from_secs(text.parse::<u64>().unwrap_or(u64::MAX)))
-        } else {
-            http_date::parse(text, now).map(|date| date.duration_since(now).unwrap_or_default())
-        }
+        self.0
+            .get_all(http::header::RETRY_AFTER)
+            .iter()
+            .filter_map(|value| {
+                let text = value.to_str().ok()?.trim();
+                if !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()) {
+                    Some(Duration::from_secs(text.parse::<u64>().unwrap_or(u64::MAX)))
+                } else {
+                    http_date::parse(text, now)
+                        .map(|date| date.duration_since(now).unwrap_or_default())
+                }
+            })
+            .max()
     }
 
     /// Returns the headers as the `http` crate represents them.
@@ -314,5 +321,27 @@ mod c5_tests {
             );
         }
         assert_eq!(Headers::default().retry_after_at(now), None);
+    }
+
+    #[test]
+    fn a_repeated_retry_after_gives_the_longest_valid_wait() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(784111777);
+        for (values, expected) in [
+            (&["5", "30"][..], Some(30)),
+            (&["30", "5"], Some(30)),
+            (&["bad", "5"], Some(5)),
+            (&["5", "Sun, 06 Nov 1994 08:49:49 GMT"], Some(12)),
+            (&["bad", ""], None),
+        ] {
+            let mut map = http::HeaderMap::new();
+            for value in values {
+                map.append("retry-after", value.parse().unwrap());
+            }
+            assert_eq!(
+                Headers::from(map).retry_after_at(now),
+                expected.map(Duration::from_secs),
+                "{values:?}"
+            );
+        }
     }
 }

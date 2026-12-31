@@ -350,6 +350,7 @@ impl Writer<'_> {
                 }),
         );
         let setting = |name| Ident::new(name, self.client_span);
+        let (attempt, redirects) = (setting("with_attempt_timeout"), setting("with_redirects"));
         let (new, retry, timeout, idle, base, transport, middleware_name) = (
             setting("new"),
             setting("with_retry"),
@@ -397,6 +398,14 @@ impl Writer<'_> {
             /// The longest a transport or body read may be silent. Accepts a [`std::time::Duration`].
             #allow #[must_use] pub fn #idle(mut self, __timeout: ::std::time::Duration) -> Self {
                 self.__core=#api::__private::Core::with_idle_timeout(self.__core, __timeout); self
+            }
+            /// The longest one attempt may take, reading included. No limit by default. The retry policy may try again after an attempt that took longer. Accepts a [`std::time::Duration`].
+            #allow #[must_use] pub fn #attempt(mut self, __timeout: ::std::time::Duration) -> Self {
+                self.__core=#api::__private::Core::with_attempt_timeout(self.__core, __timeout); self
+            }
+            /// The most redirects that one attempt follows. None by default: a `3xx` is a response. Another origin never receives credentials or a body.
+            #allow #[must_use] pub fn #redirects(mut self, __max: ::core::primitive::u32) -> Self {
+                self.__core=#api::__private::Core::with_redirects(self.__core, __max); self
             }
             #[doc = #base_doc]
             #allow #[must_use] pub fn #base(mut self, __base: impl #api::base::IntoBase) -> Self {

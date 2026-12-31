@@ -470,6 +470,24 @@ note: method defined here
    = note: this error originates in the macro `::concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0308]: mismatched types
+  --> tests/ui/rustc/limits/constants.rs:16:12
+   |
+16 |     client Hygienic {
+   |            ^^^^^^^^
+   |            |
+   |            expected `Duration`, found `u16`
+   |            arguments to this function are incorrect
+   |
+note: method defined here
+  --> $WORKSPACE/concord-core/src/__private/client.rs
+   |
+   | impl<P> Core<P> {
+...
+   |     pub fn with_attempt_timeout(mut self, timeout: Duration) -> Core<P> {
+   |            ^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the macro `::concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0308]: mismatched types
   --> tests/ui/rustc/limits/constants.rs:15:1
    |
  7 |   const __value: u16 = 22;
