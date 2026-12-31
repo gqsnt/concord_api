@@ -15,6 +15,7 @@ struct Issue {
 concord_api::api! {
     client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "concord-example"; }
         read Json;
 
         GET issues(owner: String, repo: String, per_page?: u32) -> Vec<Issue> {

@@ -17,7 +17,7 @@
 //!
 //! ```toml
 //! [dev-dependencies]
-//! concord-testkit = "1"
+//! concord-testkit = "1.1"
 //! tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 //! ```
 //!

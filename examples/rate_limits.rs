@@ -11,6 +11,7 @@ use tokio::time::Instant;
 concord_api::api! {
     client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "concord-example"; }
         GET zen() -> String { path "zen"; read Text; }
     }
 }

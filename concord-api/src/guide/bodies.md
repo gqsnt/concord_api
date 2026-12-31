@@ -26,6 +26,7 @@ use concord_api::{json, Json};
 concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
 
         PATCH update_issue(
@@ -67,6 +68,14 @@ kinds of stream, and the difference is whether they can be reopened:
 - [`Body::stream`](crate::Body::stream) wraps a stream that exists once. The call gets a single
   attempt, whatever the retry policy says.
 
+Opening a file as a stream takes two optional features of the Tokio crates:
+
+```toml
+[dependencies]
+tokio = { version = "1", features = ["fs", "macros", "rt-multi-thread"] }
+tokio-util = { version = "0.7", features = ["io"] }
+```
+
 ```rust,no_run
 use concord_api::{Body, Retry};
 use std::{io, path::PathBuf};
@@ -88,6 +97,8 @@ Uploads::new().put("app.zip", size, file).with_retry(Retry::standard()).await?;
 ```
 
 # Forms with files
+
+With the feature `multipart`:
 
 ```rust
 use concord_api::{multipart, Body, Json};

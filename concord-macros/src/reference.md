@@ -1,6 +1,7 @@
 Turns one description of an HTTP API into a typed client.
 
-This page describes the whole language. Every example on it compiles, and those with a
+This page describes the whole language. To learn it step by step, start with the
+[guide](https://docs.rs/concord-api/latest/concord_api/guide/index.html). Every example on it compiles, and those with a
 `main` run against `concord_api::fake`, which replaces the network with a function.
 
 # A first description
@@ -15,7 +16,10 @@ concord_api::api! {
     /// The issues of GitHub's repositories.
     pub client Github(token: Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {token}"; }
+        headers {
+            "user-agent" = "my-app";
+            "authorization" = "Bearer {token}";
+        }
         read Json;
 
         scope issues(owner: String, repo: String) {
@@ -82,6 +86,24 @@ write `crate http_api;` once inside the client, before parts and children. An ex
 crate path starts at the extern prelude. Use `crate crate::http_api;` for a re-export
 at your crate root. This setting affects generated paths only.
 
+```rust
+# extern crate concord_api as http_api;
+// In Cargo.toml: http_api = { package = "concord-api", version = "1.1" }
+http_api::api! {
+    pub client Github {
+        crate http_api;
+        base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
+        read http_api::Text;
+
+        GET zen() -> String { path "zen"; }
+        /// Used by this crate only.
+        pub(crate) GET octocat() -> String { path "octocat"; }
+    }
+}
+# fn main() { let _ = Github::new().octocat(); }
+```
+
 `///` lines become generated documentation. The client, scopes and endpoints accept
 `#[cfg(predicate)]` and `#[cfg_attr(predicate, cfg(...))]`. Only `cfg` attributes can
 appear inside `cfg_attr`. Scopes and endpoints also accept `#[deprecated]` and
@@ -108,7 +130,10 @@ endpoints. Methods appear directly on the original client.
 concord_api::api! {
     pub client Github(token: concord_api::Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {token}"; }
+        headers {
+            "user-agent" = "my-app";
+            "authorization" = "Bearer {token}";
+        }
         read concord_api::Json;
         part paging(page?: u32) { query { page; } }
     }
@@ -172,7 +197,7 @@ set, set to nothing (`.milestone(None::<u64>)`), and set to a number.
 
 **Where an input can be used.** In its own node and in every node below it. A bare name is an input of the
 node where the statement appears; an input of a node above is named with its owner:
-`client.token`, `org.name`. An optional input cannot fill a placeholder in `base` or
+`client.token`, `repo.owner`. An optional input cannot fill a placeholder in `base` or
 `path`. Concord reports unused inputs except those declared directly on a client with
 explicit visibility, which can be used in a separate resource module.
 A field in `client.id` uses the client's input. It cannot satisfy a separate `id` declared
@@ -181,24 +206,27 @@ local binding shadows it. Concord can inspect Rust expressions in macro argument
 cannot expand another macro to determine what it uses.
 
 A scope's input fills a placeholder in the scope's own `path`, and the endpoints below qualify
-it with its owner (`org.name`) when they use it again:
+it with its owner (`repo.owner`) when they use it again:
 
 ```rust
 # use concord_api::{fake, reply, Json};
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
-scope org(name: String) {
-    path "orgs/{name}";
-    GET repos() -> Vec<String> { path "repos"; }
-    GET mentions() -> Vec<String> { path "issues"; query { "mentioned" = org.name; } }
+# #[derive(serde::Deserialize)] pub struct Tag { pub name: String }
+# #[derive(serde::Deserialize)] pub struct Commit { pub sha: String }
+# concord_api::api! { client Github { base "https://api.github.com"; read Json; headers { "user-agent" = "my-app"; }
+scope repo(owner: String, name: String) {
+    path "repos/{owner}/{name}";
+    GET tags() -> Vec<Tag> { path "tags"; }
+    GET commits_by_owner() -> Vec<Commit> { path "commits"; query { "author" = repo.owner; } }
 }
 # } }
 # #[tokio::main(flavor = "current_thread")]
 # async fn main() -> github::Result<()> {
 # let github = Github::new().with_transport(fake(|request| {
-#     assert_eq!(request.url().as_str(), "https://api.github.com/orgs/rust-lang/repos");
+#     assert_eq!(request.url().as_str(), "https://api.github.com/repos/dtolnay/syn/commits?author=dtolnay");
 #     Ok(reply(200, "[]"))
 # }));
-github.org("rust-lang").repos().await?;   // GET https://api.github.com/orgs/rust-lang/repos
+let syn = github.repo("dtolnay", "syn");
+syn.commits_by_owner().await?;   // GET https://api.github.com/repos/dtolnay/syn/commits?author=dtolnay
 # Ok(())
 # }
 ```
@@ -213,8 +241,9 @@ just as to the old one. It is the caller's own decision.
 
 ```rust
 # use concord_api::{fake, reply, Json, Secret};
-# concord_api::api! { client Github(token: Secret) { base "https://api.github.com";
-#     headers { "authorization" = "Bearer {token}"; } read Json; GET gists() -> Vec<String> { path "gists"; } } }
+# #[derive(serde::Deserialize)] pub struct Gist { pub id: String }
+# concord_api::api! { client Github(token: Secret) { base "https://api.github.com"; read Json;
+#     headers { "user-agent" = "my-app"; "authorization" = "Bearer {token}"; } GET gists() -> Vec<Gist> { path "gists"; } } }
 # #[tokio::main(flavor = "current_thread")]
 # async fn main() -> github::Result<()> {
 let github = Github::new("t").with_base("https://github.example.com/api/v3");
@@ -256,7 +285,7 @@ provides).
 
 ```rust
 # use concord_api::Json;
-# concord_api::api! { client Github(region: String) { read Json;
+# concord_api::api! { client Service(region: String) { read Json;
 base "https://{region}.api.example.com/v2";
 # GET ping() -> String; } }
 ```
@@ -267,8 +296,9 @@ last `path` does, or the `base` when no `path` follows.
 
 ```rust
 # use concord_api::Json;
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
-GET file(owner: String, repo: String, file: String) -> String {
+# #[derive(serde::Deserialize)] pub struct Contents { pub sha: String }
+# concord_api::api! { client Github { base "https://api.github.com"; read Json; headers { "user-agent" = "my-app"; }
+GET file(owner: String, repo: String, file: String) -> Contents {
     path "repos/{owner}/{repo}/contents/{*file}";
 }
 # } }
@@ -278,8 +308,9 @@ GET file(owner: String, repo: String, file: String) -> String {
 
 ```rust
 # use concord_api::Json;
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
-GET search(q: String, page?: u32) -> Vec<String> {
+# #[derive(serde::Deserialize)] pub struct Found { pub total_count: u64 }
+# concord_api::api! { client Github { base "https://api.github.com"; read Json; headers { "user-agent" = "my-app"; }
+GET search(q: String, page?: u32) -> Found {
     path "search/repositories";
     query { q; page; "sort" = "stars"; }
     headers { "accept" = "application/vnd.github+json"; }
@@ -299,8 +330,9 @@ In a body of entries, a `None` leaves out the entry.
 
 ```rust
 # use concord_api::{json, Body, Json};
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
-POST create(title: String, labels: Vec<String>, milestone?: u64) -> String {
+# #[derive(serde::Deserialize)] pub struct Task { pub id: u64 }
+# concord_api::api! { client Tracker { base "https://tracker.example.com"; read Json;
+POST create(title: String, labels: Vec<String>, milestone?: u64) -> Task {
     body json { title; labels; milestone; }     // "milestone" only when it is set
 }
 POST asset(release: u64, zip: concord_api::bytes::Bytes) {
@@ -325,7 +357,7 @@ text; a body with a stream part uses a random boundary.
 
 ```rust
 # use concord_api::{fake, multipart, reply, Json};
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Album { base "https://photos.example.com"; read Json;
 POST photo(caption: String, file_name: String, jpeg: concord_api::bytes::Bytes) -> String {
     path "photos";
     body multipart()
@@ -335,8 +367,8 @@ POST photo(caption: String, file_name: String, jpeg: concord_api::bytes::Bytes) 
 }
 # } }
 # #[tokio::main(flavor = "current_thread")]
-# async fn main() -> github::Result<()> {
-let github = Github::new().with_transport(fake(|request| {
+# async fn main() -> album::Result<()> {
+let album = Album::new().with_transport(fake(|request| {
     let boundary = "concord-00000000000000000000000000000000";
     let content_type = format!("multipart/form-data; boundary={boundary}");
     assert_eq!(request.headers()["content-type"], content_type);
@@ -357,7 +389,7 @@ let github = Github::new().with_transport(fake(|request| {
     Ok(reply(201, r#""ph-7""#))
 }));
 let jpeg = concord_api::bytes::Bytes::from_static(b"<the bytes of the file>");
-github.photo("The mast", "mast.jpg", jpeg).await?;
+album.photo("The mast", "mast.jpg", jpeg).await?;
 # Ok(())
 # }
 ```
@@ -368,17 +400,22 @@ that differs declares its own.
 
 ```rust
 # use concord_api::{Json, Text, ByteStream};
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json; headers { "user-agent" = "my-app"; }
 GET zen() -> String { path "zen"; read Text; }
-GET archive() -> ByteStream { path "zipball"; read concord_api::read::Stream; }
+/// GitHub answers with a redirect: call it with `.with_redirects(1)`.
+GET zipball(owner: String, repo: String) -> ByteStream {
+    path "repos/{owner}/{repo}/zipball";
+    read concord_api::read::Stream;
+}
 # } }
 ```
 
-**`status { }`** holds arms (see "Status arms" below).
+**`status { }`** holds arms, and `status exhaustive { }` leaves nothing to the reader (see "Status arms"
+below).
 
 ```rust
 # use concord_api::Json;
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json; headers { "user-agent" = "my-app"; }
 GET is_starred(owner: String, repo: String) -> bool {
     path "user/starred/{owner}/{repo}";
     status { 204 => true, 404 => false }
@@ -394,19 +431,29 @@ reader: `problem S3Problem read Xml;`.
 ```rust
 # use concord_api::Json;
 # #[derive(Debug, serde::Deserialize)] struct Problem { message: String }
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json; headers { "user-agent" = "my-app"; }
 problem Problem;
 # GET ping() -> String; } }
 ```
 
 **`paginate`** adds `.pages()` to the call. Inside it, an input refers to its *slot* on
-the call, not to its value. `concord_api` ships the pagers `by_offset`, `by_offset_limit`, `by_page`,
-`by_cursor`, `by_link` and `by_next_url`; your own closure works too.
+the call, not to its value. `concord_api` ships eight pagers, and your own closure works too:
+
+| Pager | The next page comes from |
+|---|---|
+| `by_link()` | The `Link` header. |
+| `by_next_url(f)` | A URL in the body. |
+| `by_cursor(after, f)` | A cursor in the body, set on the input `after`. |
+| `by_page(page, first)` | The next page number, until a page is empty. |
+| `by_page_bounds(page, f)` | The current and last page numbers in the body. |
+| `by_offset(offset)` | An offset, moved by the number of items received. |
+| `by_offset_limit(offset, limit)` | The same, ending on a short page. |
+| `concord_api::page::by_offset_total(offset, f)` | The same, ending at a total in the body. |
 
 ```rust
 # use concord_api::{by_cursor, Json};
 # #[derive(serde::Deserialize)] struct Page { items: Vec<String>, next: Option<String> }
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Shop { base "https://shop.example.com"; read Json;
 GET list(cursor?: String) -> Page {
     query { cursor; }
     paginate by_cursor(cursor, |page: &Page| page.next.clone());
@@ -430,7 +477,7 @@ is any `bool` expression.
 
 ```rust
 # use concord_api::{json, Json};
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Payments { base "https://payments.example.com"; read Json;
 POST charge(key: String) -> String { headers { "idempotency-key" = key; } idempotent; }
 # } }
 ```
@@ -448,7 +495,7 @@ required inputs.
 #     async fn handle(&self, request: concord_api::reqwest::Request, info: TryInfo, next: Next<'_>)
 #         -> Result<concord_api::reqwest::Response, TransportError> { next.send(request, info).await }
 # }
-# concord_api::api! { client Signing(key: Secret) { base "https://api.github.com"; read Json;
+# concord_api::api! { client Hooks(key: Secret) { base "https://hooks.example.com"; read Json;
 middleware Signed(key.clone());
 # GET ping() -> String; } }
 ```
@@ -459,7 +506,7 @@ Its value is a `std::time::Duration` expression.
 ```rust
 # use concord_api::Json;
 # use std::time::Duration;
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Queue { base "https://queue.example.com"; read Json;
 GET updates(wait?: u64) -> Vec<String> {
     query { wait; }
     idle_timeout Duration::from_secs(wait.unwrap_or(0) + 10);
@@ -473,13 +520,15 @@ cannot hold `path`, `problem`, `middleware` or a child.
 
 ```rust
 # use concord_api::{by_page, Json};
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
+# #[derive(serde::Deserialize)] pub struct Repository { pub full_name: String }
+# #[derive(serde::Deserialize)] pub struct Issue { pub number: u64 }
+# concord_api::api! { client Github { base "https://api.github.com"; read Json; headers { "user-agent" = "my-app"; }
 part paged(page?: u32, per_page?: u32) {
     query { page; per_page; }
     paginate by_page(page, 1);
 }
-GET repos(..paged) -> Vec<String> { path "user/repos"; }
-GET issues(state: String, ..paged) -> Vec<String> { path "issues"; query { state; } }
+GET repos(..paged) -> Vec<Repository> { path "user/repos"; }
+GET issues(state: String, ..paged) -> Vec<Issue> { path "issues"; query { state; } }
 # } }
 ```
 
@@ -507,16 +556,18 @@ write `"user-agent" = user_agent;`. `host` cannot be a key, because the host com
 
 ```rust
 # use concord_api::{fake, reply, Json, Secret};
+# use std::collections::HashMap;
 concord_api::api! {
     client Github(token: Secret) {
         base "https://api.github.com";
         headers {
+            "user-agent" = "my-app";
             "authorization" = "Bearer {token}";
             "accept" = "application/vnd.github+json";
         }
         read Json;
 
-        GET emojis() -> Vec<String> {
+        GET emojis() -> HashMap<String, String> {
             path "emojis";
             headers { remove "authorization"; override "accept" = "application/json"; }
         }
@@ -527,7 +578,7 @@ concord_api::api! {
 let github = Github::new("t").with_transport(fake(|request| {
     assert!(request.headers().get("authorization").is_none());
     assert_eq!(request.headers()["accept"], "application/json");
-    Ok(reply(200, "[]"))
+    Ok(reply(200, "{}"))
 }));
 github.emojis().await?;
 # Ok(())
@@ -543,8 +594,8 @@ position of the entry it replaces.
 ```rust
 # use concord_api::{fake, reply, Json};
 concord_api::api! {
-    client Github {
-        base "https://api.github.com";
+    client Tracker {
+        base "https://tracker.example.com";
         query { "a" = "client"; }
         headers { "x-a" = "client"; }
         read Json;
@@ -567,14 +618,14 @@ concord_api::api! {
     }
 }
 # #[tokio::main(flavor = "current_thread")]
-# async fn main() -> github::Result<()> {
-let github = Github::new().with_transport(fake(|request| {
+# async fn main() -> tracker::Result<()> {
+let tracker = Tracker::new().with_transport(fake(|request| {
     assert_eq!(request.url().query(), Some("a=client&b=scope&lang=fr&state=open"));
     let names: Vec<&str> = request.headers().keys().map(|name| name.as_str()).collect();
     assert_eq!(names, ["x-a", "x-b", "x-c", "x-d"]);
     Ok(reply(200, "[]"))
 }));
-github.issues().list("open").lang("fr").await?;
+tracker.issues().list("open").lang("fr").await?;
 # Ok(())
 # }
 ```
@@ -582,7 +633,8 @@ github.issues().list("open").lang("fr").await?;
 # Status arms
 
 A 2xx is a success: the nearest reader reads its body into the type after `->`.
-Any other status is a Refused error. An arm handles a status itself, and a status that an
+Any other status is a Refused error, a `3xx` included: no redirect is followed unless the caller
+sets `with_redirects`. An arm handles a status itself, and a status that an
 arm matches is not read by this rule (a `HEAD` reads nothing: see below):
 
 | Syntax | Meaning |
@@ -591,6 +643,7 @@ arm matches is not read by this rule (a `HEAD` reads nothing: see below):
 | `4xx { status } => …` | A class, `1xx` to `5xx`. An exact status takes precedence over a class. |
 | `200 { body } => Some(body)` | `body` is read by the nearest reader. Rust infers its type. |
 | `201 { body, headers } => …` | `headers` is a `&concord_api::Headers`; `status` an `http::StatusCode`. |
+| `202 read Text { body } => …` | `body` is read by a reader of this arm. |
 | `200 { body: issue } => …` | The same field under another name. A field that is not named is not available. |
 | `override 404 => …`, `remove 404` | Replace or remove an arm set above. |
 
@@ -630,12 +683,16 @@ reader's input type.
 ```rust
 # use concord_api::Json;
 # #[derive(serde::Deserialize)] struct Issue { title: String }
+# #[derive(serde::Deserialize)] struct Merged { sha: String }
 # #[derive(serde::Deserialize)] struct Conflict { message: String }
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
-GET find(number: u64) -> Option<Issue> { path "issues/{number}"; status { 404 => None } }
-PUT merge(number: u64) -> Result<Issue, Conflict> {
-    path "pulls/{number}/merge";
-    status { 409 { body } => Err(body) }
+# concord_api::api! { client Github { base "https://api.github.com"; read Json; headers { "user-agent" = "my-app"; }
+scope repo(owner: String, name: String) {
+    path "repos/{owner}/{name}";
+    GET issue(number: u64) -> Option<Issue> { path "issues/{number}"; status { 404 => None } }
+    PUT merge(number: u64) -> Result<Merged, Conflict> {
+        path "pulls/{number}/merge";
+        status { 409 { body } => Err(body) }
+    }
 }
 # } }
 ```
@@ -653,7 +710,7 @@ makes a `204` a Mismatch; `2xx => true` matches every 2xx.
 ```rust
 # use concord_api::{fake, reply, Json};
 # use concord_api::error::Kind;
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Github { base "https://api.github.com"; read Json; headers { "user-agent" = "my-app"; }
 HEAD exists(name: String) -> bool { path "users/{name}"; status { 200 => true, 404 => false } }
 # } }
 # #[tokio::main(flavor = "current_thread")]
@@ -687,10 +744,11 @@ struct Created { issue: Issue, location: String }
 concord_api::api! {
     client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
 
-        POST create(title: String) -> Created {
-            path "issues";
+        POST create(owner: String, repo: String, title: String) -> Created {
+            path "repos/{owner}/{repo}/issues";
             body json { title; }
             status {
                 2xx { body, headers } => Created {
@@ -706,7 +764,7 @@ concord_api::api! {
 let github = Github::new().with_transport(fake(|_| {
     Ok(reply_with(201, &[("location", "/issues/7")], r#"{ "title": "Crash" }"#))
 }));
-let created = github.create("Crash").await?;
+let created = github.create("me", "app", "Crash").await?;
 assert_eq!((created.issue.title.as_str(), created.location.as_str()), ("Crash", "/issues/7"));
 # Ok(())
 # }
@@ -755,17 +813,17 @@ Defaults for every call are set once, on the client:
 ```rust
 # use concord_api::{fake, reply, Json, Retry};
 # use std::time::Duration;
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Files { base "https://files.example.com"; read Json;
 #     GET list() -> Vec<String>;
 #     PUT upload(data: String) { body concord_api::Body::new(data.clone(), "text/plain"); } } }
 # #[tokio::main(flavor = "current_thread")]
-# async fn main() -> github::Result<()> {
-let github = Github::new()
+# async fn main() -> files::Result<()> {
+let files = Files::new()
     .with_timeout(Duration::from_secs(5))
     .with_retry(Retry::standard());
-# let github = github.with_transport(fake(|_| Ok(reply(200, "[]"))));
-# github.list().await?;
-github.upload("big").with_timeout(Duration::from_secs(60)).await?;   // this call only
+# let files = files.with_transport(fake(|_| Ok(reply(200, "[]"))));
+# files.list().await?;
+files.upload("big").with_timeout(Duration::from_secs(60)).await?;   // this call only
 # Ok(())
 # }
 ```
@@ -797,8 +855,10 @@ other response, and the headers in both cases, so you also get the next ETag.
 
 ```rust
 # use concord_api::{fake, reply_with, Json};
+# #[derive(serde::Deserialize)] pub struct Repository { pub full_name: String }
 # concord_api::api! { client Github { base "https://api.github.com"; read Json;
-#     GET repo(owner: String, name: String) -> String { path "repos/{owner}/{name}"; } } }
+#     headers { "user-agent" = "my-app"; }
+#     GET repo(owner: String, name: String) -> Repository { path "repos/{owner}/{name}"; } } }
 # #[tokio::main(flavor = "current_thread")]
 # async fn main() -> github::Result<()> {
 let github = Github::new().with_transport(fake(|request| {
@@ -807,7 +867,7 @@ let github = Github::new().with_transport(fake(|request| {
 }));
 let answer = github.repo("me", "app").send_if_none_match("\"v1\"").await?;
 assert_eq!(answer.status(), 304);
-assert_eq!(answer.value(), &None);                         // unchanged
+assert!(answer.value().is_none());                         // unchanged
 assert_eq!(answer.headers().get("etag"), Some("\"v1\""));
 # Ok(())
 # }
@@ -820,7 +880,8 @@ The spelling rules below apply to names in the description.
 is lower snake case: a letter `a`–`z` first, then `a`–`z`, `0`–`9` and `_`, with no `__`
 and no trailing `_`. Rust keywords must be escaped with `r#`, and only input names
 accept this spelling. For example, declare `r#type: String` and write
-`query { r#type; }` or `body json { r#type; }` to send the wire key `type`.
+`query { r#type; }` or `body json { r#type; }` to send the wire key `type`. The setter of an
+optional one is written the same way: `.r#type("bug")`.
 An input cannot be named
 `client`, nor take the name of a scope that encloses it (the scope that declares it included),
 nor the name of another input of its node. Those are the only rules for a required input,
@@ -840,7 +901,7 @@ language itself:
 
 ```rust
 # use concord_api::Json;
-# concord_api::api! { client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { client Mail { base "https://mail.example.com"; read Json;
 GET search(from?: String, to?: String, query?: String, path?: String, body?: String,
            status?: u16, read?: bool, call: String) -> Vec<String> {
     query { from; to; query; path; body; status; read; call; }
@@ -853,3 +914,5 @@ GET search(from?: String, to?: String, query?: String, path?: String, body?: Str
 The macro reports all its own messages in one build, and each one says what to write. A
 mistake inside your own Rust (a type that is not `Deserialize`, a reader that does not fit) is
 reported by `rustc` once those are fixed, sometimes more than once for a single mistake.
+
+`cargo fmt` does not format the inside of an `api!` block. At most it shifts the indentation.

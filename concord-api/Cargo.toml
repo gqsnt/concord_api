@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 documentation = "https://docs.rs/concord-api"
+homepage = "https://gqsnt.github.io/concord_api/"
 description = "Describe an HTTP API once, as a tree, and call it as typed Rust."
 readme = "../README.md"
 keywords = ["http", "client", "api", "rest", "macro"]
@@ -61,5 +62,11 @@ socks = ["concord-core/socks"]
 [dev-dependencies]
 concord-testkit = { path = "../concord-testkit" }
 serde.workspace = true
-tokio = { workspace = true, features = ["test-util", "fs"] }
+tokio = { workspace = true, features = ["test-util", "fs", "io-util", "net", "rt-multi-thread"] }
+serde_json.workspace = true
+# The recipes of the guide compile against these.
+anyhow = "1"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+thiserror = "2"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
 tokio-util = { version = "0.7", features = ["io"] }

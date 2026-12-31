@@ -57,6 +57,7 @@ impl Reader<Vec<String>> for Lines {
 concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Lines;
         GET ignore_file(name: String) -> Vec<String> {
             path "gitignore/templates/{name}";
@@ -94,7 +95,7 @@ impl Middleware for Remaining {
     }
 }
 
-# concord_api::api! { pub client Github { base "https://api.github.com"; GET ping() { path "zen"; } } }
+# concord_api::api! { pub client Github { base "https://api.github.com"; headers { "user-agent" = "my-app"; } GET ping() { path "zen"; } } }
 # #[tokio::main(flavor = "current_thread")]
 # async fn main() -> github::Result<()> {
 let remaining = Remaining::default();
@@ -112,7 +113,7 @@ without calling `next`. With the feature `tower`, a `tower` service can be the t
 # One request
 
 ```rust
-# concord_api::api! { pub client Github { base "https://api.github.com"; GET ping() { path "zen"; } } }
+# concord_api::api! { pub client Github { base "https://api.github.com"; headers { "user-agent" = "my-app"; } GET ping() { path "zen"; } } }
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use concord_api::http::HeaderValue;
 
@@ -135,6 +136,7 @@ A generated type belongs to your crate, so it can have more methods:
 # use concord_api::Json;
 # #[derive(serde::Deserialize)] pub struct Issue { pub number: u64 }
 # concord_api::api! { pub client Github { base "https://api.github.com"; read Json;
+#     headers { "user-agent" = "my-app"; }
 #     scope repo(owner: String, name: String) { path "repos/{owner}/{name}";
 #         GET issues(labels?: Vec<String>, per_page?: u32) -> Vec<Issue> {
 #             path "issues"; query { "labels" = labels.as_ref().map(|v| v.join(",")); per_page; } } } } }

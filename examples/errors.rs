@@ -21,6 +21,7 @@ struct Problem {
 concord_api::api! {
     client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "concord-example"; }
         read Json;
         problem Problem;
 

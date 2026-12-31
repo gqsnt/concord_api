@@ -67,7 +67,10 @@ In `lib.rs`, replace the two module bodies with `pub mod repos;` and `pub mod us
 concord_api::api! {
     pub client Github(token?: concord_api::Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {token}"; }
+        headers {
+            "user-agent" = "my-app";
+            "authorization" = "Bearer {token}";
+        }
         read concord_api::Json;
         part paging(page?: u32) { query { page; } }
     }
@@ -167,7 +170,10 @@ use concord_api::{bytes::Bytes, Binary, Json};
 concord_api::api! {
     pub client Github {
         base "https://api.github.com";
-        headers { "accept" = "application/vnd.github+json"; }
+        headers {
+            "user-agent" = "my-app";
+            "accept" = "application/vnd.github+json";
+        }
         read Json;
 
         scope pull(owner: String, repo: String, number: u64) {
@@ -204,6 +210,7 @@ use concord_api::{by_link, Json};
 concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
 
         part page(per_page?: u32, page?: u32) {
@@ -244,7 +251,10 @@ use concord_api::{Body, Json, Secret};
 concord_api::api! {
     pub client Github(token: Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {token}"; }
+        headers {
+            "user-agent" = "my-app";
+            "authorization" = "Bearer {token}";
+        }
         read Json;
 
         scope release(owner: String, repo: String, id: u64) {
@@ -271,30 +281,37 @@ follow a change of `base`*. Write `remove "authorization";` when the other host 
 
 Placement is the language's job; everything else is an ordinary Rust expression. `Json`, `json`
 and `by_link` above are items you import, not keywords, and your own can take their place.
+An optional value reaches an expression as an `Option`, which is why `labels` above goes through
+`as_ref().map(…)`: when it was not set, the entry is left out.
+
 Values are written with `serde`, so an enum with `#[serde(rename_all = "lowercase")]` reads the
 same in a path, a query and a JSON body. A template such as `"Bearer {token}"` is left out
 entirely when it reads an optional input that was not set.
 
 ```rust
 # use concord_api::Json;
+# #[derive(serde::Deserialize)] pub struct Issue { pub number: u64 }
 concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
 
-        GET search(q: String, labels?: Vec<String>, kind?: String) -> Vec<u64> {
-            path "search/issues";
+        GET issues(owner: String, repo: String, state?: String, r#type?: String, labels?: Vec<String>)
+            -> Vec<Issue>
+        {
+            path "repos/{owner}/{repo}/issues";
             query {
-                q;                                                        // key and input agree
-                "type" = kind;                                            // the key is a Rust keyword
-                "labels" = labels.as_ref().map(|all| all.join(","));      // any expression
+                state;                                                // key and input agree
+                r#type;                                               // a Rust keyword: sent as `type`
+                "labels" = labels.as_ref().map(|all| all.join(","));  // any expression
             }
         }
     }
 }
 # fn main() -> github::Result<()> {
-# let call = Github::new().search("panic").labels(["bug", "ui"]);
-# assert_eq!(call.request()?.url().query(), Some("q=panic&labels=bug%2Cui"));
+# let call = Github::new().issues("me", "app").r#type("bug").labels(["crash", "ui"]);
+# assert_eq!(call.request()?.url().query(), Some("type=bug&labels=crash%2Cui"));
 # Ok(())
 # }
 ```
@@ -303,8 +320,17 @@ concord_api::api! {
 
 A description that compiles has no unused or unknown input, no placeholder that could be empty
 in a URL, no key set twice by accident, no secret that quietly reaches another host, no endpoint
-without a host, and no response type that its reader cannot produce. Mistakes are reported
-together, at your own tokens, with the line to write instead.
+without a host, and no response type that its reader cannot produce. Mistakes in the language are
+reported together, at your own tokens, with the line to write instead.
+
+Mistakes in your own Rust are found by `rustc`, after those. The two most common ones point at the
+type in the signature:
+
+- **An input type implements `Clone`**, because a call can be cloned and sent again.
+- **A type after `->` is one that the reader can produce**: `Deserialize` for `Json`.
+
+`cargo fmt` does not format the inside of an `api!` block. At most it shifts the indentation, so the
+layout of a description is yours to keep.
 
 It cannot know whether the API agrees with you. [Test a call](crate::guide::testing) against a
 recorded response, and look at [`request()`](crate::sample::library::Call::request) when in doubt.

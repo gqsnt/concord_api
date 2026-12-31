@@ -3,18 +3,25 @@ Keys, tokens, signatures, and keeping them where they belong.
 A credential is a value, placed like any other. What makes it a credential is its type:
 
 ```rust
-use concord_api::{basic, fake, reply, Json, Secret};
+use concord_api::{basic, Json, Secret};
+# #[derive(serde::Deserialize)] pub struct User { pub login: String }
+# #[derive(serde::Deserialize)] pub struct Authorization { pub id: u64 }
 
 concord_api::api! {
     pub client Github(token: Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {token}"; }
+        headers {
+            "user-agent" = "my-app";
+            "authorization" = "Bearer {token}";
+        }
         read Json;
 
-        GET user() -> u64 { path "user"; }
+        GET user() -> User { path "user"; }
 
         /// Uses the app's own credentials instead of the user's token.
-        POST check_token(client_id: String, client_secret: Secret, access_token: Secret) -> u64 {
+        POST check_token(client_id: String, client_secret: Secret, access_token: Secret)
+            -> Authorization
+        {
             path "applications/{client_id}/token";
             headers { override "authorization" = basic(client_id, client_secret); }
             body concord_api::json { access_token; }
@@ -62,11 +69,17 @@ use std::time::Duration;
 #[derive(serde::Deserialize)]
 pub struct Installation { token: String }
 
+#[derive(serde::Deserialize)]
+pub struct Repositories { pub total_count: u64 }
+
 concord_api::api! {
     /// Signed in as the app itself.
     pub client App(jwt: Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {jwt}"; }
+        headers {
+            "user-agent" = "my-app";
+            "authorization" = "Bearer {jwt}";
+        }
         read Json;
         POST installation_token(id: u64) -> Installation {
             path "app/installations/{id}/access_tokens";
@@ -78,8 +91,9 @@ concord_api::api! {
     /// Acting on the repositories where the app is installed.
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
-        GET rate_limit() -> u64 { path "rate_limit"; }
+        GET repositories() -> Repositories { path "installation/repositories"; }
     }
 }
 
@@ -128,12 +142,17 @@ the token may have been used, and the account needs a new authorization, unless 
 documents that a replaced token stays valid for a while:
 [`reuse_within`](crate::auth::Rotating::reuse_within) allows that.
 
+The recipes have a whole client for each case: [client
+credentials](crate::guide::recipes#oauth2-with-client-credentials), and [a refresh token that
+changes](crate::guide::recipes#oauth2-with-a-refresh-token-that-changes).
+
 # Signatures
 
-A signature is computed from the finished request, so it is middleware as well, declared last in
-the description. For AWS there is [`SigV4`](crate::sign::SigV4), with the feature `sign`. For a
+A signature is computed from the finished request, so it is middleware as well, declared last in the
+description. With the feature `sign`, there is [`SigV4`](crate::sign::SigV4) for AWS. For a
 provider's own scheme, implement [`Middleware`](crate::Middleware) and use
-[`sign::body_bytes`](crate::sign::body_bytes) and [`sign::check_origin`](crate::sign::check_origin):
+[`sign::body_bytes`](crate::sign::body_bytes) and
+[`sign::check_origin`](crate::sign::check_origin):
 
 ```rust
 use concord_api::http::HeaderValue;

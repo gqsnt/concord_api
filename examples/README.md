@@ -16,6 +16,9 @@ cargo run -p examples --example github
 | [`rate_limits`](rate_limits.rs) | A budget shared by every task that uses the client. |
 | [`token_renewal`](token_renewal.rs) | A token that expires, renewed once for all the calls that wait for it. |
 
+The [website](https://gqsnt.github.io/concord_api/examples.html) shows their source, next to the
+chapter of the guide that each one goes with.
+
 All but the first answer from a script or a function in place of the network, which is also how
 you would test a client of your own.
 

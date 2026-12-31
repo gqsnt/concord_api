@@ -48,13 +48,41 @@ An option of the API keeps its own name. A setting of Concord starts with `with_
 | `with_timeout(duration)` | client, call | Bounds the whole call: attempts, waits and reading the body. No limit by default. |
 | `with_idle_timeout(duration)` | client, call | Ends a call when no data moves for this long. 30 seconds by default. |
 | `with_attempt_timeout(duration)` | client, call | Bounds each attempt, so that a [retry](crate::guide::resilience) can follow a slow one. No limit by default. |
-| `with_redirects(max)` | client, call | Follows up to this many [redirects](crate::guide::resilience#redirects). None by default. |
+| `with_redirects(max)` | client, call | Follows up to this many [redirects](crate::guide::resilience#redirects). None by default: a `3xx` is an error. |
 | `with_retry(policy)` | client, call | Turns [retries](crate::guide::resilience) on. Off by default. |
 | `with_middleware(layer)` | client | Adds a layer that every request passes through. |
 | `with_transport(transport)` | client | Replaces what sends the request. |
 | `with_base(url)` | client | Sends everything, credentials included, to another server. |
 
 A setting on a call replaces the client's for that call.
+
+**A redirect is not followed until you allow it.** If you come from `reqwest`, which follows ten,
+expect `refused: status 301` when a repository was renamed, and `302` from a download that lives on
+another host. Allow it where the API documents one:
+
+```rust
+use concord_api::{fake, reply, reply_with, Json};
+# #[derive(serde::Deserialize)] pub struct Repository { pub full_name: String }
+# concord_api::api! { pub client Github { base "https://api.github.com"; read Json;
+#     headers { "user-agent" = "my-app"; }
+#     GET repo(owner: String, name: String) -> Repository { path "repos/{owner}/{name}"; } } }
+# #[tokio::main(flavor = "current_thread")]
+# async fn main() -> github::Result<()> {
+let github = Github::new().with_transport(fake(|request| {
+    Ok(match request.url().path() {
+        "/repos/me/old-name" => reply_with(301, &[("location", "/repositories/1")], ""),
+        _ => reply(200, r#"{ "full_name": "me/new-name" }"#),
+    })
+}));
+
+let error = github.repo("me", "old-name").await.err().unwrap();
+assert!(error.is_status(301));
+
+let moved = github.repo("me", "old-name").with_redirects(1).await?;
+assert_eq!(moved.full_name, "me/new-name");
+# Ok(())
+# }
+```
 
 # More than the value
 
@@ -64,6 +92,7 @@ A setting on a call replaces the client's for that call.
 # use concord_api::Json;
 # #[derive(serde::Deserialize)] pub struct Repository { pub stargazers_count: u64 }
 # concord_api::api! { pub client Github { base "https://api.github.com"; read Json;
+#     headers { "user-agent" = "my-app"; }
 #     scope repo(owner: String, name: String) { path "repos/{owner}/{name}";
 #         GET get() -> Repository; } } }
 # async fn example(rust: github::Repo) -> github::Result<()> {
@@ -91,13 +120,13 @@ follows no redirect, resends nothing on its own, and leaves bodies compressed. A
 
 ```rust
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-# concord_api::api! { client Github { base "https://api.github.com"; GET ping() { path "zen"; } } }
-let http = concord_api::Http::with(|builder| builder.user_agent("my-app").https_only(true))?;
+# concord_api::api! { client Github { base "https://api.github.com"; headers { "user-agent" = "my-app"; } GET ping() { path "zen"; } } }
+let http = concord_api::Http::with(|builder| builder.https_only(true))?;
 
 let github = Github::new().with_transport(http.clone()); // clients can share one connection pool
 # let _ = github; Ok(()) }
 ```
 
-The [`feature flags`](crate#feature-flags) decide what the builder can do: `gzip`, `deflate`,
+The [feature flags](crate#feature-flags) decide what the builder can do: `gzip`, `deflate`,
 `brotli` and `zstd` make decompression available, `cookies` a cookie store, `socks` a SOCKS proxy.
 `rustls` is the default TLS stack, and `native-tls` the one of the system.

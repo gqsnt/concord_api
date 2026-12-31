@@ -22,7 +22,10 @@ concord_api::api! {
     /// Signed in as the app itself.
     client App(jwt: Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {jwt}"; }
+        headers {
+            "user-agent" = "concord-example";
+            "authorization" = "Bearer {jwt}";
+        }
         read Json;
 
         POST installation_token(id: u64) -> Installation {
@@ -35,6 +38,7 @@ concord_api::api! {
     /// Acting on the repositories where the app is installed.
     client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "concord-example"; }
         read Json;
 
         GET repositories() -> Repositories { path "installation/repositories"; }

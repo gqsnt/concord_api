@@ -10,6 +10,7 @@ use concord_api::{by_link, fake, reply_with, Json};
 concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
 
         GET issues(owner: String, repo: String, per_page?: u32) -> Vec<Issue> {
@@ -45,6 +46,19 @@ assert_eq!(github.issues("me", "app").send().await?.len(), 2);
 ```
 
 [`Pages`](crate::Pages) and [`Items`](crate::Items) also implement `Stream`.
+
+A paginated call has no `.await`, so that one page is never taken for the whole list. Writing one is a
+compile error that says what to write (abridged):
+
+```text
+error[E0277]: a paged call cannot be awaited directly
+   |
+   |     let issues = github.issues("me", "app").await?;
+   |                                             ^^^^^ this endpoint declares `paginate`
+   = note: use `.send().await` for one page, or `.pages()` for all pages
+```
+
+`rustc` adds a suggestion of its own at the end, to remove the `.await`. Follow the note instead.
 
 # The shipped pagers
 
@@ -119,11 +133,15 @@ that those links use, and each is requested at the same place under your own bas
 ```rust
 use concord_api::{by_link, fake, reply_with, Json};
 
+#[derive(Debug, PartialEq, serde::Deserialize)]
+pub struct Repository { pub id: u64 }
+
 concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
-        GET repos() -> Vec<u64> { path "user/repos"; paginate by_link(); }
+        GET repos() -> Vec<Repository> { path "user/repos"; paginate by_link(); }
     }
 }
 
@@ -133,13 +151,13 @@ let github = Github::new().with_base("https://gateway.example/github").with_tran
     assert_eq!(request.url().path(), "/github/user/repos");
     let next = r#"<https://api.github.com/user/repos?page=2>; rel="next""#;
     Ok(match request.url().query() {
-        Some("page=2") => reply_with(200, &[], "[3]"),
-        _ => reply_with(200, &[("link", next)], "[1, 2]"),
+        Some("page=2") => reply_with(200, &[], r#"[{ "id": 3 }]"#),
+        _ => reply_with(200, &[("link", next)], r#"[{ "id": 1 }, { "id": 2 }]"#),
     })
 }));
 
 let mut pages = github.repos().pages().with_links_from("https://api.github.com");
-assert_eq!(pages.try_next().await?, Some(vec![1, 2]));
+assert_eq!(pages.try_next().await?, Some(vec![Repository { id: 1 }, Repository { id: 2 }]));
 
 // Where the walk stands. Save it, and go on from there later.
 use concord_api::page::Call as _; // for `at_url`
@@ -148,7 +166,7 @@ assert_eq!(next.as_str(), "https://gateway.example/github/user/repos?page=2");
 assert_eq!(pages.last_page().unwrap().number(), 1);
 
 let mut rest = github.repos().at_url(next.as_str()).pages();
-assert_eq!(rest.try_next().await?, Some(vec![3]));
+assert_eq!(rest.try_next().await?, Some(vec![Repository { id: 3 }]));
 # Ok(())
 # }
 ```

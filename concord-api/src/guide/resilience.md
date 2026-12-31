@@ -1,4 +1,4 @@
-Retries, timeouts and rate limits.
+Timeouts, retries, redirects and rate limits.
 
 # Timeouts
 
@@ -9,10 +9,13 @@ bounds everything, including retries, and is unlimited until you set it.
 ```rust
 # use concord_api::Json; use std::time::Duration;
 # concord_api::api! { pub client Github { base "https://api.github.com"; read Json;
-#     GET archive(owner: String, repo: String) -> concord_api::ByteStream {
+#     headers { "user-agent" = "my-app"; }
+#     GET zipball(owner: String, repo: String) -> concord_api::ByteStream {
 #         path "repos/{owner}/{repo}/zipball"; read concord_api::read::Stream; } } }
 let github = Github::new().with_timeout(Duration::from_secs(20));
-let archive = github.archive("rust-lang", "rust").with_timeout(Duration::from_secs(600));
+let archive = github.zipball("rust-lang", "rust")
+    .with_redirects(1)                         // GitHub sends archives from another host
+    .with_timeout(Duration::from_secs(600));   // for this call only
 # let _ = archive;
 ```
 
@@ -27,7 +30,7 @@ An endpoint that is silent on purpose, such as a long poll, says so in the descr
 Retries are off until a caller turns them on:
 
 ```rust
-# concord_api::api! { pub client Github { base "https://api.github.com"; GET ping() { path "zen"; } } }
+# concord_api::api! { pub client Github { base "https://api.github.com"; headers { "user-agent" = "my-app"; } GET ping() { path "zen"; } } }
 let github = Github::new().with_retry(concord_api::Retry::standard());
 # let _ = github;
 ```
@@ -80,6 +83,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
         GET zen() -> String { path "zen"; read concord_api::Text; }
     }
@@ -114,9 +118,9 @@ The wait of a `when` rule is a minimum, to which the random wait applies. Use
 
 # Redirects
 
-A `3xx` is a response: no redirect is followed, because one could send your credentials anywhere.
-GitHub answers a request for an archive with a redirect to another host, so allow it where it is
-expected:
+**No redirect is followed by default.** A `3xx` is a response like any other, and an error unless an
+arm handles it, because following one could send your credentials anywhere. GitHub answers a request
+for an archive with a redirect to another host, so allow it where it is expected:
 
 ```rust
 use concord_api::{fake, reply, reply_with};
@@ -124,7 +128,10 @@ use concord_api::{fake, reply, reply_with};
 concord_api::api! {
     pub client Github(token: concord_api::Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {token}"; }
+        headers {
+            "user-agent" = "my-app";
+            "authorization" = "Bearer {token}";
+        }
         GET zipball(owner: String, repo: String) -> concord_api::bytes::Bytes {
             path "repos/{owner}/{repo}/zipball";
             read concord_api::Binary;
@@ -146,6 +153,9 @@ assert_eq!(github.zipball("me", "app").with_redirects(3).await?, "PK");
 # Ok(())
 # }
 ```
+
+For a large file, read a [stream](crate::guide::recipes#download-a-file-that-is-behind-a-redirect)
+instead of holding it in memory.
 
 Another origin receives a `GET` or a `HEAD` only, without a body, credentials or any header other
 than those that choose a representation, such as `Accept`. `https` is never left for `http`. A
@@ -170,7 +180,7 @@ of each response:
 
 ```rust
 use concord_api::limit::{remaining, Bucket, Limit};
-# concord_api::api! { pub client Github { base "https://api.github.com"; GET ping() { path "zen"; } } }
+# concord_api::api! { pub client Github { base "https://api.github.com"; headers { "user-agent" = "my-app"; } GET ping() { path "zen"; } } }
 
 let limit = Limit::new().max_in_flight(10).bucket(
     Bucket::new(|_| Some("core".into()))
@@ -193,41 +203,3 @@ let github = Github::new().with_middleware(limit.clone()); // clones share one b
 Middleware runs on every attempt and every page. A caller's layers run first, then those of the
 description, then the transport, so a signature declared by the description covers what a caller
 added. A wait inside middleware does not count as silence, but does count towards the call timeout.
-
-# Logs and metrics
-
-Concord writes to [`tracing`](https://docs.rs/tracing) under the target `concord`, at the level
-`DEBUG`: a span `call` with a span `attempt` for each attempt, an event for each retry, and an
-event `call_end`. Their fields are the endpoint, the method, the path template, the status, the
-number of attempts and the kind of error. A template is the text of the description, such as
-`/repos/{owner}/{repo}`, so it makes a good label: it holds no value of the call.
-
-For metrics, middleware has the same names. [`TryInfo::path_template`]
-is known in `handle`, and [`on_call_end`](crate::Middleware::on_call_end) receives the final outcome
-of each call, including a response that arrived and could not be decoded:
-
-```rust
-use concord_api::middleware::CallEnd;
-use concord_api::reqwest::{Request, Response};
-use concord_api::transport::{TransportError, TryInfo};
-use concord_api::{Middleware, Next};
-
-struct Metrics;
-
-impl Middleware for Metrics {
-    async fn handle(&self, request: Request, info: TryInfo, next: Next<'_>)
-        -> Result<Response, TransportError>
-    {
-        next.send(request, info).await
-    }
-
-    fn on_call_end(&self, end: &CallEnd<'_>) {
-        let outcome = end.kind().map_or("ok".to_owned(), |kind| format!("{kind:?}"));
-        record(end.endpoint(), &outcome, end.attempts(), end.elapsed());
-    }
-}
-# fn record(_: &str, _: &str, _: u32, _: std::time::Duration) {}
-# fn main() {}
-```
-
-[`TryInfo::path_template`]: crate::transport::TryInfo::path_template

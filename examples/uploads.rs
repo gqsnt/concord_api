@@ -17,7 +17,10 @@ struct Asset {
 concord_api::api! {
     client Github(token: Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {token}"; }
+        headers {
+            "user-agent" = "concord-example";
+            "authorization" = "Bearer {token}";
+        }
         read Json;
 
         /// GitHub takes the files of a release on a host of its own.

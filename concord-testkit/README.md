@@ -4,7 +4,7 @@ Test tools for clients made with [Concord](https://github.com/gqsnt/concord_api)
 
 ```toml
 [dev-dependencies]
-concord-testkit = "1"
+concord-testkit = "1.1"
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 ```
 
@@ -20,6 +20,7 @@ use tokio::time::Instant;
 concord_api::api! {
     client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         GET zen() -> String { path "zen"; read concord_api::Text; }
     }
 }

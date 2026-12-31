@@ -3,7 +3,8 @@ From a response to a value, or to an error worth reading.
 Three rules cover most endpoints:
 
 1. A `2xx` is a success. The nearest reader turns its body into the type after `->`.
-2. Any other status is an error, which keeps the status, the headers and the start of the body.
+2. Any other status is an error, which keeps the status, the headers and the start of the body. That
+   includes a `3xx`: [no redirect is followed](crate::guide::resilience#redirects) until you allow it.
 3. An endpoint with no `->` returns `()` and reads nothing.
 
 # Readers
@@ -35,6 +36,7 @@ use concord_api::{fake, reply, Json};
 concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
 
         scope repo(owner: String, name: String) {
@@ -81,6 +83,7 @@ pub struct Created { pub issue: Issue, pub location: String }
 concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
 
         POST create(owner: String, repo: String, issue: NewIssue) -> Created {
@@ -107,8 +110,12 @@ Every endpoint of a client fails with one type, such as `github::Error`. Its
 |---|---|
 | `Build` | The request could not be built. Nothing was sent. |
 | `Transport` | No complete response: a connection, a timeout, a body that broke off. |
-| `Refused` | The API said no. |
-| `Mismatch` | The API said yes, with a response that does not fit the description. |
+| `Refused` | A status outside `2xx` that no arm handles, or the API's own problem returned by an arm. |
+| `Mismatch` | A response that does not fit the description, such as a body that does not decode. |
+
+`Refused` is about the status and not about a reason. A `404`, a redirect that was not followed and a
+`500` from a server that crashed all have this kind: look at `status()` before you tell a user that
+the API said no.
 
 Declare the API's own error body once with `problem`, and every refusal carries it, decoded:
 
@@ -116,15 +123,20 @@ Declare the API's own error body once with `problem`, and every refusal carries 
 use concord_api::{error::Kind, fake, reply, Json};
 
 #[derive(Debug, serde::Deserialize)]
+pub struct Repository { pub full_name: String }
+
+/// The body of GitHub's errors.
+#[derive(Debug, serde::Deserialize)]
 pub struct GithubProblem { pub message: String }
 
 concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
         problem GithubProblem;
 
-        GET zen() -> String { path "zen"; }
+        GET repo(owner: String, name: String) -> Repository { path "repos/{owner}/{name}"; }
     }
 }
 
@@ -134,18 +146,19 @@ let github = Github::new().with_transport(fake(|_| {
     Ok(reply(403, r#"{ "message": "API rate limit exceeded" }"#))
 }));
 
-let error = github.zen().await.unwrap_err();
+let error = github.repo("rust-lang", "rust").await.unwrap_err();
 assert_eq!(error.kind(), Kind::Refused);
 assert!(error.is_status(403));
 assert_eq!(error.problem().unwrap().message, "API rate limit exceeded");
-assert_eq!(error.to_string(), "refused: status 403, in github.zen");
+assert_eq!(error.to_string(), "refused: status 403, in github.repo");
 # }
 ```
 
 Printing an error is safe in any log: it names the endpoint, the status and the place in the body
 that did not decode, never a URL, a credential or a value. [`details()`](crate::Error::details)
 is the version that shows the headers and the body, for when you decide to. It hides the value of
-headers that usually carry credentials.
+headers that usually carry credentials. [Observability](crate::guide::observability#why-did-this-call-fail)
+lists what else an error can tell you.
 
 # Streams
 
