@@ -458,6 +458,52 @@ async fn a_try_info_of_an_earlier_call_brings_no_clock_of_its_own() {
     assert_eq!(client.whole("me").await.unwrap(), "two");
 }
 
+/// Middleware passes on what a transport was told for another call, which followed nothing.
+#[tokio::test(start_paused = true)]
+async fn the_redirect_setting_of_another_call_is_not_carried_over() {
+    /// Keeps the first `TryInfo` that reaches it, and follows a redirect by itself, as an
+    /// `Http` in a wrapper does, unless the engine said that it does.
+    struct Follows(Script, Arc<Mutex<Option<TryInfo>>>);
+    impl Transport for Follows {
+        async fn send(&self, request: Request, info: TryInfo) -> Result<Response, TransportError> {
+            self.1.lock().unwrap().get_or_insert(info.clone());
+            Next::to(&Told(self.0.clone())).send(request, info).await
+        }
+    }
+    /// The inner transport, with a setting of its own.
+    struct Told(Script);
+    impl Transport for Told {
+        async fn send(&self, request: Request, info: TryInfo) -> Result<Response, TransportError> {
+            self.0.send(request, info).await
+        }
+        fn __redirects(&self) -> u32 {
+            1
+        }
+    }
+    struct Replays(Arc<Mutex<Option<TryInfo>>>);
+    impl Middleware for Replays {
+        async fn handle(
+            &self,
+            request: Request,
+            info: TryInfo,
+            next: Next<'_>,
+        ) -> Result<Response, TransportError> {
+            let kept = self.0.lock().unwrap().clone();
+            next.send(request, kept.unwrap_or(info)).await
+        }
+    }
+    let (script, kept) = (Script::new(), Arc::default());
+    let client = Files::new(TOKEN)
+        .with_transport(Follows(script.clone(), Arc::clone(&kept)))
+        .with_middleware(Replays(kept));
+    script.answer(302).header("location", "/v1/b");
+    let error = client.whole("me").with_redirects(0).await.unwrap_err();
+    assert!(error.is_status(302));
+    script.answer(302).header("location", "/v1/b");
+    script.ok_text("followed");
+    assert_eq!(client.whole("me").await.unwrap(), "followed");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_chain_inside_a_transport_does_not_follow_redirects_twice() {
     let script = Script::new();

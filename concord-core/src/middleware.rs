@@ -317,8 +317,11 @@ impl<'a> Next<'a> {
             return self.transport.send(request, info).await;
         };
         let own = self.transport.redirects();
-        // A chain made inside a transport (`Next::to`), whose redirects the outer one follows.
-        let mut left = if self.sends.is_none() && info.followed {
+        // A chain made inside a transport (`Next::to`), whose redirects the outer one follows. In
+        // the engine's own chain, the mark can only come from a `TryInfo` of another send.
+        info.followed &= self.sends.is_none();
+        info.crossed &= self.sends.is_none();
+        let mut left = if info.followed {
             0
         } else {
             run.redirects().unwrap_or(own)
