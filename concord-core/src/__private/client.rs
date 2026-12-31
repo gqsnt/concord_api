@@ -376,7 +376,15 @@ impl<P> Options<P> {
                 .path()
                 .strip_prefix(bare(&from).as_str())
                 .filter(|rest| rest.is_empty() || rest.starts_with('/'));
-            if let Some(rest) = rest.filter(|_| url.origin() == from.origin()) {
+            // When the call's own base is under the other one (`https://x` and `https://x/api`),
+            // a link under the own base is right as it is.
+            let is_own = url.origin() == base.origin()
+                && url
+                    .path()
+                    .strip_prefix(bare(base).as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+                && bare(base).starts_with(bare(&from).as_str());
+            if let Some(rest) = rest.filter(|_| url.origin() == from.origin() && !is_own) {
                 let mut own = base.clone();
                 own.set_path(&format!("{}{rest}", bare(base)));
                 own.set_query(url.query());

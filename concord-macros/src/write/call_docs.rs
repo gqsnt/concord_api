@@ -107,7 +107,9 @@ pub(super) fn with_redirects() -> TokenStream {
         /// cookies, API keys, signatures or any header of the API other than those that
         /// choose a representation, such as `Accept`. `https` is never left for `http`. A redirect
         /// that is not followed is returned as the response.
-        /// This replaces the setting of the client and of its transport.
+        /// This replaces the setting of the client and of its transport. A `reqwest::Client` that
+        /// you pass as the transport still follows redirects by itself, unless you build it with
+        /// `Policy::none()`.
     }
 }
 

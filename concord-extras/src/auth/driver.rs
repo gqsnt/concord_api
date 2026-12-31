@@ -9,23 +9,37 @@ use std::pin::Pin;
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Waker};
 
-/// The drivers of one credential, by identity, each with the waker of its last poll.
+/// The drivers of one credential, by identity, each with the waker of its last poll. A waker is
+/// the author's code, also when it is cloned or dropped: only the `Arc` is touched under the
+/// lock of the state.
 #[derive(Default)]
-pub(super) struct Drivers(Vec<(Arc<()>, Option<Waker>)>);
+pub(super) struct Drivers(Vec<(Arc<()>, Option<Arc<Waker>>)>);
+
+/// Wakes these drivers when it is dropped, after the unlock.
+#[derive(Default)]
+pub(super) struct Wakers(Vec<Arc<Waker>>);
+
+impl Drop for Wakers {
+    fn drop(&mut self) {
+        for waker in &self.0 {
+            waker.wake_by_ref();
+        }
+    }
+}
 
 impl Drivers {
     pub(super) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    /// Wakes every driver: a renewal began, or the credential is gone. A waker that is woken
-    /// under the lock of the state only schedules its task.
-    pub(super) fn wake(&self) {
-        for (_, waker) in &self.0 {
-            if let Some(waker) = waker {
-                waker.wake_by_ref();
-            }
-        }
+    /// The wakers of every driver: a renewal began, or the credential is gone.
+    pub(super) fn wakers(&self) -> Wakers {
+        Wakers(
+            self.0
+                .iter()
+                .filter_map(|(_, waker)| waker.clone())
+                .collect(),
+        )
     }
 }
 
@@ -73,6 +87,7 @@ impl Future for RenewalDriver {
                 self.work = None;
                 return Poll::Ready(());
             };
+            let waker = Arc::new(cx.waker().clone());
             // Register before looking: a renewal that starts after this wakes the driver.
             let (work, retired) = {
                 let mut state = inner.lock();
@@ -81,7 +96,7 @@ impl Future for RenewalDriver {
                     .0
                     .iter_mut()
                     .find(|(id, _)| Arc::ptr_eq(id, &self.id))
-                    .and_then(|(_, waker)| waker.replace(cx.waker().clone()));
+                    .and_then(|(_, place)| place.replace(waker));
                 (state.held.clone(), retired)
             };
             let previous = std::mem::replace(&mut self.work, work);
@@ -129,6 +144,7 @@ impl Drop for RenewalDriver {
 
 impl Drop for Inner {
     fn drop(&mut self) {
-        self.lock().drivers.wake();
+        let wakers = self.lock().drivers.wakers();
+        drop(wakers);
     }
 }

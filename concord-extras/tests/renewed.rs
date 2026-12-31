@@ -2685,3 +2685,106 @@ async fn replay_after_401_sends_a_post_again_at_once() {
     assert_attempts(&tokens, &[1]);
     assert_header(&api, 1, "authorization", "Bearer new-secret");
 }
+
+#[tokio::test(start_paused = true)]
+async fn replay_after_401_leaves_a_second_401_final_whatever_the_policy_says() {
+    let tokens = Script::new();
+    mint(&tokens, 0);
+    let api = Script::new();
+    for _ in 0..3 {
+        api.answer(401);
+    }
+    let auth = renewed(&tokens)
+        .with_token(initial("old-secret", 100))
+        .unwrap();
+    let always = Retry::standard().tries(3).when(|tried| {
+        tried
+            .status()
+            .is_some_and(|s| s == 401)
+            .then_some(Duration::ZERO)
+    });
+    let client = client(&api, auth).with_retry(replay_after_401(always));
+    let error = client.get().await.unwrap_err();
+    assert!(error.is_status(401));
+    assert_attempts(&api, &[1, 2]);
+}
+
+/// The token may expire during the first, slow poll of a renewal: the request that carries it
+/// goes first.
+#[tokio::test(start_paused = true)]
+async fn a_request_leaves_before_the_renewal_beside_it_starts() {
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let (sent, asked) = (order.clone(), order.clone());
+    let auth = Renewed::new(&base(), move || {
+        asked.lock().unwrap().push("renewal");
+        async { Ok(initial("new-secret", 100)) }
+    })
+    .early_by(seconds(30))
+    .with_token(initial("old-secret", 3))
+    .unwrap();
+    let client = DataApi::new()
+        .with_transport(concord::fake(move |_| {
+            sent.lock().unwrap().push("request");
+            Ok(concord::reply(200, "ok"))
+        }))
+        .with_middleware(auth);
+    client.get().await.unwrap();
+    assert_eq!(*order.lock().unwrap(), ["request", "renewal"]);
+}
+
+/// The renewal began beside a valid token. When it then calls the API itself, that call would
+/// wait for its own end: it is refused, at once.
+#[tokio::test(start_paused = true)]
+async fn an_early_renewal_that_waits_for_itself_is_refused() {
+    let holder = Arc::new(OnceLock::<DataApi>::new());
+    let weak = Arc::downgrade(&holder);
+    let auth = Renewed::new(&base(), move || {
+        let client = weak.upgrade().unwrap().get().unwrap().clone();
+        async move {
+            tokio::time::sleep(seconds(5)).await;
+            let reply = client.token().await?;
+            AccessToken::expires_in(reply.access_token, seconds(reply.expires_in))
+        }
+    })
+    .early_by(seconds(30))
+    .with_token(initial("old-secret", 3))
+    .unwrap();
+    let api = Script::new();
+    api.answer(200).body("ok");
+    let client = client(&api, auth);
+    assert!(holder.set(client.clone()).is_ok());
+    client.get().await.unwrap();
+    tokio::time::sleep(seconds(4)).await;
+    let error = client.get().await.unwrap_err();
+    let inner = renewal(&error).source().unwrap();
+    let inner = inner.downcast_ref::<concord::Error<()>>().unwrap();
+    assert!(matches!(renewal(inner), RenewalError::InvalidPolicy));
+    assert_attempts(&api, &[1]);
+}
+
+/// Waking a task runs code that is not ours, which may use the credential.
+#[tokio::test(start_paused = true)]
+async fn a_driver_is_woken_after_the_state_is_unlocked() {
+    use std::task::{Context, Wake, Waker};
+    struct Uses(Renewed, AtomicUsize);
+    impl Wake for Uses {
+        fn wake(self: Arc<Self>) {
+            // Takes the lock of the state.
+            drop(self.0.driver());
+            self.1.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let tokens = Script::new();
+    mint(&tokens, 0);
+    let api = Script::new();
+    api.answer(200).body("ok");
+    let auth = renewed(&tokens);
+    let mut driver = auth.driver();
+    let uses = Arc::new(Uses(auth.clone(), AtomicUsize::new(0)));
+    let waker = Waker::from(uses.clone());
+    assert!(driver
+        .poll_unpin(&mut Context::from_waker(&waker))
+        .is_pending());
+    client(&api, auth).get().await.unwrap();
+    assert!(uses.1.load(Ordering::SeqCst) > 0);
+}

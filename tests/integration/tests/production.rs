@@ -9,7 +9,7 @@ use concord::middleware::CallEnd;
 use concord::page::{Call as _, IntoItems};
 use concord::reqwest::{Request, Response};
 use concord::transport::{TransportError, TryInfo};
-use concord::{by_link, Http, Jitter, Json, Middleware, Next, Retry, Secret};
+use concord::{by_link, Http, Jitter, Json, Middleware, Next, Retry, Secret, Transport};
 use concord_testkit::{Script, Server};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -42,6 +42,11 @@ concord::api! {
         GET keyed(key: Secret) -> Vec<u32> {
             path "keyed";
             query { key; }
+            read Json;
+            paginate by_link();
+        }
+        GET hidden(key: Secret, part: u32) -> Vec<u32> {
+            path "hidden/{key}/{part}";
             read Json;
             paginate by_link();
         }
@@ -148,6 +153,95 @@ async fn a_failure_after_a_redirect_does_not_claim_that_nothing_was_sent() {
     assert!(!error.request_not_sent());
 }
 
+/// A transport of the caller's own around another one.
+struct Wrapped<T>(T);
+impl<T: Transport> Transport for Wrapped<T> {
+    async fn send(&self, request: Request, info: TryInfo) -> Result<Response, TransportError> {
+        self.0.send(request, info).await
+    }
+}
+
+/// `reqwest` adds the default headers of its client to every request it sends, also to those
+/// that follow a redirect: such a client must not leave the origin.
+#[tokio::test]
+async fn the_default_headers_of_a_client_never_reach_another_origin() {
+    use concord::reqwest;
+    let (api, other) = (Server::start().await, Server::start().await);
+    let away = format!("{}/zip", other.url());
+    let base = format!("{}/v1", api.url());
+    let from = || {
+        drop(
+            api.on("GET", "/v1/files/me")
+                .reply(302)
+                .header("location", &away),
+        )
+    };
+    let with = |name: &'static str| {
+        let mut headers = concord::http::HeaderMap::new();
+        headers.insert(name, "private".parse().unwrap());
+        move |builder: reqwest::ClientBuilder| builder.no_proxy().default_headers(headers.clone())
+    };
+    let files = || Files::new(TOKEN).with_base(&base);
+    for name in ["authorization", "x-api-key", "cookie"] {
+        let http = || Http::with(with(name)).unwrap();
+        let own = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
+        let own = with(name)(own).build().unwrap();
+        for client in [
+            files().with_transport(http().follow_redirects(2)),
+            files().with_transport(Arc::new(http().follow_redirects(2))),
+            files().with_transport(Wrapped(http().follow_redirects(2))),
+            files().with_transport(http()).with_redirects(2),
+            files().with_transport(Wrapped(http())).with_redirects(2),
+            files().with_transport(own).with_redirects(2),
+        ] {
+            from();
+            let error = client.whole("me").await.unwrap_err();
+            assert!(error.is_status(302), "{name}: {error}");
+        }
+    }
+    assert!(other.requests().is_empty());
+
+    // What chooses a representation may go there, as it may from the description.
+    for engine in [false, true] {
+        from();
+        other.on("GET", "/zip").reply(200).body("PK");
+        let http = Http::with(|builder| builder.no_proxy().user_agent("agent \"1\"")).unwrap();
+        let client = if engine {
+            files().with_transport(http).with_redirects(1)
+        } else {
+            files().with_transport(Wrapped(http.follow_redirects(1)))
+        };
+        assert_eq!(client.whole("me").await.unwrap(), "PK");
+    }
+    for sent in other.requests() {
+        assert_eq!(sent.header("user-agent"), Some("agent \"1\""));
+        assert_eq!(sent.header("authorization"), None);
+    }
+}
+
+/// The engine follows the redirects that `Http::follow_redirects` allows, so that each request
+/// has an idle clock of its own, as with the setting of a client or a call.
+#[tokio::test(start_paused = true)]
+async fn each_request_that_follows_a_redirect_has_its_own_idle_clock() {
+    struct Follows(Script);
+    impl Transport for Follows {
+        async fn send(&self, request: Request, info: TryInfo) -> Result<Response, TransportError> {
+            self.0.send(request, info).await
+        }
+        fn __redirects(&self) -> u32 {
+            2
+        }
+    }
+    let script = Script::new();
+    for to in ["/v1/b", "/v1/c"] {
+        script.answer(302).header("location", to).after(secs(4));
+    }
+    script.answer(200).body("end").after(secs(4));
+    let client = Files::new(TOKEN).with_transport(Arc::new(Follows(script)));
+    let call = client.whole("me").with_idle_timeout(secs(5));
+    assert_eq!(call.await.unwrap(), "end");
+}
+
 // Timeouts and waits ------------------------------------------------------------------
 
 #[tokio::test(start_paused = true)]
@@ -220,6 +314,71 @@ async fn the_body_of_a_raw_response_keeps_the_clocks_of_its_call() {
     let raw = client.whole("me").send_raw().await.unwrap();
     assert_eq!(raw.status(), 500);
     assert_eq!(raw.text().await.unwrap(), "kept as it is");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_attempt_whose_time_is_over_sends_nothing_more() {
+    /// Uses all the time of the attempt, then passes the request on.
+    struct Slow;
+    impl Middleware for Slow {
+        async fn handle(
+            &self,
+            request: Request,
+            info: TryInfo,
+            next: Next<'_>,
+        ) -> Result<Response, TransportError> {
+            tokio::time::sleep(secs(2)).await;
+            next.send(request, info).await
+        }
+    }
+    let script = Script::new();
+    script.ok_text("late");
+    let client = files(&script).with_middleware(Slow);
+    let call = client.whole("me").with_attempt_timeout(secs(2));
+    let error = call.await.unwrap_err();
+    assert!(error.is_timeout(), "{error}");
+    assert!(error.to_string().contains("attempt"), "{error}");
+    assert_eq!(script.request_count(), 0);
+}
+
+/// The first attempt times out after its head, the second before: the error names the status
+/// that a server did give.
+#[tokio::test(start_paused = true)]
+async fn an_attempt_that_times_out_after_its_head_leaves_its_status_in_the_history() {
+    let script = Script::new();
+    script.answer(206).body("a").stall();
+    script.never();
+    let client = files(&script).with_retry(Retry::standard().tries(2));
+    let call = client.whole("me").with_attempt_timeout(secs(2));
+    let error = call.await.unwrap_err();
+    assert!(error.is_timeout());
+    assert_eq!((error.tries(), error.status()), (2, None));
+    let previous = error.previous_status().map(|status| status.as_u16());
+    assert_eq!(previous, Some(206));
+}
+
+#[test]
+fn a_raw_body_can_be_read_outside_of_the_runtime() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let script = Script::new();
+    script.ok_text("whole");
+    script.answer(200).body("a").stall();
+    let client = files(&script);
+    let raw = runtime.block_on(client.whole("me").send_raw()).unwrap();
+    assert_eq!(
+        futures_util::FutureExt::now_or_never(raw.text())
+            .unwrap()
+            .unwrap(),
+        "whole"
+    );
+    // This read has to wait: its timer was made with the response.
+    let mut raw = runtime.block_on(client.whole("me").send_raw()).unwrap();
+    let mut read = || futures_util::FutureExt::now_or_never(raw.chunk());
+    assert!(read().unwrap().unwrap().is_some());
+    assert!(read().is_none());
 }
 
 // What is observed ----------------------------------------------------------------------
@@ -403,12 +562,15 @@ async fn a_problem_that_cannot_be_read_says_why_and_details_hide_credentials() {
     script
         .answer(502)
         .header("set-cookie", "id=PRIVATE")
+        .header("location", "https://files.test/zip?sig=PRIVATE")
         .header("x-request-id", "r1")
         .body("<html>");
     let error = files(&script).whole("me").await.unwrap_err();
     assert!(error.problem().is_none());
     assert!(error.problem_error().is_some());
     let details = error.details().to_string();
+    let place = "location: https://files.test/zip?(hidden)";
+    assert!(details.contains(place), "{details}");
     assert!(details.contains("problem: not read"), "{details}");
     assert!(details.contains("set-cookie: (hidden)"), "{details}");
     assert!(details.contains("x-request-id: r1"), "{details}");
@@ -486,6 +648,18 @@ async fn a_walk_has_a_number_of_pages_and_a_time() {
     assert!(pages.try_next().await.unwrap().is_some());
     assert!(pages.try_next().await.unwrap().is_none());
 
+    // Zero pages is no walk: the first page is requested all the same.
+    page(&script, "[1]", Some("/v1/numbers?page=2"));
+    let mut pages = files(&script).numbers().pages().with_max_pages(0);
+    assert!(pages.try_next().await.unwrap().is_some());
+    assert!(pages.try_next().await.is_err());
+
+    // An answer that arrives when the time is over is too late.
+    script.answer(200).after(secs(10)).body("[1]");
+    let pages = files(&script).numbers().pages();
+    let mut pages = pages.with_total_timeout(secs(10));
+    assert!(pages.try_next().await.unwrap_err().is_timeout());
+
     page(&script, "[1]", Some("/v1/numbers?page=2"));
     script.never();
     let pages = files(&script).numbers().pages();
@@ -529,6 +703,35 @@ async fn links_that_an_api_writes_behind_a_gateway_come_back_to_it() {
         "https://gate.test/api/numbers?page=2"
     );
     assert_eq!(sent[2].header("authorization"), Some("Bearer s3cr3t"));
+}
+
+/// The API writes links under `https://api.test`, and the call's own base is under it too.
+#[tokio::test(start_paused = true)]
+async fn a_link_that_is_under_the_own_base_already_is_left_alone() {
+    let script = Script::new();
+    page(&script, "[1]", Some("https://api.test/v1/numbers?page=2"));
+    page(&script, "[2]", Some("https://api.test/numbers?page=3"));
+    page(&script, "[3]", None);
+    let pages = files(&script).numbers().pages();
+    let mut pages = pages.with_links_from("https://api.test");
+    while pages.try_next().await.unwrap().is_some() {}
+    let sent = script.requests();
+    assert_eq!(sent[1].url().as_str(), "https://api.test/v1/numbers?page=2");
+    assert_eq!(sent[2].url().as_str(), "https://api.test/v1/numbers?page=3");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_position_whose_path_may_hold_a_secret_is_not_shown() {
+    let script = Script::new();
+    // Relative: the segment before the last one is still the key.
+    page(&script, "[1]", Some("2"));
+    page(&script, "[2]", None);
+    let mut pages = files(&script).hidden("PRIVATE", 1).pages();
+    assert!(pages.next_url().is_none());
+    pages.try_next().await.unwrap();
+    assert!(pages.next_url().is_none());
+    pages.try_next().await.unwrap();
+    assert_eq!(script.requests()[1].path(), "/v1/hidden/PRIVATE/2");
 }
 
 #[tokio::test(start_paused = true)]

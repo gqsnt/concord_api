@@ -97,16 +97,18 @@ pub fn try_basic(
     password: impl Into<Secret>,
 ) -> Result<Secret, BasicError> {
     let (user, password) = (user.into(), password.into());
-    if user.expose().contains(':') {
+    // Read each once: a secret may change between two reads, and what is checked is sent.
+    let (user, password) = (user.expose(), password.expose());
+    if user.contains(':') {
         return Err(BasicError::ColonInUser);
     }
-    if user.expose().chars().any(char::is_control) {
+    if user.chars().any(char::is_control) {
         return Err(BasicError::ControlInUser);
     }
-    if password.expose().chars().any(char::is_control) {
+    if password.chars().any(char::is_control) {
         return Err(BasicError::ControlInPassword);
     }
-    Ok(basic(user, password))
+    Ok(basic(&*user, &*password))
 }
 
 /// Why [`try_basic`] refuses a user name or a password. It never contains either.

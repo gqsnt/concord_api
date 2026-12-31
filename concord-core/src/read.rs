@@ -1035,6 +1035,7 @@ impl BodyFailure {
                     BodyTimeout::IdleFromDescription(duration) => {
                         (Clock::DescriptionIdle, duration)
                     }
+                    BodyTimeout::Attempt(duration) => (Clock::Attempt, duration),
                     BodyTimeout::Total(duration) => (Clock::Total, duration),
                 };
                 Error::clock(info.endpoint(), info.number(), clock, duration)

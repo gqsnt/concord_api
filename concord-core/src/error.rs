@@ -540,6 +540,7 @@ impl<E> Error<E> {
                 crate::answer::BodyTimeout::IdleFromDescription(duration) => {
                     (Clock::DescriptionIdle, duration)
                 }
+                crate::answer::BodyTimeout::Attempt(duration) => (Clock::Attempt, duration),
                 crate::answer::BodyTimeout::Total(duration) => (Clock::Total, duration),
             };
             return Self::clock(endpoint, tries, clock, duration);
@@ -975,7 +976,8 @@ impl<E> Error<E> {
     ///
     /// The values of headers that carry credentials are hidden: `Set-Cookie`, `Cookie`,
     /// `Authorization`, `Proxy-Authorization`, a value marked sensitive, and names that end in
-    /// words such as `-token`, `-secret`, `-signature` or `api-key`. Read one on purpose with
+    /// words such as `-token`, `-secret`, `-signature` or `api-key`. So is the query of a
+    /// `Location`, where a signed URL keeps its signature. Read one on purpose with
     /// [`headers`](Error::headers). The body is shown as it arrived: keep this text out of logs
     /// when an API returns secrets in a body.
     pub fn details(&self) -> Details<'_, E>
@@ -1077,6 +1079,21 @@ fn carries_a_credential(name: &http::HeaderName) -> bool {
         .any(|end| name.as_str().ends_with(end))
 }
 
+/// The part of a `Location` before its query, when it has one: the query of a signed URL is a
+/// credential.
+fn without_query<'a>(
+    name: &http::HeaderName,
+    value: &'a http::HeaderValue,
+) -> Option<std::borrow::Cow<'a, str>> {
+    use http::header::{CONTENT_LOCATION, LOCATION};
+    if ![LOCATION, CONTENT_LOCATION].contains(name) {
+        return None;
+    }
+    let bytes = value.as_bytes();
+    let query = bytes.iter().position(|byte| *byte == b'?')?;
+    bytes.get(..query).map(String::from_utf8_lossy)
+}
+
 impl<E: fmt::Debug> fmt::Display for Details<'_, E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let error = self.error;
@@ -1089,6 +1106,8 @@ impl<E: fmt::Debug> fmt::Display for Details<'_, E> {
             for (name, value) in headers.as_map() {
                 if value.is_sensitive() || carries_a_credential(name) {
                     write!(f, "\n  {name}: (hidden)")?;
+                } else if let Some(url) = without_query(name, value) {
+                    write!(f, "\n  {name}: {url}?(hidden)")?;
                 } else {
                     write!(
                         f,

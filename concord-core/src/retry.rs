@@ -96,8 +96,14 @@ impl Backoff {
 
     /// The wait after attempt `n`, for a uniform fraction in 0..=1.
     fn wait(self, n: u32, random: f64) -> Duration {
-        let factor = 2u32.saturating_pow(n.saturating_sub(1));
-        let length = self.base.saturating_mul(factor).min(self.cap);
+        let mut length = self.base.min(self.cap);
+        for _ in 1..n {
+            // A base of zero never grows.
+            if length >= self.cap || length.is_zero() {
+                break;
+            }
+            length = length.saturating_mul(2).min(self.cap);
+        }
         let random = if random.is_finite() {
             random.clamp(0.0, 1.0)
         } else {
@@ -1296,6 +1302,24 @@ mod tests {
                 None
             );
         }
+    }
+
+    #[test]
+    fn a_very_short_backoff_still_reaches_its_ceiling() {
+        let schedule = Backoff {
+            base: Duration::from_nanos(1),
+            cap: Duration::from_secs(60),
+            jitter: Jitter::None,
+        };
+        assert_eq!(schedule.wait(1, 0.0), Duration::from_nanos(1));
+        assert_eq!(schedule.wait(34, 0.0), Duration::from_nanos(1 << 33));
+        assert_eq!(schedule.wait(37, 0.0), Duration::from_secs(60));
+        assert_eq!(schedule.wait(u32::MAX, 0.0), Duration::from_secs(60));
+        let none = Backoff {
+            base: Duration::ZERO,
+            ..schedule
+        };
+        assert_eq!(none.wait(u32::MAX, 1.0), Duration::ZERO);
     }
 
     fn wait_after(policy: &Retry<()>, n: u32, random: f64) -> Option<Duration> {

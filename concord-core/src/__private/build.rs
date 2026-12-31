@@ -321,7 +321,7 @@ impl Draft {
             .finish_prepared::<P>(core, options, endpoint, false)
             .ok()?;
         let marks = secrets.url?;
-        (marks.host.is_empty() && marks.path.is_empty())
+        (marks.host.is_empty() && marks.path.is_empty() && !marks.path_lost)
             .then(|| super::page::url_without_secrets(request.url(), &secrets.query))
     }
 
@@ -542,6 +542,8 @@ impl Draft {
             replacement.set_fragment(None);
             if replacement.path() != request.url().path() {
                 if let Some(url_marks) = &mut secrets.url {
+                    // A relative link keeps the first segments: a secret may still be there.
+                    url_marks.path_lost |= !url_marks.path.is_empty();
                     url_marks.path.clear();
                 }
             }

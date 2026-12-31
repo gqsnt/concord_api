@@ -43,6 +43,13 @@ pub trait Transport: Send + Sync + 'static {
         request: reqwest::Request,
         info: TryInfo,
     ) -> impl Future<Output = Result<reqwest::Response, TransportError>> + Send;
+
+    /// The redirects that this transport was told to follow, when the engine may do it in its
+    /// place, with a new idle clock for each request.
+    #[doc(hidden)]
+    fn __redirects(&self) -> u32 {
+        0
+    }
 }
 
 /// Your own `reqwest::Client` sends the request, keeping its own settings for redirects,
@@ -55,6 +62,10 @@ pub trait Transport: Send + Sync + 'static {
 /// that can be copied again. Build the client with `.retry(reqwest::retry::never())` and
 /// `.redirect(reqwest::redirect::Policy::none())` to prevent both. Its failures never state
 /// that nothing was sent ([`TransportError::not_sent`]).
+///
+/// The `with_redirects` setting of a client or a call counts only the redirects that `reqwest`
+/// leaves to Concord: with the default policy of `reqwest`, `with_redirects(0)` does not stop
+/// them, and it is `reqwest` that decides which headers another origin receives.
 impl Transport for reqwest::Client {
     // Not `async`: the send is recorded when it is created, before its first poll.
     fn send(
@@ -63,6 +74,9 @@ impl Transport for reqwest::Client {
         info: TryInfo,
     ) -> impl Future<Output = Result<reqwest::Response, TransportError>> + Send {
         counted(info.sends(), move || async move {
+            if info.crossed && crate::redirect::adds_its_own(self) {
+                return Err(TransportError::stays());
+            }
             self.execute(request).await.map_err(TransportError::from)
         })
     }
@@ -75,6 +89,10 @@ impl<T: Transport> Transport for Arc<T> {
         info: TryInfo,
     ) -> impl Future<Output = Result<reqwest::Response, TransportError>> + Send {
         (**self).send(request, info)
+    }
+
+    fn __redirects(&self) -> u32 {
+        (**self).__redirects()
     }
 }
 
@@ -124,6 +142,8 @@ pub struct TransportError {
     not_sent: bool,
     // A connection that was made ended before the response head, without an I/O kind.
     lost: bool,
+    // The redirect goes to another origin, and the client would add its own headers to it.
+    stays: bool,
     source: Option<Box<dyn std::error::Error + Send + Sync>>,
 }
 
@@ -149,6 +169,7 @@ impl TransportError {
             connect_timeout: None,
             not_sent: false,
             lost: false,
+            stays: false,
             source: None,
         }
     }
@@ -220,6 +241,19 @@ impl TransportError {
     /// Whether this failure states that nothing was written: `not_sent`, or `blocked`.
     pub(crate) fn states_not_sent(&self) -> bool {
         self.not_sent || self.class == Class::Blocked
+    }
+
+    /// Refuses a request to another origin, before anything is sent. The engine returns the
+    /// redirect that asked for it.
+    pub(crate) fn stays() -> TransportError {
+        TransportError {
+            stays: true,
+            ..Self::new(Class::Other).not_sent()
+        }
+    }
+
+    pub(crate) fn is_stay(&self) -> bool {
+        self.stays
     }
 
     /// The same failure, of a request that follows one that a server answered.
@@ -385,6 +419,10 @@ pub struct TryInfo {
     pub(crate) repeatable_body: bool,
     // The request is a HEAD: its response has no body, whatever length it announces.
     pub(crate) head: bool,
+    // The engine follows the redirects of this send: the transport must not.
+    pub(crate) followed: bool,
+    // This request follows a redirect that left the origin of the call.
+    pub(crate) crossed: bool,
 }
 
 /// The sends that reached a transport during one attempt of a call, and how many of them
@@ -481,6 +519,8 @@ impl TryInfo {
             sends: None,
             repeatable_body: false,
             head: false,
+            followed: false,
+            crossed: false,
         }
     }
 
@@ -515,6 +555,8 @@ impl TryInfo {
             sends: Some(sends),
             repeatable_body: false,
             head: false,
+            followed: false,
+            crossed: false,
         }
     }
 
@@ -816,6 +858,11 @@ impl Http {
     /// of the same attempt and pass through no middleware, so a signature that covers the path
     /// does not match the new one.
     ///
+    /// A client that adds headers of its own does not leave the origin at all: when
+    /// [`Http::with`] set `default_headers` other than the ones above, or a cookie store,
+    /// `reqwest` would add them to the request for the other origin too, so that redirect is
+    /// not followed.
+    ///
     /// `with_redirects` on a client or on a call replaces this setting for its calls.
     #[must_use]
     pub fn follow_redirects(mut self, max: u32) -> Http {
@@ -840,7 +887,10 @@ impl Http {
                 }
             })?;
             match sent.and_then(|sent| sent.next(&response)) {
-                Some(next) => {
+                Some((_, true)) if crate::redirect::adds_its_own(&self.client) => {
+                    return Ok(response)
+                }
+                Some((next, _)) => {
                     request = next;
                     followed = true;
                     // `sent` is absent when none is left.
@@ -875,12 +925,17 @@ impl Transport for Http {
         request: reqwest::Request,
         info: TryInfo,
     ) -> impl Future<Output = Result<reqwest::Response, TransportError>> + Send {
-        // The engine follows them itself when the client or the call has the setting.
-        let redirects = match info.run().and_then(crate::__private::Run::redirects) {
-            Some(_) => 0,
-            None => self.redirects,
-        };
-        counted(info.sends(), move || self.execute(request, redirects))
+        let redirects = if info.followed { 0 } else { self.redirects };
+        counted(info.sends(), move || async move {
+            if info.crossed && crate::redirect::adds_its_own(&self.client) {
+                return Err(TransportError::stays());
+            }
+            self.execute(request, redirects).await
+        })
+    }
+
+    fn __redirects(&self) -> u32 {
+        self.redirects
     }
 }
 

@@ -814,7 +814,8 @@ pub fn after_401<P>(tried: &Tried<'_, P>) -> Option<Duration> {
 }
 
 /// Adds to a policy one replay, at once, of any request that a `401` refused, a `POST`
-/// included. It is `retry.when_exactly(after_401).not_applied_on(401)`.
+/// included. It is `retry.when_exactly(after_401).not_applied_on(401)`, and it makes a second
+/// `401` final, whatever the other rules of the policy say.
 ///
 /// Use it when the API checks the token before it does anything, so that a request answered
 /// with `401` had no effect; that is what `not_applied_on(401)` states, and Concord cannot check
@@ -828,7 +829,12 @@ pub fn after_401<P>(tried: &Tried<'_, P>) -> Option<Duration> {
 /// let replay_only = replay_after_401(Retry::<()>::none().tries(2));
 /// ```
 pub fn replay_after_401<P: 'static>(retry: Retry<P>) -> Retry<P> {
-    retry.when_exactly(after_401).not_applied_on(401)
+    retry
+        .when_exactly(after_401)
+        .not_applied_on(401)
+        .unless(|tried| {
+            tried.status().is_some_and(|status| status == 401) && tried.earlier(401) > 0
+        })
 }
 
 // Retain one generation and one weak flight handle, with no call-indexed map.
@@ -912,6 +918,14 @@ struct Started {
     deadline: Option<Instant>,
 }
 
+/// What starting a renewal leaves to do after the unlock: to drop the previous one, and to wake
+/// the drivers. Both can run code of the author, which may use the credential.
+#[derive(Default)]
+struct Retired {
+    _held: Option<Shared<FlightFuture>>,
+    _wake: driver::Wakers,
+}
+
 /// A renewal to wait for, or to drive beside a request.
 struct Flight {
     work: Shared<FlightFuture>,
@@ -930,11 +944,7 @@ impl State {
     }
 
     /// The renewal in progress, or a new one. Drop what is retired after the unlock.
-    fn renewal(
-        &mut self,
-        inner: &Arc<Inner>,
-        early: bool,
-    ) -> (Flight, Option<Shared<FlightFuture>>) {
+    fn renewal(&mut self, inner: &Arc<Inner>, early: bool) -> (Flight, Retired) {
         let stale = self.is_stale();
         let running = self
             .flight
@@ -943,7 +953,7 @@ impl State {
             .and_then(WeakShared::upgrade);
         if let (Some(work), Some(started)) = (running, &self.started) {
             let early = started.early;
-            return (Flight { work, early }, None);
+            return (Flight { work, early }, Retired::default());
         }
         let started = Started {
             id: Arc::new(()),
@@ -959,8 +969,10 @@ impl State {
         self.flight = work.downgrade();
         self.started = Some(started);
         let keep = early || !self.drivers.is_empty();
-        let retired = std::mem::replace(&mut self.held, keep.then(|| work.clone()));
-        self.drivers.wake();
+        let retired = Retired {
+            _held: std::mem::replace(&mut self.held, keep.then(|| work.clone())),
+            _wake: self.drivers.wakers(),
+        };
         (Flight { work, early }, retired)
     }
 }
@@ -1074,7 +1086,7 @@ impl Renewed {
                         }
                     }
                     let cached = (current.token().clone(), current.generation().clone());
-                    (policy, Some(cached), None, (expired, None))
+                    (policy, Some(cached), None, (expired, Retired::default()))
                 } else {
                     let (flight, retired) = state.renewal(&self.inner, false);
                     (policy, None, Some(flight), (expired, retired))
@@ -1107,11 +1119,13 @@ impl Renewed {
                 Some(Flight { mut work, early }) => {
                     let result = poll_fn(|cx| {
                         if self.inner.is_renewing(cx.waker()) {
-                            return Poll::Ready(Err(RenewalError::InvalidPolicy));
+                            return Poll::Ready(None);
                         }
-                        Pin::new(&mut work).poll(cx)
+                        Pin::new(&mut work).poll(cx).map(Some)
                     })
                     .await;
+                    // The renewal itself makes this call: it would wait for its own end.
+                    let result = result.ok_or(RenewalError::InvalidPolicy)?;
                     match result {
                         // It began while a token was valid, perhaps long ago. This call needs
                         // one now: it starts its own, whose failure it reports.
@@ -1131,9 +1145,9 @@ impl Renewed {
         &self,
         state: &mut State,
         version: &Version,
-    ) -> (Option<Shared<FlightFuture>>, Option<Shared<FlightFuture>>) {
+    ) -> (Option<Shared<FlightFuture>>, Retired) {
         if version.token.remaining() > state.policy.margin {
-            return (None, None);
+            return (None, Retired::default());
         }
         let running = !state.is_stale()
             && state
@@ -1145,7 +1159,7 @@ impl Renewed {
                 .quiet_until
                 .is_some_and(|until| Instant::now() < until)
         {
-            return (None, None);
+            return (None, Retired::default());
         }
         let (flight, retired) = state.renewal(&self.inner, true);
         (Some(flight.work), retired)
@@ -1172,12 +1186,15 @@ async fn alongside<T>(
     let mut renewal = renewal;
     let mut request = std::pin::pin!(request);
     poll_fn(|cx| {
+        // The request first: the token that it carries is about to expire, and a renewal may
+        // take long before it first waits.
+        let answer = request.as_mut().poll(cx);
         if let Some(work) = &mut renewal {
             if inner.is_renewing(cx.waker()) || Pin::new(work).poll(cx).is_ready() {
                 renewal = None;
             }
         }
-        request.as_mut().poll(cx)
+        answer
     })
     .await
 }
@@ -1194,14 +1211,19 @@ fn start(
         let deadline = started.deadline;
         let finish = |inner: &Inner, version: Option<Version>| {
             let mut state = inner.lock();
-            let failed = version.is_none();
-            let retired = version.and_then(|version| state.current.replace(Cached::Ready(version)));
-            let mut held = None;
-            if state
+            // A renewal that was given up has a successor, whose token is the newer one.
+            let current = state
                 .started
                 .as_ref()
-                .is_some_and(|current| Arc::ptr_eq(&current.id, &started.id))
-            {
+                .is_some_and(|current| Arc::ptr_eq(&current.id, &started.id));
+            let failed = version.is_none();
+            // Dropped after the unlock, whichever is not kept.
+            let mut retired = version.map(Cached::Ready);
+            let mut held = None;
+            if current {
+                if retired.is_some() {
+                    std::mem::swap(&mut state.current, &mut retired);
+                }
                 state.flight = None;
                 state.started = None;
                 held = state.held.take();

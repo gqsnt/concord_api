@@ -29,6 +29,7 @@ concord-testkit = { path = "../../concord-testkit" }
 tokio = { workspace = true, features = ["net", "sync", "test-util"] }
 bytes.workspace = true
 futures-core.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http.workspace = true
 reqwest.workspace = true
 proptest = { version = "1.12", default-features = false, features = ["std"] }

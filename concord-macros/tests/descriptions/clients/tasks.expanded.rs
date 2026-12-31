@@ -252,7 +252,9 @@ pub mod tasks {
         /// cookies, API keys, signatures or any header of the API other than those that
         /// choose a representation, such as `Accept`. `https` is never left for `http`. A redirect
         /// that is not followed is returned as the response.
-        /// This replaces the setting of the client and of its transport.
+        /// This replaces the setting of the client and of its transport. A `reqwest::Client` that
+        /// you pass as the transport still follows redirects by itself, unless you build it with
+        /// `Policy::none()`.
         #[must_use = "a call does nothing until sent or awaited"]
         pub fn with_redirects(mut self, max: ::core::primitive::u32) -> Self {
             ::concord::__private::Options::with_redirects(&mut self.__options, max);

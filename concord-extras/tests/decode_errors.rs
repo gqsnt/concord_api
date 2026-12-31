@@ -95,7 +95,7 @@ fn link_malformed_field_must_not_mean_end_of_pages() {
         "</a>; rel=\"\"",
         "</a>; rel=\" \"",
         "</a>; rel=prev, </b>; REL",
-        "</a>; rel=next; rel",
+        "</a>; rel; rel=next",
     ] {
         let got = link(&[s.as_bytes()]);
         if got.is_ok() {
@@ -103,6 +103,17 @@ fn link_malformed_field_must_not_mean_end_of_pages() {
         }
     }
     assert!(missed.is_empty(), "{}", missed.join("\n"));
+}
+
+#[test]
+fn a_repeated_rel_is_ignored_even_when_it_is_empty() {
+    for text in ["</a>; rel=next; rel", "</a>; rel=next; rel=\"\""] {
+        let got = link(&[text.as_bytes()]);
+        assert!(
+            matches!(&got, Ok(Some(url)) if url == "/a"),
+            "{text}: {got:?}"
+        );
+    }
 }
 
 #[test]

@@ -152,6 +152,14 @@ than those that choose a representation, such as `Accept`. `https` is never left
 redirect that is not followed is returned as the response. `with_redirects` is also a setting of
 the client, and [`Http::follow_redirects`](crate::Http::follow_redirects) one of the transport.
 
+These rules are Concord's, for the redirects that reach it:
+
+- A `reqwest` client with `default_headers` of its own or with a cookie store adds them to every
+  request. A redirect to another origin is then not followed; give such headers to the
+  description instead.
+- A `reqwest::Client` that you pass as the transport follows redirects by itself, under its own
+  rules, unless you build it with `redirect(reqwest::redirect::Policy::none())`.
+
 # Rate limits
 
 Retrying reacts to a refusal. With the feature `limit`, [`Limit`](crate::limit::Limit) avoids it:

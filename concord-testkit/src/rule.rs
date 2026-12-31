@@ -353,7 +353,9 @@ impl<A: Action> Rules<A> {
 // client under test may drop the 599.
 #[allow(clippy::print_stderr)]
 pub(crate) fn print(report: &str) {
-    eprintln!("{report}");
+    // `eprintln!` alone reaches the captured output of a test, and it panics when standard
+    // error is closed: a report that cannot be printed must not end the fake.
+    let _ = std::panic::catch_unwind(|| eprintln!("{report}"));
 }
 
 /// Ends a strict fake: panics with what is wrong, unless a panic is under way already.

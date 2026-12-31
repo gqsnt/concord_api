@@ -33,6 +33,8 @@ pub enum BodyTimeout {
     Idle(Duration),
     /// Silence with a length set by the description rather than the caller.
     IdleFromDescription(Duration),
+    /// The deadline of one attempt.
+    Attempt(Duration),
     /// The deadline of the whole call.
     Total(Duration),
 }

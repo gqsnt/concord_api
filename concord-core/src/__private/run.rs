@@ -24,6 +24,8 @@ pub struct Run {
     template: Option<&'static str>,
     total: Option<(Instant, Duration)>,
     attempt: Option<Duration>,
+    // The end of the attempt that this value belongs to, when it comes before the call's.
+    attempt_end: Option<(Instant, Duration)>,
     idle: Duration,
     idle_source: IdleSource,
     redirects: Option<u32>,
@@ -53,6 +55,7 @@ impl Run {
             endpoint,
             template: None,
             attempt: options.attempt_timeout(core),
+            attempt_end: None,
             redirects: options.redirects(core),
             total: options
                 .timeout(core)
@@ -91,6 +94,26 @@ impl Run {
 
     pub(crate) fn expired(&self) -> bool {
         self.total.is_some_and(|(end, _)| Instant::now() >= end)
+    }
+
+    /// The clock that forbids another send of this attempt: the call's, or its own.
+    pub(crate) fn over(&self) -> Option<BodyTimeout> {
+        if self.expired() {
+            return Some(self.total_timeout());
+        }
+        self.attempt_end
+            .filter(|(end, _)| Instant::now() >= *end)
+            .map(|(_, length)| BodyTimeout::Attempt(length))
+    }
+
+    /// The same call, for an attempt that starts now.
+    fn at_attempt(&self) -> Run {
+        let mut run = self.clone();
+        run.attempt_end = self
+            .attempt
+            .and_then(|length| Instant::now().checked_add(length).map(|end| (end, length)))
+            .filter(|(end, _)| self.total.is_none_or(|(total, _)| *end < total));
+        run
     }
 
     pub(crate) fn total_timeout(&self) -> BodyTimeout {
@@ -164,16 +187,24 @@ impl Run {
     /// One attempt, under its own clock and the whole call's. When both end together, the
     /// clock covering more of the call wins.
     async fn bounded_attempt<F: Future>(&self, work: F) -> Result<F::Output, Ended> {
-        let attempt = self
-            .attempt
-            .and_then(|length| Instant::now().checked_add(length).map(|end| (end, length)))
-            .filter(|(end, _)| self.total.is_none_or(|(total, _)| *end < total));
-        match attempt {
+        match self.attempt_end {
             Some((end, length)) => until(Some(end), work).await.map_err(|()| Ended {
                 clock: Clock::Attempt,
                 length,
             }),
             None => self.bounded(work).await.map_err(|()| self.total_ended()),
+        }
+    }
+
+    /// When a read of the body that starts to wait now must end, and by which clock.
+    pub(super) fn next_end(&self) -> (Option<Instant>, BodyTimeout) {
+        match (self.total, Instant::now().checked_add(self.idle)) {
+            (Some((end, length)), Some(idle_end)) if end <= idle_end => {
+                (Some(end), BodyTimeout::Total(length))
+            }
+            (_, Some(end)) => (Some(end), self.idle_timeout()),
+            (Some((end, length)), None) => (Some(end), BodyTimeout::Total(length)),
+            (None, None) => (None, self.idle_timeout()),
         }
     }
 
@@ -207,19 +238,8 @@ async fn until<F: Future>(end: Option<Instant>, work: F) -> Result<F::Output, ()
 
 impl BodyClock for Run {
     fn wait(&self) -> Pin<Box<dyn Future<Output = BodyTimeout> + Send>> {
-        let idle = self.idle;
-        let idle_timeout = self.idle_timeout();
-        let idle_end = Instant::now().checked_add(idle);
-        let total = self.total;
+        let (end, timeout) = self.next_end();
         Box::pin(async move {
-            let (end, timeout) = match (total, idle_end) {
-                (Some((end, length)), Some(idle_end)) if end <= idle_end => {
-                    (Some(end), BodyTimeout::Total(length))
-                }
-                (_, Some(end)) => (Some(end), idle_timeout),
-                (Some((end, length)), None) => (Some(end), BodyTimeout::Total(length)),
-                (None, None) => (None, idle_timeout),
-            };
             if let Some(end) = end {
                 tokio::time::sleep_until(end).await;
             } else {
@@ -622,7 +642,8 @@ where
             sends: Some(&record),
             ..next
         };
-        let info = TryInfo::for_run(run.clone(), n, record.clone()).__for_method(&method);
+        let own = run.at_attempt();
+        let info = TryInfo::for_run(own.clone(), n, record.clone()).__for_method(&method);
         let result = if let Some(observed) = &control {
             let mut info = info;
             info.repeatable_body = true;
@@ -655,10 +676,11 @@ where
                 }
                 result
             });
-            let mut result = match run.bounded_attempt(checked).instrument(span.clone()).await {
-                Ok(result) => result,
-                Err(ended) => Attempt::Failed(run.timeout_error(n, ended)),
-            };
+            let mut result = own
+                .bounded_attempt(checked)
+                .instrument(span.clone())
+                .await
+                .unwrap_or_else(|ended| Attempt::Failed(run.timeout_error(n, ended)));
             if let Some(failure) = std::future::poll_fn(|cx| observed.poll_close(cx)).await {
                 result = Attempt::Failed(Error::transport(run.endpoint, n, failure));
             }
@@ -666,22 +688,18 @@ where
             result
         } else {
             // Ordinary attempts retain the original ownership and polling path.
-            match run
-                .bounded_attempt(async {
-                    match next.send(this, info.clone()).await {
-                        Ok(response) => {
-                            *status = Some(response.status());
-                            read(crate::transport::__response_at(response, url), info).await
-                        }
-                        Err(failure) => Attempt::Failed(Error::transport(run.endpoint, n, failure)),
+            own.bounded_attempt(async {
+                match next.send(this, info.clone()).await {
+                    Ok(response) => {
+                        *status = Some(response.status());
+                        read(crate::transport::__response_at(response, url), info).await
                     }
-                })
-                .instrument(span.clone())
-                .await
-            {
-                Ok(result) => result,
-                Err(ended) => Attempt::Failed(run.timeout_error(n, ended)),
-            }
+                    Err(failure) => Attempt::Failed(Error::transport(run.endpoint, n, failure)),
+                }
+            })
+            .instrument(span.clone())
+            .await
+            .unwrap_or_else(|ended| Attempt::Failed(run.timeout_error(n, ended)))
         };
         // A failure states that nothing was sent only if no send of this attempt, and no
         // earlier attempt, may have written anything. The attempt is over: the borrow of
@@ -720,7 +738,8 @@ where
             });
         };
         // Rules may consume time; sample the wait deadline only after they run.
-        let status = outcome.status;
+        // A clock may have ended the attempt after its head: a server did give that status.
+        let status = outcome.status.or(seen.status);
         let decision = again_after(
             policy,
             outcome,

@@ -349,19 +349,20 @@ where
                     tries,
                     mut exchange,
                 } => {
+                    // Before the exchange: a poll that comes late must not start an attempt.
+                    if self.late(cx) {
+                        let length = self.limits.timeout.unwrap_or_default();
+                        // The attempt in flight may have no response yet.
+                        let tries = tries.load(Ordering::Relaxed).max(1);
+                        return Poll::Ready(Some(Err(Error::clock(
+                            endpoint,
+                            tries,
+                            Clock::Pages,
+                            length,
+                        ))));
+                    }
                     let answer = match Pin::new(&mut exchange).poll(cx) {
                         Poll::Pending => {
-                            if self.late(cx) {
-                                let length = self.limits.timeout.unwrap_or_default();
-                                // The attempt in flight has no response yet.
-                                let tries = tries.load(Ordering::Relaxed).max(1);
-                                return Poll::Ready(Some(Err(Error::clock(
-                                    endpoint,
-                                    tries,
-                                    Clock::Pages,
-                                    length,
-                                ))));
-                            }
                             self.state = State::Flying {
                                 call,
                                 sent,
@@ -426,6 +427,8 @@ pub struct SecretUrl {
     pub host: Vec<std::ops::Range<usize>>,
     /// Ranges relative to `url.path()`.
     pub path: Vec<std::ops::Range<usize>>,
+    /// The path held a secret, and another path replaced it: its place there is unknown.
+    pub path_lost: bool,
 }
 
 /// The URL without its fragment and without the query pairs that these keys name.
@@ -910,10 +913,12 @@ mod tests {
         let left = SecretUrl {
             host: vec![0..3],
             path: vec![7..10],
+            path_lost: false,
         };
         let right = SecretUrl {
             host: vec![0..10],
             path: vec![7..13],
+            path_lost: false,
         };
         assert!(same_page_request(
             &a,

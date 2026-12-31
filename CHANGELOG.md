@@ -31,7 +31,7 @@ have done.
 - A `Link` header with an empty `rel` is an error instead of the end of the list, and the longest of
   several `Retry-After` headers counts.
 - A body timeout that the transport reports has the class `Timeout`, so `is_timeout()` is `true`.
-- `Error::details` hides the headers that usually carry credentials. A connection that was made and
+- `Error::details` hides the headers that usually carry credentials, and the query of a `Location`. A connection that was made and
   broke reads "connection lost before a response". A timeout after an attempt that had a status names
   that status.
 - In `concord-testkit`, `Debug` of a recorded request leaves out its body and the values that
@@ -41,7 +41,8 @@ have done.
 
 - Settings of a client and of a call: `with_attempt_timeout`, and `with_redirects`, which follows
   redirects without giving another origin credentials, a body or headers of your own.
-  `Http::follow_redirects` does the same for a transport.
+  `Http::follow_redirects` does the same for a transport. A `reqwest` client that has default
+  headers or cookies of its own does not leave the origin.
 - `Retry::backoff` with `Jitter`, `Retry::when_exactly` for a rule whose wait is not randomized, and
   `Tried::earlier`.
 - `auth::replay_after_401`, which covers a `POST`; `Renewed::driver`, a future that finishes a renewal

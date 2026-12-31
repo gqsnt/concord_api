@@ -54,9 +54,9 @@ impl Followed {
         }
     }
 
-    /// The request that this response asks for, or `None` when the response is final: it is
-    /// not a redirect, or it is one that is not followed.
-    pub(crate) fn next(self, response: &Response) -> Option<Request> {
+    /// The request that this response asks for, and whether it goes to another origin. `None`
+    /// when the response is final: it is not a redirect, or it is one that is not followed.
+    pub(crate) fn next(self, response: &Response) -> Option<(Request, bool)> {
         let status = response.status();
         if !matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308) {
             return None;
@@ -97,7 +97,60 @@ impl Followed {
                 }
             }
         }
-        Some(request)
+        Some((request, !same_origin))
+    }
+}
+
+/// Whether this client adds something of its own to every request that another origin must
+/// not receive: a default header other than those that choose a representation, or cookies.
+///
+/// `reqwest` adds them after the request left our hands, and has no accessor for them. Its
+/// `Debug` output names both, so it is read here, in memory only. An output of another form
+/// counts as a client that adds something: the redirect is then not followed.
+pub(crate) fn adds_its_own(client: &reqwest::Client) -> bool {
+    let shown = format!("{client:?}");
+    let mut parts = shown.split("default_headers: {");
+    let (Some(before), Some(headers), None) = (parts.next(), parts.next(), parts.next()) else {
+        return true;
+    };
+    before.contains("cookie_store") || !names_only_kept_headers(headers)
+}
+
+/// Reads `"name": "value", …}` as `HeaderMap` prints it. A sensitive value has no quotes.
+fn names_only_kept_headers(mut text: &str) -> bool {
+    if text.starts_with('}') {
+        return true;
+    }
+    loop {
+        let Some((name, rest)) = text
+            .strip_prefix('"')
+            .and_then(|text| text.split_once("\": \""))
+        else {
+            return false;
+        };
+        if !KEPT_ACROSS_ORIGINS.iter().any(|kept| kept == name) {
+            return false;
+        }
+        // The value ends at the first quote that no backslash escapes.
+        let mut escaped = false;
+        let Some(end) = rest.find(|c| match c {
+            _ if escaped => {
+                escaped = false;
+                false
+            }
+            '\\' => {
+                escaped = true;
+                false
+            }
+            c => c == '"',
+        }) else {
+            return false;
+        };
+        let after = rest.get(end..).unwrap_or_default();
+        match after.strip_prefix("\", ") {
+            Some(next) => text = next,
+            None => return after.starts_with("\"}"),
+        }
     }
 }
 
@@ -156,7 +209,53 @@ mod tests {
     }
 
     fn follow(request: &Request, status: u16, location: &str) -> Option<Request> {
-        Followed::new(request).next(&crate::reply_with(status, &[("location", location)], ""))
+        Followed::new(request)
+            .next(&crate::reply_with(status, &[("location", location)], ""))
+            .map(|(next, _)| next)
+    }
+
+    // Pins what `reqwest` prints: if it changes, no client may silently count as plain.
+    #[test]
+    fn a_client_that_adds_headers_of_its_own_is_recognized() {
+        let with = |entries: &[(&'static str, &str, bool)]| {
+            let mut headers = HeaderMap::new();
+            for (name, value, sensitive) in entries {
+                let mut value = http::HeaderValue::from_str(value).unwrap();
+                value.set_sensitive(*sensitive);
+                headers.append(*name, value);
+            }
+            reqwest::Client::builder()
+                .default_headers(headers)
+                .build()
+                .unwrap()
+        };
+        assert!(!adds_its_own(&reqwest::Client::new()));
+        let agent = reqwest::Client::builder().user_agent("a \"b\" \\ {c}, d");
+        assert!(!adds_its_own(&agent.build().unwrap()));
+        assert!(!adds_its_own(&with(&[
+            ("accept", "text/plain", false),
+            ("accept", "text/html", false),
+            ("accept-language", "en", false),
+        ])));
+        for entries in [
+            &[("authorization", "Bearer x", false)][..],
+            &[("x-api-key", "x", false)],
+            &[("cookie", "a=b", false)],
+            &[("user-agent", "secret", true)],
+            &[("accept", "a\", \"b", false), ("x-own", "1", false)],
+            &[("accept", "default_headers: {}", false)],
+        ] {
+            assert!(adds_its_own(&with(entries)), "{entries:?}");
+        }
+        for text in [
+            "",
+            "\"accept\"",
+            "\"accept\": \"a",
+            "\"accept\": \"a\";",
+            "accept: a}",
+        ] {
+            assert!(!names_only_kept_headers(text), "{text:?}");
+        }
     }
 
     #[test]

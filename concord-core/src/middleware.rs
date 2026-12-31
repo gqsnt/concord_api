@@ -223,6 +223,8 @@ type ResponseFuture<'a> =
 
 pub(crate) trait ErasedTransport: Send + Sync {
     fn send(&self, request: reqwest::Request, info: TryInfo) -> ResponseFuture<'_>;
+
+    fn redirects(&self) -> u32;
 }
 
 impl<T: Transport> ErasedTransport for T {
@@ -233,6 +235,10 @@ impl<T: Transport> ErasedTransport for T {
                 .await
                 .map(|response| crate::transport::__response_at(response, url))
         })
+    }
+
+    fn redirects(&self) -> u32 {
+        Transport::__redirects(self)
     }
 }
 
@@ -297,33 +303,37 @@ impl<'a> Next<'a> {
     }
 
     /// The last step of the chain: one request, and those that follow its redirects when the
-    /// client or the call asked for it. Each has an idle clock of its own.
+    /// client, the call or `Http` asked for it. Each has an idle clock of its own.
     async fn send_transport(
         self,
         mut request: reqwest::Request,
-        info: TryInfo,
+        mut info: TryInfo,
     ) -> Result<reqwest::Response, TransportError> {
         let Some(run) = info.run().cloned() else {
             return self.transport.send(request, info).await;
         };
-        let mut left = run.redirects().unwrap_or_default();
+        let own = self.transport.redirects();
+        let mut left = run.redirects().unwrap_or(own);
+        // Otherwise a transport that wraps an `Http` leaves its redirects to that one.
+        info.followed = run.redirects().is_some() || own > 0;
         let mut followed = false;
+        // The redirect that sent us to another origin, until the transport accepts to go.
+        let mut left_from = None;
         loop {
             let sent = (left > 0).then(|| crate::redirect::Followed::new(&request));
-            let response = self
-                .send_request(&run, request, info.clone())
-                .await
-                .map_err(|failure| {
-                    if followed {
-                        failure.after_a_response()
-                    } else {
-                        failure
-                    }
-                })?;
+            let sending = self.send_request(&run, request, info.clone());
+            let response = match (sending.await, left_from.take()) {
+                (Ok(response), _) => response,
+                (Err(failure), Some(redirect)) if failure.is_stay() => return Ok(redirect),
+                (Err(failure), _) if followed => return Err(failure.after_a_response()),
+                (Err(failure), _) => return Err(failure),
+            };
             match sent.and_then(|sent| sent.next(&response)) {
-                Some(next) => {
+                Some((next, crosses)) => {
                     request = next;
                     followed = true;
+                    info.crossed |= crosses;
+                    left_from = crosses.then_some(response);
                     // `sent` is absent when none is left.
                     left = left.saturating_sub(1);
                     // A server answered: no later failure of this attempt can state that
@@ -346,8 +356,8 @@ impl<'a> Next<'a> {
         use futures_util::StreamExt;
         use std::task::Poll;
         use tokio::time::Instant;
-        if run.expired() {
-            return Err(TransportError::clock(run.total_timeout()));
+        if let Some(clock) = run.over() {
+            return Err(TransportError::clock(clock));
         }
         let started = Instant::now();
         let progress = Arc::new(std::sync::Mutex::new(started));
@@ -394,8 +404,8 @@ impl<'a> Next<'a> {
                     }
                     *request.body_mut() = Some(bytes::Bytes::new().into());
                 }
-                if run.expired() {
-                    return Err(TransportError::clock(run.total_timeout()));
+                if let Some(clock) = run.over() {
+                    return Err(TransportError::clock(clock));
                 }
                 let last = *progress
                     .lock()

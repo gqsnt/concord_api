@@ -246,7 +246,8 @@ impl<T, E> Pages<T, E> {
     ///
     /// There is no limit by default. The pages up to the limit are returned first, and the
     /// error is never silent: a list cut short does not look like a whole one. To read only the
-    /// first pages of a long list, stop calling `try_next` instead.
+    /// first pages of a long list, stop calling `try_next` instead. The first page is always
+    /// requested: 0 is read as 1.
     ///
     /// ```
     /// # use concord_core as concord;
@@ -256,7 +257,7 @@ impl<T, E> Pages<T, E> {
     /// # }
     /// ```
     pub fn with_max_pages(self, max: u32) -> Self {
-        self.limit(|limits| limits.max_pages = Some(max))
+        self.limit(|limits| limits.max_pages = Some(max.max(1)))
     }
 
     /// Sets a timeout for the whole walk, from the first request to the last page. It is a

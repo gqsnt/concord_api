@@ -681,6 +681,10 @@ impl Rotating {
     /// documents a reuse interval** (also called a grace period, an overlap or a leeway), and to
     /// no more than that interval.
     ///
+    /// The time bounds when an exchange begins, not when its request reaches the server: your
+    /// exchange may wait, or retry, before it sends. So give it the provider's interval less
+    /// the longest time that your token client may take, its own timeout and retries included.
+    ///
     /// The time counts from the start of the first exchange of the token, and no later failure
     /// extends it. Until then each call that needs a token exchanges the same refresh token
     /// again, together with the calls that wait beside it; a failure goes to those calls. Once
