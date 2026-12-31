@@ -55,6 +55,14 @@ Behaviour that a caller can observe needs a test that sends a request, usually w
 `concord_testkit::Script`. If the change is about when something happens, use the paused clock and
 assert the instant.
 
+## Changing the documentation
+
+The guide in `concord-api/src/guide` and the reference in `concord-macros/src/reference.md` are shown on
+docs.rs and on the [website](https://gqsnt.github.io/concord_api/), which renders the same files. Their
+examples are doc tests. After an edit, run `cargo test --doc -p concord-api -p concord-macros
+--all-features`, then `node website/build.mjs && node website/check.mjs`.
+[website/README.md](website/README.md) says which file each page comes from.
+
 ## What belongs in Concord
 
 `concord-extras` ships something when it is easy to get wrong and the same for every API that needs

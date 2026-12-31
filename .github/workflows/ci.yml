@@ -31,6 +31,24 @@ jobs:
       - run: cargo doc --locked --workspace --all-features --no-deps
         env:
           RUSTDOCFLAGS: -D warnings
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # The site links to items on docs.rs, which has the pages that were just generated.
+      - name: Links from the website to docs.rs
+        run: |
+          node website/build.mjs
+          node website/check.mjs --rustdoc target/doc
+
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node website/build.mjs
+      - run: node website/check.mjs
 
   test:
     runs-on: ubuntu-latest

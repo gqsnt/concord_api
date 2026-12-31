@@ -74,6 +74,14 @@ share one version and this changelog. The format follows
 - `Items` over pages that are all empty gives other tasks a turn.
 - `concord-testkit` accepts any `concord-core` from 1.1 on, below 2.0.
 
+### Documentation
+
+- A [website](https://gqsnt.github.io/concord_api/) with the guide, the reference and the examples, and a
+  search over all of them.
+- New chapters: getting started, observability, recipes and a glossary.
+- Every GitHub client in the documentation sends a `user-agent`, and the examples that download an
+  archive allow its redirect.
+
 ## 1.0.0 - 2026-12-30
 
 The initial 1.0.0 release on crates.io, as `concord-api`.
