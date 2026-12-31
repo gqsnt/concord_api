@@ -691,11 +691,12 @@ mod tests {
             format!("{tried:?}"),
             "Tried { number: 2, status: Some(429), class: None, .. }"
         );
+        let problem = String::from("private-problem");
         let failed = Tried::<String> {
             number: 3,
             status: None,
             class: Some(Class::Timeout),
-            problem: Some(&String::from("private-problem")),
+            problem: Some(&problem),
             headers: None,
             earlier: &[],
         };

@@ -74,9 +74,12 @@ A page is one such call. The pager looks at the page and returns the next call, 
 What must stay true:
 
 - **Concord never spawns a task and has no global state.** Dropping a future stops the work.
-  A renewal or a limit that several callers share is driven by whichever of them is polled.
+  A renewal or a limit that several callers share is driven by whichever of them is polled, or by a
+  driver that the application polls.
 - **A request that may have been applied is not repeated on a guess.** `concord::Http` turns off
-  the retries and the redirects of `reqwest` for the same reason.
+  the retries and the redirects of `reqwest` for the same reason. When a caller allows redirects,
+  Concord follows them itself (`concord-core/src/redirect.rs`), and gives another origin neither
+  credentials nor a body.
 - **Values do not leak into text.** `Debug`, `Display` and the logs name endpoints, inputs and
   statuses. They never show what was sent or received. `Error::details` is the exception, by name.
 - **The library does not panic.** The lints in `Cargo.toml` deny `unwrap`, `expect`, `panic!` and

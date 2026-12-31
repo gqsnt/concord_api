@@ -3,7 +3,7 @@
 [![crates.io](https://img.shields.io/crates/v/concord-api.svg)](https://crates.io/crates/concord-api)
 [![docs.rs](https://docs.rs/concord-api/badge.svg)](https://docs.rs/concord-api)
 [![CI](https://github.com/gqsnt/concord_api/actions/workflows/ci.yml/badge.svg)](https://github.com/gqsnt/concord_api/actions/workflows/ci.yml)
-[![MSRV](https://img.shields.io/badge/MSRV-1.96-blue.svg)](https://github.com/gqsnt/concord_api/blob/main/Cargo.toml)
+[![MSRV](https://img.shields.io/badge/MSRV-1.88-blue.svg)](https://github.com/gqsnt/concord_api/blob/main/Cargo.toml)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/gqsnt/concord_api/blob/main/LICENSE-MIT)
 
 Describe an HTTP API once, as a tree, and call it as typed Rust.
@@ -179,7 +179,7 @@ such a flow gave you.
 | [`concord-testkit`](https://github.com/gqsnt/concord_api/tree/main/concord-testkit) | Scripted servers and transports, for your tests. |
 | [`concord-core`](https://github.com/gqsnt/concord_api/tree/main/concord-core), [`concord-macros`](https://github.com/gqsnt/concord_api/tree/main/concord-macros), [`concord-extras`](https://github.com/gqsnt/concord_api/tree/main/concord-extras) | Its parts: the traits and the engine, `api!`, and the shipped formats, pagers and middleware. |
 
-The minimum supported Rust version is 1.96. Raising it is a minor release.
+The minimum supported Rust version is 1.88. Raising it is a minor release.
 
 ## Contributing
 

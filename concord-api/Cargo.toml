@@ -26,9 +26,9 @@ workspace = true
 
 [dependencies]
 # Generated code uses hidden items of the core, so the crates are always the same release.
-concord-core = { path = "../concord-core", version = "=1.0.0", default-features = false }
-concord-macros = { path = "../concord-macros", version = "=1.0.0" }
-concord-extras = { path = "../concord-extras", version = "=1.0.0", default-features = false }
+concord-core = { path = "../concord-core", version = "=1.1.0", default-features = false }
+concord-macros = { path = "../concord-macros", version = "=1.1.0" }
+concord-extras = { path = "../concord-extras", version = "=1.1.0", default-features = false }
 
 [features]
 default = ["json", "form", "rustls", "http2", "system-proxy"]

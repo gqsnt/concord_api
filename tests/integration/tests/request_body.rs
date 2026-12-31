@@ -513,7 +513,8 @@ fn a_secret_is_written_as_its_text_short_or_as_a_value() {
     // `"key" = client.key;` with a `Secret`, and `key?: Option<Secret>` set and not set.
     let set = Some(Secret::new("k-1"));
     let unset = None::<Secret>;
-    let (value, set, unset) = (ValueRef(&&client_secret), ValueRef(&set), ValueRef(&unset));
+    let borrowed = &client_secret;
+    let (value, set, unset) = (ValueRef(&borrowed), ValueRef(&set), ValueRef(&unset));
     let mut entries = Entries::new();
     entries.__push("key", (&value).adapt());
     entries.__push("set", (&set).adapt());

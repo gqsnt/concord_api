@@ -2,7 +2,9 @@
 //!
 //! - `ui/pass` holds programs that compile and run.
 //! - `ui/fail` holds mistakes that the macro itself reports, in a directory for each kind. Its
-//!   messages are the same with every compiler.
+//!   messages are the same with every recent compiler. A few cases also show an error of
+//!   `rustc`, which older ones word differently, so CI does not compare them on the minimum
+//!   supported version.
 //! - `ui/rustc` holds mistakes that only the compiler can see. Its wording changes between
 //!   releases, so these are compared with one release only, [`PINNED`].
 //!

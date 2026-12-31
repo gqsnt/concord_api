@@ -8,14 +8,18 @@ paper than an implementation.
 
 ## Running the checks
 
-You need stable Rust, and 1.96 for the minimum supported version. Nothing else.
+You need stable Rust, and 1.88 for the minimum supported version. Nothing else.
 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
+cargo check --manifest-path fuzz/Cargo.toml
 ```
+
+All features include `native-tls`, which needs the headers of OpenSSL on Linux (`libssl-dev`,
+`openssl-devel`).
 
 The full test run takes a few minutes, most of it in the compile-time tests of the macro. While you
 work, run the package that you are changing:
@@ -62,7 +66,8 @@ user's own code; there, Concord's part is to make those lines possible.
 
 The five crates share one version and are released together.
 
-1. Set the version in the root `Cargo.toml` and in the `=` requirements between the crates.
+1. Set the version in the root `Cargo.toml` and in the `=` requirements between the crates. Raise the
+   requirement of `concord-testkit` only when it uses something new of the core.
 2. Give the release a date in [CHANGELOG.md](CHANGELOG.md).
 3. Run the checks above, and `cargo package` for the five crates.
 4. Tag the commit, then publish in this order: `concord-core`, `concord-macros`, `concord-extras`,
@@ -71,6 +76,31 @@ The five crates share one version and are released together.
 Cargo's rules for [semantic versioning](https://doc.rust-lang.org/cargo/reference/semver.html)
 apply to the public API and to the signatures that `api!` generates. The hidden `__private` module,
 the wording of messages and the generated documentation may change in any release.
+
+`concord-api`, `concord-core`, `concord-macros` and `concord-extras` require each other with `=`,
+because the generated code uses hidden items of the core. `concord-testkit` uses its public traits
+only, and accepts any later 1.x release of it.
+
+### A new major version of `reqwest`
+
+The types of `reqwest`, `http` and `bytes` are part of the public API: `Transport` and `Middleware`
+take a `reqwest::Request`, and all three crates are re-exported. So the version in the root
+`Cargo.toml` is a promise:
+
+- A release of `reqwest` that Cargo treats as compatible (0.13.x) is taken in any release.
+- An incompatible one (0.14, or 1.0) is a breaking change here too, however little of our own code it
+  touches, and waits for the next major version of Concord. The same holds for `http` and `bytes`.
+- The features of `reqwest` that Concord forwards may grow in a minor release. None is removed.
+
+A user who needs another version of `reqwest` before that can implement `Transport` over it.
+
+### Names that generated code may use
+
+`api!` writes methods next to those that a description names, so a new one could clash with an
+input or an endpoint that already exists. The reference of the macro reserves every name that
+starts with `with_`, on the client, its scopes and its calls. A new setting is therefore called
+`with_…`, and may come in a minor release. A generated method with any other name is a breaking
+change, unless its name was already refused.
 
 ## License
 

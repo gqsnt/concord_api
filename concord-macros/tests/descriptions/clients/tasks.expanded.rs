@@ -404,7 +404,7 @@ pub mod tasks {
     ///
     /// Filter tasks by completion state.
     ///
-    /// [`tags(impl Arg<Option<Vec<String>>>)`](Self::tags): Accepts a `Vec`<`String`>, a &`Vec`<`String`>, or an [`Option`]<`Vec`<`String`>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.0.0/concord/arg/index.html).
+    /// [`tags(impl Arg<Option<Vec<String>>>)`](Self::tags): Accepts a `Vec`<`String`>, a &`Vec`<`String`>, or an [`Option`]<`Vec`<`String`>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.1.0/concord/arg/index.html).
     ///
     /// Keep only tasks that carry every one of these tags.
     ///
@@ -776,7 +776,7 @@ const _: () = {
             ///
             /// Filter tasks by completion state.
             ///
-            /// `tags`: Accepts a [`Vec`]<[`String`]>, a &[`Vec`]<[`String`]>, or an [`Option`]<[`Vec`]<[`String`]>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.0.0/concord/arg/index.html).
+            /// `tags`: Accepts a [`Vec`]<[`String`]>, a &[`Vec`]<[`String`]>, or an [`Option`]<[`Vec`]<[`String`]>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.1.0/concord/arg/index.html).
             ///
             /// Keep only tasks that carry every one of these tags.
             ///
@@ -925,7 +925,7 @@ const _: () = {
             ///
             /// Keep only tasks that carry every one of these tags.
             ///
-            /// Accepts a `Vec`<`String`>, a &`Vec`<`String`>, or an [`Option`]<`Vec`<`String`>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.0.0/concord/arg/index.html).
+            /// Accepts a `Vec`<`String`>, a &`Vec`<`String`>, or an [`Option`]<`Vec`<`String`>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.1.0/concord/arg/index.html).
             #[must_use = "a call does nothing until sent or awaited"]
             #[doc(alias = "list tags")]
             pub fn tags(
@@ -957,7 +957,7 @@ const _: () = {
             ///
             /// Keep only tasks that carry every one of these tags.
             ///
-            /// Accepts a [`Vec`]<[`String`]>, a &[`Vec`]<[`String`]>, or an [`Option`]<[`Vec`]<[`String`]>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.0.0/concord/arg/index.html).
+            /// Accepts a [`Vec`]<[`String`]>, a &[`Vec`]<[`String`]>, or an [`Option`]<[`Vec`]<[`String`]>>. `None` clears it. Text and list conversions: [`concord::arg::Arg`](https://docs.rs/concord-api/1.1.0/concord/arg/index.html).
             #[must_use = "a call does nothing until sent or awaited"]
             #[allow(deprecated)]
             pub fn tags(
