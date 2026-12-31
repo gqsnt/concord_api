@@ -28,7 +28,7 @@ pub(super) fn clocked(response: reqwest::Response, run: Run, n: u32) -> reqwest:
             n,
             status,
             home,
-            timer: None,
+            timers: Vec::new(),
             waiting: None,
         })
     })
@@ -42,8 +42,8 @@ struct Clocked {
     status: http::StatusCode,
     // The runtime of the call.
     home: Option<Handle>,
-    // Kept for the wake-up that it holds.
-    timer: Option<Pin<Box<Sleep>>>,
+    // Kept for the wake-ups that they hold, while a read waits.
+    timers: Vec<Pin<Box<Sleep>>>,
     // When the read that waits must end, and by which clock.
     waiting: Option<(Instant, BodyTimeout)>,
 }
@@ -51,12 +51,12 @@ struct Clocked {
 impl Clocked {
     /// Whether a timer reached this instant; it wakes the task when it does.
     ///
-    /// The body may be read in another runtime than that of its call, or in none. A timer works
-    /// only while its own runtime runs, so it is made anew in the one that reads, at each poll
-    /// that waits; where that one has no timers, in the one of the call. Tokio panics when a
-    /// runtime has no timers or is gone, and offers no way to ask first. When neither helps, the
-    /// clock is looked at whenever the read is polled.
+    /// The body may be read in another runtime than that of its call, or in none, and a timer
+    /// works only while something drives its own runtime. So each poll that waits makes one in
+    /// both, where it can: Tokio panics when a runtime has no timers or is gone, and offers no way
+    /// to ask first. Without any, the clock is looked at whenever the read is polled.
     fn is_due(&mut self, end: Instant, cx: &mut Context<'_>) -> bool {
+        self.timers.clear();
         let reader = Handle::try_current().ok();
         for runtime in reader.iter().chain(&self.home) {
             let polled = catch_unwind(AssertUnwindSafe(|| {
@@ -65,9 +65,10 @@ impl Clocked {
                 let due = timer.as_mut().poll(cx).is_ready();
                 (timer, due)
             }));
-            if let Ok((timer, due)) = polled {
-                self.timer = Some(timer);
-                return due;
+            match polled {
+                Ok((_, true)) => return true,
+                Ok((timer, false)) => self.timers.push(timer),
+                Err(_) => {}
             }
         }
         false
@@ -103,7 +104,8 @@ impl Body for Clocked {
         // Work first, as in `ByteStream`: a clock ends a wait, never a frame that is ready. The
         // refusal that a retry policy kept is whole, however late it is read.
         if let Poll::Ready(frame) = Pin::new(body).poll_frame(cx) {
-            (this.waiting, this.timer) = (None, None);
+            this.waiting = None;
+            this.timers.clear();
             return Poll::Ready(frame.map(|frame| frame.map_err(Cause::from)));
         }
         let (end, timeout) = match this.waiting {

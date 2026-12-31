@@ -26,7 +26,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 concord-testkit = { path = "../../concord-testkit" }
-tokio = { workspace = true, features = ["net", "sync", "test-util"] }
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "sync", "test-util"] }
 bytes.workspace = true
 futures-core.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["std"] }

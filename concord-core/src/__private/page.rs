@@ -396,11 +396,12 @@ where
                         .url
                         .as_ref()
                         .is_none_or(SecretUrl::outside_of_the_query);
-                    // A redirect may have written a secret of the query into its path.
+                    // A redirect may have written a secret of the query elsewhere in its URL.
                     self.secret_place |= !sent.secrets.query.is_empty()
-                        && answer.response_url.as_ref().is_some_and(|from| {
-                            from.host_str() != sent.url.host_str() || from.path() != sent.url.path()
-                        });
+                        && answer
+                            .response_url
+                            .as_ref()
+                            .is_some_and(|from| *from != sent.url);
                     let before = self.last.replace(Last {
                         sent,
                         status: answer.status(),

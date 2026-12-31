@@ -190,6 +190,14 @@ async fn a_failure_after_a_redirect_does_not_claim_that_nothing_was_sent() {
     assert!(!error.request_not_sent());
 }
 
+/// A transport that sends through a chain of its own.
+struct Inner(Script);
+impl Transport for Inner {
+    async fn send(&self, request: Request, info: TryInfo) -> Result<Response, TransportError> {
+        Next::to(&self.0).send(request, info).await
+    }
+}
+
 /// A transport of the caller's own around another one.
 struct Wrapped<T>(T);
 impl<T: Transport> Transport for Wrapped<T> {
@@ -438,12 +446,6 @@ async fn a_try_info_of_an_earlier_call_brings_no_clock_of_its_own() {
             next.send(request, first).await
         }
     }
-    struct Inner(Script);
-    impl Transport for Inner {
-        async fn send(&self, request: Request, info: TryInfo) -> Result<Response, TransportError> {
-            Next::to(&self.0).send(request, info).await
-        }
-    }
     let script = Script::new();
     script.ok_text("one");
     script.ok_text("two");
@@ -454,6 +456,17 @@ async fn a_try_info_of_an_earlier_call_brings_no_clock_of_its_own() {
     assert_eq!(client.whole("me").await.unwrap(), "one");
     tokio::time::sleep(secs(2)).await;
     assert_eq!(client.whole("me").await.unwrap(), "two");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_chain_inside_a_transport_does_not_follow_redirects_twice() {
+    let script = Script::new();
+    script.answer(302).header("location", "/v1/b");
+    script.answer(302).header("location", "/v1/c");
+    let client = Files::new(TOKEN).with_transport(Inner(script.clone()));
+    let error = client.whole("me").with_redirects(1).await.unwrap_err();
+    assert!(error.is_status(302));
+    assert_eq!(script.request_count(), 2);
 }
 
 /// Middleware that blocks past the end of the attempt, and passes on a `TryInfo` of its own.
@@ -535,6 +548,27 @@ fn a_raw_body_outlives_the_runtime_of_its_call() {
     });
     drop(first);
     let error = runtime().block_on(raw.chunk()).unwrap_err();
+    assert!(error.is_timeout(), "{error:?}");
+}
+
+/// `Handle::block_on` on a runtime that nothing drives: the runtime of the call wakes the read.
+#[test]
+fn a_raw_body_that_waits_is_woken_by_the_runtime_of_its_call() {
+    let running = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let still = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let script = Script::new();
+    script.answer(200).stall();
+    let call = files(&script).whole("me");
+    let call = call.with_idle_timeout(Duration::from_millis(50));
+    let mut raw = running.block_on(call.send_raw()).unwrap();
+    let error = still.handle().block_on(raw.chunk()).unwrap_err();
     assert!(error.is_timeout(), "{error:?}");
 }
 
@@ -942,10 +976,15 @@ async fn a_position_whose_path_may_hold_a_secret_is_not_shown() {
     // A redirect copied the key from the query into its path.
     script.answer(302).header("location", "/v1/s/PRIVATE/list");
     page(&script, "[1]", Some("?page=2"));
-    let call = files(&script).keyed("PRIVATE").with_redirects(1);
-    let mut pages = call.pages();
-    pages.try_next().await.unwrap();
-    assert!(pages.next_url().is_none());
+    // Or, the second time, into another parameter.
+    script.answer(302).header("location", "?cursor=PRIVATE");
+    page(&script, "[1]", Some("#next"));
+    for _ in 0..2 {
+        let call = files(&script).keyed("PRIVATE").with_redirects(1);
+        let mut pages = call.pages();
+        pages.try_next().await.unwrap();
+        assert!(pages.next_url().is_none());
+    }
 
     // The link is relative to the page that arrived, whatever call the pager makes of it.
     let client = Prefixed::new("PRIVATE").with_transport(script.clone());
@@ -956,7 +995,7 @@ async fn a_position_whose_path_may_hold_a_secret_is_not_shown() {
         pages.try_next().await.unwrap();
         assert!(pages.next_url().is_none());
     }
-    assert_eq!(script.requests()[6].path(), "/v1/PRIVATE/next2");
+    assert_eq!(script.requests()[8].path(), "/v1/PRIVATE/next2");
 }
 
 #[tokio::test(start_paused = true)]

@@ -317,9 +317,14 @@ impl<'a> Next<'a> {
             return self.transport.send(request, info).await;
         };
         let own = self.transport.redirects();
-        let mut left = run.redirects().unwrap_or(own);
+        // A chain made inside a transport (`Next::to`), whose redirects the outer one follows.
+        let mut left = if self.sends.is_none() && info.followed {
+            0
+        } else {
+            run.redirects().unwrap_or(own)
+        };
         // Otherwise a transport that wraps an `Http` leaves its redirects to that one.
-        info.followed = run.redirects().is_some() || own > 0;
+        info.followed |= run.redirects().is_some() || own > 0;
         let mut followed = false;
         // The redirect that sent us to another origin, until the transport accepts to go.
         let mut left_from = None;
