@@ -309,11 +309,10 @@ impl<'a> Next<'a> {
         mut request: reqwest::Request,
         mut info: TryInfo,
     ) -> Result<reqwest::Response, TransportError> {
-        let Some(run) = info.run().cloned() else {
-            // A middleware passed a `TryInfo` of its own: the attempt still has its clocks.
-            if let Some(clock) = self.sends.and_then(|record| record.over()) {
-                return Err(TransportError::clock(clock));
-            }
+        // The attempt's own clocks first: a middleware may pass a `TryInfo` that has none, or
+        // those of another attempt.
+        let bound = self.sends.and_then(|record| record.run());
+        let Some(run) = bound.or(info.run()).cloned() else {
             return self.transport.send(request, info).await;
         };
         let own = self.transport.redirects();

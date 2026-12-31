@@ -1,6 +1,7 @@
 //! The body of a raw response, under the clocks of its call.
 
 use std::future::Future;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::time::{Instant, Sleep};
@@ -18,13 +19,14 @@ type Cause = Box<dyn std::error::Error + Send + Sync>;
 pub(super) fn clocked(response: reqwest::Response, run: Run, n: u32) -> reqwest::Response {
     let url = response.url().clone();
     let status = response.status();
+    let timer = Box::pin(tokio::time::sleep_until(Instant::now()));
     crate::transport::rebuilt(response, url, move |body| {
         reqwest::Body::wrap(Clocked {
             body: Some(body),
             run,
             n,
             status,
-            timer: Box::pin(None),
+            timer,
             waiting: None,
         })
     })
@@ -36,12 +38,37 @@ struct Clocked {
     run: Run,
     n: u32,
     status: http::StatusCode,
-    timer: Pin<Box<Option<Sleep>>>,
+    // Of the runtime of the call, which has one.
+    timer: Pin<Box<Sleep>>,
     // When the read that waits must end, and by which clock.
     waiting: Option<(Instant, BodyTimeout)>,
 }
 
 impl Clocked {
+    /// Whether the timer reached this instant; it wakes the task when it does.
+    ///
+    /// The body may be read in another runtime than that of its call, or in none: the timer
+    /// works from anywhere, as long as its own runtime lives. After that, Tokio panics when it is
+    /// polled, and offers no way to ask first. Then the runtime that reads, if it has timers,
+    /// takes over; without one, the clock is looked at whenever the read is polled.
+    fn is_due(&mut self, end: Instant, cx: &mut Context<'_>) -> bool {
+        if self.timer.deadline() != end {
+            self.timer.as_mut().reset(end);
+        }
+        for _ in 0..2 {
+            let timer = &mut self.timer;
+            let polled = catch_unwind(AssertUnwindSafe(|| timer.as_mut().poll(cx)));
+            if let Ok(polled) = polled {
+                return polled.is_ready();
+            }
+            match catch_unwind(|| tokio::time::sleep_until(end)) {
+                Ok(timer) => self.timer = Box::pin(timer),
+                Err(_) => return false,
+            }
+        }
+        false
+    }
+
     fn ended(&mut self, timeout: BodyTimeout) -> Cause {
         self.body = None;
         let (clock, length) = match timeout {
@@ -85,18 +112,8 @@ impl Body for Clocked {
                 *this.waiting.insert((end, timeout))
             }
         };
-        if Instant::now() < end {
-            // The body may be read in another runtime than its call, which may be gone, or in
-            // none. A timer belongs to one, and panics without it: make it anew each time, where
-            // there is one. Elsewhere, the clock is looked at whenever the read is polled.
-            if tokio::runtime::Handle::try_current().is_err() {
-                return Poll::Pending;
-            }
-            this.timer.set(Some(tokio::time::sleep_until(end)));
-            let timer = this.timer.as_mut().as_pin_mut();
-            if timer.is_some_and(|timer| timer.poll(cx).is_pending()) {
-                return Poll::Pending;
-            }
+        if Instant::now() < end && !this.is_due(end, cx) {
+            return Poll::Pending;
         }
         Poll::Ready(Some(Err(this.ended(timeout))))
     }

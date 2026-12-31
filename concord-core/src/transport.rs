@@ -444,7 +444,7 @@ pub struct TryInfo {
 pub(crate) struct Sends {
     started: AtomicU32,
     unsent: AtomicU32,
-    // The clocks of the attempt, for a send whose `TryInfo` has none.
+    // The clocks of the attempt, for every send through its chain.
     run: Option<crate::__private::Run>,
 }
 
@@ -456,9 +456,8 @@ impl Sends {
         }
     }
 
-    /// The clock that forbids another send of this attempt.
-    pub(crate) fn over(&self) -> Option<crate::answer::BodyTimeout> {
-        self.run.as_ref().and_then(crate::__private::Run::over)
+    pub(crate) fn run(&self) -> Option<&crate::__private::Run> {
+        self.run.as_ref()
     }
 
     fn add(count: &AtomicU32) {

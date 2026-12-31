@@ -45,12 +45,31 @@ concord::api! {
             read Json;
             paginate by_link();
         }
+        GET kept() -> Vec<u32> {
+            path "kept";
+            read Json;
+            // Two pages, and the call of the second is kept.
+            paginate |call, page| {
+                let link = page.headers().require("link")?.to_owned();
+                KEPT.set(Some(call.clone()));
+                let second = link.contains("page=2");
+                let url = link.trim_start_matches('<').split('>').next().unwrap_or_default();
+                Ok(second.then(|| call.at_url(url)))
+            };
+        }
         GET hidden(key: Secret, part: u32) -> Vec<u32> {
             path "hidden/{key}/{part}";
             read Json;
             paginate by_link();
         }
     }
+}
+
+thread_local! {
+    /// The last call that the pager of `kept` received.
+    static KEPT: std::cell::RefCell<Option<files::Call<files::Kept>>> = Default::default();
+    /// What the pager of `Prefixed` sends through, and the number of its links.
+    static OTHER: std::cell::RefCell<(Script, u32)> = Default::default();
 }
 
 concord::api! {
@@ -61,7 +80,11 @@ concord::api! {
             read Json;
             paginate |_, _| {
                 let other = Prefixed::new("x").with_base("https://api.test/v1");
-                Some(other.items().at_url("next"))
+                let (script, next) = OTHER.with_borrow_mut(|(script, next)| {
+                    *next += 1;
+                    (script.clone(), format!("next{next}"))
+                });
+                Some(other.with_transport(script).items().at_url(&next))
             };
         }
     }
@@ -371,6 +394,33 @@ async fn an_attempt_that_times_out_after_its_head_leaves_its_status_in_the_histo
     assert_eq!(previous, Some(206));
 }
 
+/// The idle clock belongs to the attempt too, not to the `TryInfo` that a middleware passes.
+#[tokio::test(start_paused = true)]
+async fn a_try_info_without_clocks_still_has_the_idle_clock() {
+    struct Renames;
+    impl Middleware for Renames {
+        async fn handle(
+            &self,
+            request: Request,
+            _: TryInfo,
+            next: Next<'_>,
+        ) -> Result<Response, TransportError> {
+            next.send(request, TryInfo::new("mine", 1)).await
+        }
+    }
+    let script = Script::new();
+    script.never();
+    let client = files(&script).with_middleware(Renames);
+    let start = Instant::now();
+    let error = client
+        .whole("me")
+        .with_idle_timeout(secs(5))
+        .await
+        .unwrap_err();
+    assert!(error.is_timeout(), "{error}");
+    assert_eq!(start.elapsed(), secs(5));
+}
+
 /// Middleware that blocks past the end of the attempt, and passes on a `TryInfo` of its own.
 #[tokio::test]
 async fn a_try_info_without_clocks_does_not_outlive_the_attempt() {
@@ -403,6 +453,21 @@ fn a_raw_body_outlives_the_runtime_of_its_call() {
         let mut builder = tokio::runtime::Builder::new_current_thread();
         builder.enable_all().start_paused(true).build().unwrap()
     };
+    // One without timers, while the runtime of the call lives: that one's timer is used.
+    let script = Script::new();
+    script.answer(200).body("a").stall();
+    let (first, bare) = (
+        runtime(),
+        tokio::runtime::Builder::new_current_thread().build(),
+    );
+    let mut raw = first
+        .block_on(files(&script).whole("me").send_raw())
+        .unwrap();
+    bare.unwrap().block_on(async {
+        assert!(raw.chunk().await.unwrap().is_some());
+        assert!(futures_util::FutureExt::now_or_never(raw.chunk()).is_none());
+    });
+
     let pieces = futures_util::StreamExt::chain(
         futures_util::stream::iter([Ok::<_, std::io::Error>("a")]),
         futures_util::stream::pending(),
@@ -797,6 +862,20 @@ async fn a_link_that_is_under_the_own_base_already_is_left_alone() {
         .with_links_from("https://api.test/v1");
     pages.try_next().await.unwrap();
     assert_eq!(script.requests()[3].url().as_str(), saved);
+
+    // Also in a call that a pager received, which keeps what its own link was relative to.
+    page(&script, "[1]", Some("https://api.test/v1/kept?page=2"));
+    page(&script, "[2]", Some("https://api.test/v1/kept?page=3"));
+    let client = files(&script).with_base("https://api.test");
+    let mut pages = client.kept().pages();
+    while pages.try_next().await.unwrap().is_some() {}
+    let kept = KEPT.take().unwrap();
+    let saved = "https://api.test/v1/kept?page=3";
+    page(&script, "[3]", None);
+    let pages = kept.at_url(saved).pages();
+    let mut pages = pages.with_links_from("https://api.test/v1");
+    pages.try_next().await.unwrap();
+    assert_eq!(script.requests()[6].url().as_str(), saved);
 }
 
 #[tokio::test(start_paused = true)]
@@ -813,11 +892,15 @@ async fn a_position_whose_path_may_hold_a_secret_is_not_shown() {
     assert_eq!(script.requests()[1].path(), "/v1/hidden/PRIVATE/2");
 
     // The link is relative to the page that arrived, whatever call the pager makes of it.
-    page(&script, "[1]", None);
     let client = Prefixed::new("PRIVATE").with_transport(script.clone());
+    OTHER.set((script.clone(), 0));
     let mut pages = client.items().pages();
-    pages.try_next().await.unwrap();
-    assert!(pages.next_url().is_none());
+    for _ in 0..3 {
+        page(&script, "[1]", None);
+        pages.try_next().await.unwrap();
+        assert!(pages.next_url().is_none());
+    }
+    assert_eq!(script.requests()[4].path(), "/v1/PRIVATE/next2");
 }
 
 #[tokio::test(start_paused = true)]

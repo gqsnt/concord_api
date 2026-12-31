@@ -185,6 +185,8 @@ pub struct Options<P> {
     at_url: Option<String>,
     edits: Vec<Arc<RequestEdit>>,
     answered_from: Option<reqwest::Url>,
+    // `at_url` came from an answer: the page machine records that after the pager set it.
+    is_link: bool,
     links_from: Option<Result<Base, BaseError>>,
     conditional_etag: Option<String>,
 }
@@ -207,6 +209,7 @@ impl<P> Clone for Options<P> {
             at_url: self.at_url.clone(),
             edits: self.edits.clone(),
             answered_from: self.answered_from.clone(),
+            is_link: self.is_link,
             links_from: self.links_from.clone(),
             conditional_etag: self.conditional_etag.clone(),
         }
@@ -225,6 +228,7 @@ impl<P> Default for Options<P> {
             at_url: None,
             edits: Vec::new(),
             answered_from: None,
+            is_link: false,
             links_from: None,
             conditional_etag: None,
         }
@@ -277,6 +281,7 @@ impl<P> Options<P> {
     /// The URL of the answer that a pager saw. Set on its next call before preparation.
     pub fn answered_from(&mut self, url: reqwest::Url) {
         self.answered_from = Some(url);
+        self.is_link = true;
     }
 
     /// Read a replacement URL under this base as one under the call's own base.
@@ -289,6 +294,7 @@ impl<P> Options<P> {
     /// before the origin check and before caller edits.
     pub fn at_url(&mut self, url: &str) {
         self.at_url = Some(url.to_owned());
+        self.is_link = false;
     }
 
     /// `edit_request` of a call. Each one adds; they run in the order written.
@@ -384,7 +390,7 @@ impl<P> Options<P> {
                     .strip_prefix(bare(base).as_str())
                     .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
                 // And a first page that was given under the own base is a saved position.
-                && (self.answered_from.is_none()
+                && (!self.is_link
                     || bare(base).starts_with(bare(&from).as_str()));
             if let Some(rest) = rest.filter(|_| url.origin() == from.origin() && !is_own) {
                 let mut own = base.clone();

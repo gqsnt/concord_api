@@ -35,7 +35,7 @@ tracing = { version = "0.1.39", default-features = false, features = ["std"] }
 erased-serde = "0.4"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 futures-core.workspace = true
-tokio = { version = "1", default-features = false, features = ["rt", "time"] }
+tokio = { version = "1", default-features = false, features = ["time"] }
 
 [features]
 # Nothing by default: a crate that only extends Concord must not choose the application's

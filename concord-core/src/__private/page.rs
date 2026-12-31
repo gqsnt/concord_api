@@ -41,6 +41,7 @@ where
         last: None,
         earlier: VecDeque::new(),
         count: 0,
+        secret_place: false,
         limits: Limits::default(),
         deadline: None,
     })
@@ -203,6 +204,9 @@ struct Machine<C: Call, F> {
     // The requests before the last one, oldest first; at most `HISTORY`.
     earlier: VecDeque<Sent>,
     count: u32,
+    // A page so far had a secret in its host or path, or may have had: a relative link keeps
+    // it, whatever call the pager makes of that link.
+    secret_place: bool,
     limits: Limits,
     // Of `limits.timeout`, from the first request on.
     deadline: Option<Pin<Box<tokio::time::Sleep>>>,
@@ -247,12 +251,7 @@ where
     }
 
     fn next_url(&self) -> Option<reqwest::Url> {
-        // A relative link is resolved against the last page, which may be another client's.
-        let mut last = self
-            .last
-            .iter()
-            .filter_map(|last| last.sent.secrets.url.as_ref());
-        if last.any(SecretUrl::outside_of_the_query) {
+        if self.secret_place {
             return None;
         }
         match &self.state {
@@ -390,6 +389,11 @@ where
                         Poll::Ready(Ok(answer)) => answer,
                     };
                     let tries = tries.load(Ordering::Relaxed);
+                    self.secret_place |= sent
+                        .secrets
+                        .url
+                        .as_ref()
+                        .is_none_or(SecretUrl::outside_of_the_query);
                     let before = self.last.replace(Last {
                         sent,
                         status: answer.status(),
