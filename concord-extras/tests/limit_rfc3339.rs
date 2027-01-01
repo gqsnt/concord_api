@@ -125,8 +125,8 @@ async fn rfc3339_reset_counts_from_a_valid_date_whatever_the_local_clock() {
             Some(sec(90)),
             Some(sec(90)),
             Some(sec(90)),
-            // A fraction finer than a nanosecond is rounded up.
-            Some(Duration::new(1, 1)),
+            // A fraction finer than a nanosecond is rounded up (Windows SystemTime has 100ns ticks).
+            Some(Duration::new(1, if cfg!(windows) { 0 } else { 1 })),
             // A reset in the past is zero.
             Some(Duration::ZERO),
         ]
