@@ -1,19 +1,19 @@
 //! Preparing the request of the next page.
 #![allow(dead_code)]
 
-use concord::__private::{Call, Prepared};
+use concord_api::__private::{Call, Prepared};
 
 // Preserve the exact page preparation signature.
 #[allow(clippy::type_complexity)]
 fn build_page<C: Call>(
     call: C,
-) -> Result<Prepared<C::Value, C::Problem>, concord::Error<C::Problem>> {
+) -> Result<Prepared<C::Value, C::Problem>, concord_api::Error<C::Problem>> {
     call.clone().prepare()
 }
 
 fn send_page<C: Call>(
     prepared: Prepared<C::Value, C::Problem>,
-) -> concord::Sending<concord::Answer<C::Value>, C::Problem> {
+) -> concord_api::Sending<concord_api::Answer<C::Value>, C::Problem> {
     // An engine can inspect the finished request and its marks at this boundary.
     let _ = (
         &prepared.run,
@@ -60,7 +60,7 @@ async fn calls_run_the_generic_prepare_handoff() {
     assert_eq!(script.requests().len(), 3);
 }
 
-use concord::error::{Class, Kept, Kind};
+use concord_api::error::{Class, Kept, Kind};
 use concord_testkit::Script;
 use std::time::Duration;
 
@@ -69,7 +69,7 @@ async fn riot_counting_pager_builds_each_request_with_current_secrets() {
     let script = Script::new();
     script.answer(200).body(r#"["one","two"]"#);
     script.answer(200).body(r#"["three"]"#);
-    let key = concord::Secret::from("old");
+    let key = concord_api::Secret::from("old");
     let riot = clients::Riot::new(&key).with_transport(script.clone());
     let mut items = riot
         .matches(clients::Europe)
@@ -139,7 +139,7 @@ async fn files_search_pages_by_changed_body_bytes() {
     let files = clients::Files::new("key").with_transport(script.clone());
     // `search` has no `paginate` statement. Exercise its prepared
     // POST with the ordinary engine and its existing cursor setter.
-    let mut pages = concord::__private::pages(files.search("needle"), |call, answer| {
+    let mut pages = concord_api::__private::pages(files.search("needle"), |call, answer| {
         answer
             .value()
             .next_cursor()
@@ -314,14 +314,18 @@ async fn generated_byte_stream_retains_its_silence_clock_after_handover() {
 
 #[tokio::test(start_paused = true)]
 async fn a_plain_http_response_uses_the_request_url_for_relative_links() {
-    use concord::transport::{Transport, TransportError, TryInfo};
+    use concord_api::transport::{Transport, TransportError, TryInfo};
     use std::sync::{Arc, Mutex};
     struct Plain(Arc<Mutex<Vec<String>>>);
     impl Plain {
-        fn response(&self, request: &concord::reqwest::Request) -> concord::reqwest::Response {
+        fn response(
+            &self,
+            request: &concord_api::reqwest::Request,
+        ) -> concord_api::reqwest::Response {
             let mut seen = self.0.lock().unwrap();
             seen.push(request.url().to_string());
-            let mut response = concord::http::Response::new(r#"{"data":[],"next_cursor":null}"#);
+            let mut response =
+                concord_api::http::Response::new(r#"{"data":[],"next_cursor":null}"#);
             if seen.len() == 1 {
                 response
                     .headers_mut()
@@ -333,20 +337,20 @@ async fn a_plain_http_response_uses_the_request_url_for_relative_links() {
     impl Transport for Plain {
         async fn send(
             &self,
-            request: concord::reqwest::Request,
+            request: concord_api::reqwest::Request,
             _: TryInfo,
-        ) -> Result<concord::reqwest::Response, TransportError> {
+        ) -> Result<concord_api::reqwest::Response, TransportError> {
             Ok(self.response(&request))
         }
     }
     struct MovePath;
-    impl concord::Middleware for MovePath {
+    impl concord_api::Middleware for MovePath {
         async fn handle(
             &self,
-            mut request: concord::reqwest::Request,
+            mut request: concord_api::reqwest::Request,
             info: TryInfo,
-            next: concord::Next<'_>,
-        ) -> Result<concord::reqwest::Response, TransportError> {
+            next: concord_api::Next<'_>,
+        ) -> Result<concord_api::reqwest::Response, TransportError> {
             if request.url().path() == "/linked-items" {
                 request.url_mut().set_path("/answers/current");
             }
@@ -358,7 +362,7 @@ async fn a_plain_http_response_uses_the_request_url_for_relative_links() {
             let seen = Arc::new(Mutex::new(Vec::new()));
             let transport = Plain(seen.clone());
             let feed = if fake {
-                clients::Feed::new().with_transport(concord::fake(move |request| {
+                clients::Feed::new().with_transport(concord_api::fake(move |request| {
                     Ok(transport.response(request))
                 }))
             } else {

@@ -23,7 +23,7 @@ mod retries;
 use axum::extract::{ConnectInfo, State};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use concord::http::StatusCode;
+use concord_api::http::StatusCode;
 use server::{after_head, Ending, Peer};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};

@@ -8,8 +8,8 @@
 //! | [`Feed`] | Pages by offset, by cursor and by `Link`. |
 //! | [`Shapes`] | One endpoint for each remaining combination of inputs, arms, readers and pagers. |
 
-use concord::page::Slot;
-use concord::{
+use concord_api::page::Slot;
+use concord_api::{
     by_cursor, by_link, by_next_url, by_offset, by_offset_limit, by_page, form, json, read::Stream,
     Json, Secret, Text,
 };
@@ -29,10 +29,10 @@ include!("shapes.rs");
 /// #[derive(serde::Serialize)]
 /// struct Task {
 ///     title: String,
-///     key: concord::Secret,
+///     key: concord_api::Secret,
 /// }
-/// let task = Task { title: "t".into(), key: concord::Secret::new("k") };
-/// let _ = concord::json(task);
+/// let task = Task { title: "t".into(), key: concord_api::Secret::new("k") };
+/// let _ = concord_api::json(task);
 /// ```
 ///
 /// The same type without the secret compiles:
@@ -42,34 +42,34 @@ include!("shapes.rs");
 /// struct Task {
 ///     title: String,
 /// }
-/// let _ = concord::json(Task { title: "t".into() });
+/// let _ = concord_api::json(Task { title: "t".into() });
 /// ```
 ///
 /// A list of secrets cannot be placed:
 ///
 /// ```compile_fail
-/// use concord::__private::{AdaptValue as _, Piece, ValueRef};
-/// let keys = vec![concord::Secret::new("a")];
+/// use concord_api::__private::{AdaptValue as _, Piece, ValueRef};
+/// let keys = vec![concord_api::Secret::new("a")];
 /// let _ = Piece::Val("keys", &(&ValueRef(&keys)).adapt());
 /// ```
 ///
 /// A secret, an optional secret, and references to them can:
 ///
 /// ```
-/// use concord::__private::{AdaptValue as _, Piece, ValueRef};
-/// let key = concord::Secret::new("a");
-/// let optional = Some(concord::Secret::new("b"));
+/// use concord_api::__private::{AdaptValue as _, Piece, ValueRef};
+/// let key = concord_api::Secret::new("a");
+/// let optional = Some(concord_api::Secret::new("b"));
 /// let _ = Piece::Val("key", &(&ValueRef(&key)).adapt());
 /// let _ = Piece::Val("key", &(&ValueRef(&&key)).adapt());
 /// let _ = Piece::Val("optional", &(&ValueRef(&optional)).adapt());
-/// let _ = Piece::Val("optional", &(&ValueRef(&None::<concord::Secret>)).adapt());
+/// let _ = Piece::Val("optional", &(&ValueRef(&None::<concord_api::Secret>)).adapt());
 /// ```
 ///
 /// `Kind`, `Class` and `Kept` are `#[non_exhaustive]`. A match outside the crate that
 /// names every variant and has no `_` arm does not compile, for each of the three:
 ///
 /// ```compile_fail,E0004
-/// use concord::error::Kind;
+/// use concord_api::error::Kind;
 /// fn word(kind: Kind) -> &'static str {
 ///     match kind {
 ///         Kind::Build => "build",
@@ -81,7 +81,7 @@ include!("shapes.rs");
 /// ```
 ///
 /// ```compile_fail,E0004
-/// use concord::error::Class;
+/// use concord_api::error::Class;
 /// fn word(class: Class) -> &'static str {
 ///     match class {
 ///         Class::Timeout => "timeout",
@@ -94,7 +94,7 @@ include!("shapes.rs");
 /// ```
 ///
 /// ```compile_fail,E0004
-/// use concord::error::Kept;
+/// use concord_api::error::Kept;
 /// fn word(kept: Kept) -> &'static str {
 ///     match kept {
 ///         Kept::Complete => "complete",
@@ -107,7 +107,7 @@ include!("shapes.rs");
 /// The same matches with a `_` arm compile, so the three above fail for that reason alone:
 ///
 /// ```
-/// use concord::error::{Class, Kept, Kind};
+/// use concord_api::error::{Class, Kept, Kind};
 /// fn words(kind: Kind, class: Class, kept: Kept) -> [&'static str; 3] {
 ///     [
 ///         match kind {
@@ -139,12 +139,12 @@ include!("shapes.rs");
 ///
 /// ```compile_fail,E0277
 /// fn copy<T: Copy>() {}
-/// copy::<concord::transport::TryInfo>();
+/// copy::<concord_api::transport::TryInfo>();
 /// ```
 ///
 /// ```
 /// fn clone<T: Clone>() {}
-/// clone::<concord::transport::TryInfo>();
+/// clone::<concord_api::transport::TryInfo>();
 /// ```
 pub mod compile_time {}
 

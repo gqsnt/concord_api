@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     client Workshop { base "https://workshop.test"; read Reader; status { 4xx => () } GET fetch() { status { 410 => () } } }
 }
 fn main() {}

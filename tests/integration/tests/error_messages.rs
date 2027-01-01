@@ -7,16 +7,18 @@ mod common;
 use clients::{Filter, Item, Trace};
 use common::engine::*;
 use common::stream;
-use concord::error::Class;
-use concord::transport::{Transport, TransportError, TryInfo};
-use concord::{reqwest, MIB};
+use concord_api::error::Class;
+use concord_api::transport::{Transport, TransportError, TryInfo};
+use concord_api::{reqwest, MIB};
 use concord_testkit::Script;
 use std::time::Duration;
 
 const COLUMN: &str = "printed text";
 
 /// The first error of the pages, as its printed line.
-async fn first_line<T: Send, E: Send>(mut pages: concord::Pages<T, E>) -> Result<String, String> {
+async fn first_line<T: Send, E: Send>(
+    mut pages: concord_api::Pages<T, E>,
+) -> Result<String, String> {
     loop {
         match pages.try_next().await {
             Ok(Some(_)) => continue,
@@ -38,7 +40,7 @@ where
 }
 
 /// The printed line of the error of a call, or a text that says it gave a value.
-fn printed<T, E>(result: Result<T, concord::Error<E>>) -> Result<String, String> {
+fn printed<T, E>(result: Result<T, concord_api::Error<E>>) -> Result<String, String> {
     match result {
         Ok(_) => Err("a value, not an error".to_owned()),
         Err(error) => Ok(error.to_string()),
@@ -147,7 +149,7 @@ fn the_texts_of_a_request() -> Vec<Cell> {
             "6 and The label of a body that is not a legal header value",
             "build error: the value of header content-type is invalid, in shapes.upload",
             async {
-                let body = concord::Body::new("abc", "text/plain\r\nx-injected: 1");
+                let body = concord_api::Body::new("abc", "text/plain\r\nx-injected: 1");
                 printed(clients::Shapes::new().upload(body).request())
             },
         ),
@@ -260,7 +262,7 @@ fn the_texts_of_a_transport() -> Vec<Cell> {
             "A connection that failed: the host name could not be resolved",
             "transport error: the host name could not be resolved, in shapes.again",
             async {
-                let http = concord::Http::with(|builder| builder.no_proxy().dns_resolver(NoName))
+                let http = concord_api::Http::with(|builder| builder.no_proxy().dns_resolver(NoName))
                     .map_err(|error| error.to_string())?;
                 printed(clients::Shapes::new().with_transport(http).again(1).await)
             },
@@ -270,7 +272,7 @@ fn the_texts_of_a_transport() -> Vec<Cell> {
             "transport error: no connection (the connect timeout of the HTTP client), in shapes.again",
             async {
                 let http =
-                    concord::Http::with(|builder| builder.no_proxy().dns_resolver(NeverResolves))
+                    concord_api::Http::with(|builder| builder.no_proxy().dns_resolver(NeverResolves))
                         .map_err(|error| error.to_string())?;
                 let shapes = clients::Shapes::new()
                     .with_transport(http)
@@ -408,7 +410,7 @@ fn the_texts_of_an_answer() -> Vec<Cell> {
                 for _ in 0..3 {
                     script.answer(503);
                 }
-                let shapes = shapes(&script).with_retry(concord::Retry::standard());
+                let shapes = shapes(&script).with_retry(concord_api::Retry::standard());
                 printed(shapes.again(1).await)
             },
         ),
@@ -545,7 +547,7 @@ fn the_texts_of_an_answer() -> Vec<Cell> {
 fn the_texts_on_the_wire() -> Vec<Cell> {
     fn shapes_on(base: &str) -> clients::Shapes {
         clients::Shapes::new()
-            .with_transport(concord::Http::with(|builder| builder.no_proxy()).expect("an Http"))
+            .with_transport(concord_api::Http::with(|builder| builder.no_proxy()).expect("an Http"))
             .with_base(base)
     }
     vec![
@@ -562,7 +564,7 @@ fn the_texts_on_the_wire() -> Vec<Cell> {
             "transport error: the body of the request failed, in shapes.upload",
             async {
                 let (base, _) = raw_server(None);
-                let body = concord::Body::stream(BreaksAfterOnePiece(0));
+                let body = concord_api::Body::stream(BreaksAfterOnePiece(0));
                 printed(shapes_on(&base).upload(body).await)
             },
         ),

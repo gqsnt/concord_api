@@ -1,4 +1,4 @@
-//! Against a real server: `concord::Http` follows no redirect. A `301`, `302`,
+//! Against a real server: `concord_api::Http` follows no redirect. A `301`, `302`,
 //! `307` or `308` is the response, with its `Location`, for a `GET` and for a `POST` with a
 //! body, whether the redirect has a body of its own or not; the target is never asked.
 
@@ -7,18 +7,18 @@ use axum::extract::Path;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use axum::Router;
-use concord::error::Kind;
-use concord::http::StatusCode;
-use concord::Text;
+use concord_api::error::Kind;
+use concord_api::http::StatusCode;
+use concord_api::Text;
 
-concord::api! {
+concord_api::api! {
     client Moved {
         base "http://moved.test";
         read Text;
         GET page(place: String, code: u16) -> String { path "{place}/{code}"; }
         POST send(place: String, code: u16, note: String) -> String {
             path "{place}/{code}";
-            body concord::Body::new(note.clone(), "text/plain");
+            body concord_api::Body::new(note.clone(), "text/plain");
         }
     }
 }
@@ -111,7 +111,7 @@ async fn no_301_302_307_or_308_is_followed_and_the_3xx_is_the_response_over_http
 #[tokio::test]
 async fn a_client_of_the_callers_own_follows_the_same_redirect_below_the_engine() {
     let server = Server::start(moving()).await;
-    let own = concord::reqwest::Client::builder()
+    let own = concord_api::reqwest::Client::builder()
         .no_proxy()
         .build()
         .unwrap();

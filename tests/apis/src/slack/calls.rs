@@ -1,6 +1,6 @@
 use super::*;
-use concord::bytes::Bytes;
-use concord::{Body, Secret};
+use concord_api::bytes::Bytes;
+use concord_api::{Body, Secret};
 use std::time::Duration;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -72,7 +72,7 @@ pub async fn upload(slack: &Slack, name: &str, bytes: Bytes) -> Result<(), BoxEr
         .get_upload_url_external(name, bytes.len() as u64)
         .await?;
     let bytes = Body::new(bytes, "application/octet-stream");
-    concord::transfer::at(SlackUploads::new().upload(bytes), &ticket.upload_url)?.await?;
+    concord_api::transfer::at(SlackUploads::new().upload(bytes), &ticket.upload_url)?.await?;
     let file = UploadedFile {
         id: ticket.file_id,
         title: Some(name.to_owned()),

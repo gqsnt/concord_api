@@ -27,7 +27,7 @@ mod engine;
 /// A clone is independent: a pair cannot be changed, and its methods return new secrets.
 ///
 /// ```no_run
-/// let pair = concord::auth::TokenPair::expires_in("access", "refresh", std::time::Duration::from_secs(300));
+/// let pair = concord_api::auth::TokenPair::expires_in("access", "refresh", std::time::Duration::from_secs(300));
 /// let saved_expiry = pair.expires_at();
 /// ```
 #[derive(Clone)]
@@ -53,7 +53,7 @@ impl TokenPair {
     /// before it uses the access token.
     ///
     /// ```no_run
-    /// let pair = concord::auth::TokenPair::new("access", "refresh", None);
+    /// let pair = concord_api::auth::TokenPair::new("access", "refresh", None);
     /// ```
     #[must_use]
     pub fn new(
@@ -72,7 +72,7 @@ impl TokenPair {
     /// `None`, and the refresh token can still be saved safely.
     ///
     /// ```no_run
-    /// let pair = concord::auth::TokenPair::expires_in("access", "refresh", std::time::Duration::MAX);
+    /// let pair = concord_api::auth::TokenPair::expires_in("access", "refresh", std::time::Duration::MAX);
     /// assert!(pair.expires_at().is_none());
     /// ```
     #[must_use]
@@ -102,7 +102,7 @@ impl TokenPair {
     /// Returns an independent copy of the access token, without a scheme such as `Bearer`.
     ///
     /// ```no_run
-    /// # let pair = concord::auth::TokenPair::new("access", "refresh", None);
+    /// # let pair = concord_api::auth::TokenPair::new("access", "refresh", None);
     /// let access = pair.access();
     /// ```
     pub fn access(&self) -> Secret {
@@ -112,7 +112,7 @@ impl TokenPair {
     /// Returns an independent copy of the refresh token.
     ///
     /// ```no_run
-    /// # let pair = concord::auth::TokenPair::new("access", "refresh", None);
+    /// # let pair = concord_api::auth::TokenPair::new("access", "refresh", None);
     /// let refresh = pair.refresh();
     /// ```
     pub fn refresh(&self) -> Secret {
@@ -123,7 +123,7 @@ impl TokenPair {
     /// represented. A past expiry is returned as it is.
     ///
     /// ```no_run
-    /// # let pair = concord::auth::TokenPair::new("access", "refresh", None);
+    /// # let pair = concord_api::auth::TokenPair::new("access", "refresh", None);
     /// let expiry: Option<std::time::SystemTime> = pair.expires_at();
     /// ```
     pub fn expires_at(&self) -> Option<SystemTime> {
@@ -163,8 +163,8 @@ impl fmt::Debug for TokenPair {
 /// just after the server has issued a replacement token.
 ///
 /// ```no_run
-/// fn marker(record: concord::auth::Stored) -> bool {
-///     match record { concord::auth::Stored::Ready(_) => false, concord::auth::Stored::Refreshing => true }
+/// fn marker(record: concord_api::auth::Stored) -> bool {
+///     match record { concord_api::auth::Stored::Ready(_) => false, concord_api::auth::Stored::Refreshing => true }
 /// }
 /// ```
 #[derive(Clone)]
@@ -210,15 +210,15 @@ pub trait CredentialStore: Send + Sync + 'static {
     /// Loads the last complete record; a storage error is kept as the cause.
     ///
     /// ```no_run
-    /// async fn load(store: &impl concord::auth::CredentialStore)
-    ///     -> Result<concord::auth::Stored, concord::auth::RenewalError> { store.load().await }
+    /// async fn load(store: &impl concord_api::auth::CredentialStore)
+    ///     -> Result<concord_api::auth::Stored, concord_api::auth::RenewalError> { store.load().await }
     /// ```
     fn load(&self) -> impl Future<Output = Result<Stored, RenewalError>> + Send;
     /// Replaces the whole record atomically; a success means that it is durable.
     ///
     /// ```no_run
-    /// async fn mark(store: &impl concord::auth::CredentialStore)
-    ///     -> Result<(), concord::auth::RenewalError> { store.save(concord::auth::Stored::Refreshing).await }
+    /// async fn mark(store: &impl concord_api::auth::CredentialStore)
+    ///     -> Result<(), concord_api::auth::RenewalError> { store.save(concord_api::auth::Stored::Refreshing).await }
     /// ```
     fn save(&self, record: Stored) -> impl Future<Output = Result<(), RenewalError>> + Send;
 }
@@ -227,13 +227,13 @@ pub trait CredentialStore: Send + Sync + 'static {
 ///
 /// More inputs may be added later. Use a separate client for the token endpoint, call it
 /// once per exchange, with no retry policy and no middleware that sends again, over a
-/// transport that neither resends nor follows a redirect: `concord::Http`, the default, does
+/// transport that neither resends nor follows a redirect: `concord_api::Http`, the default, does
 /// neither; a `reqwest::Client` of your own needs `.retry(reqwest::retry::never())` and
 /// `.redirect(reqwest::redirect::Policy::none())`. Set a timeout on that client's request
 /// yourself: the driver never cancels the exchange.
 ///
 /// ```no_run
-/// fn token(exchange: &concord::auth::Exchange) -> concord::Secret { exchange.refresh().clone() }
+/// fn token(exchange: &concord_api::auth::Exchange) -> concord_api::Secret { exchange.refresh().clone() }
 /// ```
 #[cfg(feature = "rotating")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rotating")))]
@@ -245,7 +245,7 @@ impl Exchange {
     /// state that the credential keeps.
     ///
     /// ```no_run
-    /// fn token(exchange: &concord::auth::Exchange) -> concord::Secret { exchange.refresh().clone() }
+    /// fn token(exchange: &concord_api::auth::Exchange) -> concord_api::Secret { exchange.refresh().clone() }
     /// ```
     pub fn refresh(&self) -> &Secret {
         &self.refresh
@@ -267,8 +267,8 @@ impl fmt::Debug for Exchange {
 /// panic=abort the process aborts.
 ///
 /// ```no_run
-/// fn inspect(error: &concord::Error) {
-///     if let Some(rotation) = concord::auth::RotationError::find(error) {
+/// fn inspect(error: &concord_api::Error) {
+///     if let Some(rotation) = concord_api::auth::RotationError::find(error) {
 ///         let cause = std::error::Error::source(rotation);
 ///     }
 /// }
@@ -289,7 +289,8 @@ pub enum RotationError {
     InvalidRefreshToken,
     /// No known refresh token is safe to use and no replacement is known: for example the
     /// store holds a `Refreshing` marker or an empty refresh token, or an exchange failed
-    /// or returned an invalid one. An exchange that failed with `RenewalError::NotSent`
+    /// or returned an invalid one, outside of what
+    /// [`reuse_within`](Rotating::reuse_within) allows. An exchange that failed with `RenewalError::NotSent`
     /// leads here only if saving the previous pair again failed, or if a panic destroyed
     /// the exchange's future, which the caller then sees as `RenewalError::Panicked`. The
     /// application must
@@ -318,7 +319,7 @@ impl RotationError {
     /// chain is a cycle that contains it.
     ///
     /// ```no_run
-    /// fn inspect(error: &concord::Error) { let rotation = concord::auth::RotationError::find(error); }
+    /// fn inspect(error: &concord_api::Error) { let rotation = concord_api::auth::RotationError::find(error); }
     /// ```
     pub fn find<'a>(error: &'a (dyn StdError + 'static)) -> Option<&'a Self> {
         let mut slow = Some(error);
@@ -431,7 +432,7 @@ impl StdError for RotationError {
 /// returns the original error, so that its caller still has the pair.
 ///
 /// ```no_run
-/// use concord::auth::{CredentialStore, RotationDriver, RotationError, Stored};
+/// use concord_api::auth::{CredentialStore, RotationDriver, RotationError, Stored};
 /// async fn finish(driver: RotationDriver, recovery_store: &impl CredentialStore)
 ///     -> Result<(), RotationError>
 /// {
@@ -555,7 +556,8 @@ impl fmt::Debug for RotationDriver {
 /// `NeedsReauthorization`. After an unusable access token was saved (`Expired`, or a
 /// header that cannot be built), the next call renews with the saved refresh token and
 /// never sends that access token. When the outcome of an exchange is uncertain, the
-/// account must be authorized again. An exchange that fails with
+/// account must be authorized again, unless the provider accepts a replaced token for a while
+/// and [`reuse_within`](Rotating::reuse_within) says so. An exchange that fails with
 /// [`RenewalError::NotSent`] states that its request never left: the pair from before the
 /// exchange is saved again over the marker, without a usable expiry (its `expires_at()`
 /// is `None`), because its access token was being replaced. Once that save succeeds, the
@@ -604,8 +606,8 @@ impl Rotating {
     /// `Authorization: Bearer` header. The store must already contain an initial grant.
     ///
     /// ```no_run
-    /// # use concord::auth::{CredentialStore, Exchange, RenewalError, Rotating, TokenPair};
-    /// fn connect(store: impl CredentialStore, base: &concord::Base) {
+    /// # use concord_api::auth::{CredentialStore, Exchange, RenewalError, Rotating, TokenPair};
+    /// fn connect(store: impl CredentialStore, base: &concord_api::Base) {
     ///     let (credential, driver) = Rotating::new(base, store, |_: Exchange| async {
     ///         Err::<TokenPair, _>(RenewalError::failed(std::io::Error::other("exchange required")))
     ///     });
@@ -638,7 +640,7 @@ impl Rotating {
     /// Configuring a clone changes the margin shared by every clone, as with `Renewed`.
     ///
     /// ```no_run
-    /// fn configure(auth: concord::auth::Rotating) -> concord::auth::Rotating {
+    /// fn configure(auth: concord_api::auth::Rotating) -> concord_api::auth::Rotating {
     ///     auth.early_by(std::time::Duration::from_secs(20))
     /// }
     /// ```
@@ -659,13 +661,52 @@ impl Rotating {
     /// the token client's request yourself. Renewal and saving go on after this wait.
     ///
     /// ```no_run
-    /// fn configure(auth: concord::auth::Rotating) -> concord::auth::Rotating {
+    /// fn configure(auth: concord_api::auth::Rotating) -> concord_api::auth::Rotating {
     ///     auth.renewal_timeout(std::time::Duration::from_secs(5))
     /// }
     /// ```
     #[must_use = "attach the configured credential as middleware"]
     pub fn renewal_timeout(self, timeout: Duration) -> Self {
         self.inner.lock().policy.timeout = timeout;
+        self
+    }
+
+    /// Allows the same refresh token to be exchanged again for `grace` after its first
+    /// exchange, when that exchange failed and its outcome is unknown: never by default.
+    ///
+    /// Without it, an exchange that may have reached the server, and that failed (a timeout, a
+    /// lost connection, a `503`), makes every later call fail with
+    /// [`RotationError::NeedsReauthorization`], because a server that replaced the token and
+    /// sees the old one again may revoke the whole account. **Set it only if your provider
+    /// documents a reuse interval** (also called a grace period, an overlap or a leeway), and to
+    /// no more than that interval.
+    ///
+    /// The time bounds when an exchange begins, not when its request reaches the server: your
+    /// exchange may wait, or retry, before it sends. So give it the provider's interval less
+    /// the longest time that your token client may take, its own timeout and retries included.
+    ///
+    /// The time counts from the start of the first exchange of the token, and no later failure
+    /// extends it. Until then each call that needs a token exchanges the same refresh token
+    /// again, together with the calls that wait beside it; a failure goes to those calls. Once
+    /// the time is over, the calls receive `NeedsReauthorization`. An exchange that returns an
+    /// empty or unchanged refresh token, or that panics, ends the grace at once.
+    ///
+    /// The pair is kept in memory for this, by this instance and its clones; the store keeps the
+    /// `Refreshing` marker until a replacement is saved. A process that restarts meanwhile
+    /// needs a new authorization, as without a grace. A grace that ends beyond what the clock
+    /// can represent is none. An exchange that fails with [`RenewalError::NotSent`] needs no
+    /// grace: the token was not sent.
+    ///
+    /// ```no_run
+    /// fn configure(auth: concord_api::auth::Rotating) -> concord_api::auth::Rotating {
+    ///     // This provider accepts a replaced refresh token for one more minute, and the token
+    ///     // client gives up after 5 seconds, its retries included.
+    ///     auth.reuse_within(std::time::Duration::from_secs(55))
+    /// }
+    /// ```
+    #[must_use = "attach the configured credential as middleware"]
+    pub fn reuse_within(self, grace: Duration) -> Self {
+        self.inner.lock().policy.grace = Some(grace);
         self
     }
 
@@ -677,9 +718,9 @@ impl Rotating {
     /// header shared by every clone, as with `Renewed`.
     ///
     /// ```no_run
-    /// fn configure(auth: concord::auth::Rotating) -> concord::auth::Rotating {
-    ///     auth.header(concord::http::HeaderName::from_static("x-token"), |token| {
-    ///         concord::http::HeaderValue::from_str(&token.expose())
+    /// fn configure(auth: concord_api::auth::Rotating) -> concord_api::auth::Rotating {
+    ///     auth.header(concord_api::http::HeaderName::from_static("x-token"), |token| {
+    ///         concord_api::http::HeaderValue::from_str(&token.expose())
     ///     })
     /// }
     /// ```
@@ -732,7 +773,7 @@ impl Rotating {
     /// ```no_run
     /// #[derive(serde::Deserialize)]
     /// struct Envelope { ok: bool, error: Option<String> }
-    /// fn configure(auth: concord::auth::Rotating) -> concord::auth::Rotating {
+    /// fn configure(auth: concord_api::auth::Rotating) -> concord_api::auth::Rotating {
     ///     auth.rejected_when(|seen| {
     ///         seen.status() == 200
     ///             && serde_json::from_slice::<Envelope>(seen.body()).is_ok_and(|reply| {

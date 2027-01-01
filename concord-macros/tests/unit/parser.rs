@@ -593,7 +593,7 @@ fn fixture(source: &str) -> parse::Parsed {
     let trees: Vec<_> = tokens.clone().into_iter().collect();
     if trees
         .first()
-        .is_some_and(|token| matches!(token, TokenTree::Ident(id) if id == "concord"))
+        .is_some_and(|token| matches!(token, TokenTree::Ident(id) if id == "concord_api"))
     {
         let TokenTree::Group(group) = trees.last().unwrap() else {
             panic!()

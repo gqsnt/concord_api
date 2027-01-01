@@ -91,7 +91,7 @@ impl FilePurpose {
 pub struct Upload {
     pub name: String,
     pub content_type: String,
-    pub bytes: concord::bytes::Bytes,
+    pub bytes: concord_api::bytes::Bytes,
 }
 #[derive(Debug, serde::Deserialize)]
 pub struct Customer {

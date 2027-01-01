@@ -2,7 +2,7 @@
 //! secret.
 #![allow(clippy::unwrap_used)]
 use clients::*;
-use concord::{error, fake, http, reply, reply_with, reqwest, transport, Body, Secret};
+use concord_api::{error, fake, http, reply, reply_with, reqwest, transport, Body, Secret};
 use proptest::prelude::*;
 use std::sync::{Arc, Mutex};
 #[derive(Debug, PartialEq)]

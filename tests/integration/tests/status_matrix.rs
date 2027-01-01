@@ -4,7 +4,7 @@
 mod common;
 
 use common::engine::*;
-use concord::error::{Kept, Kind};
+use concord_api::error::{Kept, Kind};
 use concord_testkit::Script;
 
 const NO_ARROW: &str = "No arrow";
@@ -24,7 +24,7 @@ const ERROR_WITH_ARM: &str = "A 4xx or 5xx with an arm";
 const ERROR_WITHOUT_ARM: &str = "A 4xx or 5xx without an arm";
 
 /// A Refused error with this status.
-fn refused<T, E>(result: Result<T, concord::Error<E>>, status: u16) -> Result<(), String> {
+fn refused<T, E>(result: Result<T, concord_api::Error<E>>, status: u16) -> Result<(), String> {
     let error = match result {
         Ok(_) => return Err(format!("a value, not a Refused error with status {status}")),
         Err(error) => error,
@@ -36,7 +36,7 @@ fn refused<T, E>(result: Result<T, concord::Error<E>>, status: u16) -> Result<()
 }
 
 /// A Mismatch.
-fn mismatch<T, E>(result: Result<T, concord::Error<E>>) -> Result<(), String> {
+fn mismatch<T, E>(result: Result<T, concord_api::Error<E>>) -> Result<(), String> {
     match result {
         Ok(_) => Err("a value, not a Mismatch".to_owned()),
         Err(error) => is(&error, Kind::Mismatch, None),
@@ -45,7 +45,7 @@ fn mismatch<T, E>(result: Result<T, concord::Error<E>>) -> Result<(), String> {
 
 /// A value that holds.
 fn holds<T, E>(
-    result: Result<T, concord::Error<E>>,
+    result: Result<T, concord_api::Error<E>>,
     what: &str,
     test: impl FnOnce(T) -> bool,
 ) -> Result<(), String> {
@@ -58,9 +58,9 @@ fn holds<T, E>(
     }
 }
 
-/// What a stream gave, its error as any `concord::Error`.
-fn piece<T>(result: Result<T, concord::read::StreamError>) -> Result<T, concord::Error> {
-    result.map_err(concord::Error::from)
+/// What a stream gave, its error as any `concord_api::Error`.
+fn piece<T>(result: Result<T, concord_api::read::StreamError>) -> Result<T, concord_api::Error> {
+    result.map_err(concord_api::Error::from)
 }
 
 fn europe(script: &Script) -> clients::riot::Account {
@@ -288,7 +288,7 @@ fn a_3xx() -> Vec<Cell> {
             let result = call
                 .read_response(response(302, &[("location", "/elsewhere")], ""))
                 .await;
-            let tries = result.as_ref().err().map(concord::Error::tries);
+            let tries = result.as_ref().err().map(concord_api::Error::tries);
             refused(result, 302)?;
             check(tries == Some(0), || format!("tries {tries:?}, not 0"))
         }),
@@ -444,7 +444,7 @@ fn a_4xx_or_5xx_without_an_arm() -> Vec<Cell> {
         cell(ERROR_WITHOUT_ARM, READ, async {
             let call = clients::Tasks::new().get(7);
             let result = call.read_response(response(404, &[], "gone")).await;
-            let tries = result.as_ref().err().map(concord::Error::tries);
+            let tries = result.as_ref().err().map(concord_api::Error::tries);
             refused(result, 404)?;
             check(tries == Some(0), || format!("tries {tries:?}, not 0"))
         }),
@@ -461,7 +461,7 @@ fn a_4xx_or_5xx_without_an_arm() -> Vec<Cell> {
 
 #[tokio::test(start_paused = true)]
 async fn the_answer() {
-    // "`ByteStream::try_next()` gives a `concord::read::StreamError`, which becomes any `concord::Error<P>`".
+    // "`ByteStream::try_next()` gives a `concord_api::read::StreamError`, which becomes any `concord_api::Error<P>`".
     let mut cells = Vec::new();
     cells.extend(a_2xx_with_an_arm());
     cells.extend(a_2xx_without_an_arm());

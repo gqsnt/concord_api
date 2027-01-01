@@ -3,11 +3,11 @@
 // Assertions, expected panics, and indexing also appear in scripted test helpers.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
-use concord::auth::{
+use concord_api::auth::{
     after_401, CredentialStore, Exchange, RenewalError, Rotating, RotationDriver, RotationError,
     Stored, TokenPair,
 };
-use concord::{Base, Body, Retry, Secret};
+use concord_api::{Base, Body, Retry, Secret};
 use concord_testkit::Script;
 use futures_util::{future::join_all, FutureExt};
 use serde::{Deserialize, Serialize};
@@ -27,20 +27,20 @@ fn expired() -> Stored {
 fn base() -> Base {
     "https://data.test/v2".parse().unwrap()
 }
-fn cause(error: &concord::Error) -> &RotationError {
+fn cause(error: &concord_api::Error) -> &RotationError {
     RotationError::find(error).unwrap()
 }
-fn assert_renewal(error: &concord::Error, check: impl FnOnce(&RenewalError) -> bool) {
+fn assert_renewal(error: &concord_api::Error, check: impl FnOnce(&RenewalError) -> bool) {
     match cause(error) {
         RotationError::Renewal(error) => assert!(check(error), "{error:?}"),
         other => panic!("{other:?}"),
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Data {
         base "https://data.test/v2";
-        read concord::Text;
+        read concord_api::Text;
         GET get() -> String { path "data"; }
         POST post(body: Body) -> String { body body; }
         POST marked(body: Body) -> String { body body; idempotent; }
@@ -55,13 +55,13 @@ struct Reply {
     #[serde(default)]
     no_expiry: bool,
 }
-concord::api! {
+concord_api::api! {
     client Tokens {
         base "https://tokens.test";
         POST exchange(refresh: Secret) -> Reply {
             path "token";
-            body concord::form { "refresh_token" = refresh; }
-            read concord::Json;
+            body concord_api::form { "refresh_token" = refresh; }
+            read concord_api::Json;
         }
     }
 }
@@ -193,8 +193,8 @@ impl Rig {
         Self {
             store: MemoryStore::new(record, events.clone()),
             events,
-            tokens: Script::new(),
-            resource: Script::new(),
+            tokens: Script::new().lenient(),
+            resource: Script::new().lenient(),
         }
     }
     fn auth(&self) -> (Rotating, RotationDriver) {
@@ -568,6 +568,115 @@ async fn failed_exchange_and_invalid_replacement_never_reuse_old_refresh() {
     }
 }
 
+/// The identity server answers `503` twice, then exchanges the token: within the grace, each
+/// call sends the same refresh token again, and the store keeps the marker meanwhile.
+#[tokio::test(start_paused = true)]
+async fn within_its_grace_a_refresh_token_is_exchanged_again() {
+    let rig = Rig::new(expired());
+    rig.tokens.answer(503).body("down");
+    rig.tokens.answer(503).body("down");
+    rig.issue("a1", "r1", 0);
+    rig.resource.answer(200).body("ok");
+    let (auth, driver) = rig.auth();
+    let api = rig.client(auth.reuse_within(sec(60)));
+    let task = tokio::spawn(driver);
+    for _ in 0..2 {
+        assert_renewal(&api.get().await.unwrap_err(), |e| {
+            matches!(e, RenewalError::Failed(_))
+        });
+        rig.store.marker();
+        tokio::time::sleep(sec(20)).await;
+    }
+    assert_eq!(api.get().await.unwrap(), "ok");
+    rig.store.ready("a1", "r1");
+    header(&rig.resource, 0, "Bearer a1");
+    // One load and one marker for the three exchanges.
+    rig.events(&[
+        "load",
+        "mark",
+        "exchange r0",
+        "exchange r0",
+        "exchange r0",
+        "save r1",
+    ]);
+    drop(api);
+    task.await.unwrap().unwrap();
+}
+
+/// The time counts from the first exchange: failures do not extend it.
+#[tokio::test(start_paused = true)]
+async fn the_grace_ends_a_fixed_time_after_the_first_exchange() {
+    let rig = Rig::new(expired());
+    for _ in 0..3 {
+        rig.tokens.answer(503).body("down");
+    }
+    let (auth, driver) = rig.auth();
+    let api = rig.client(auth.reuse_within(sec(60)));
+    let task = tokio::spawn(driver);
+    api.get().await.unwrap_err();
+    tokio::time::sleep(sec(59)).await;
+    assert_renewal(&api.get().await.unwrap_err(), |e| {
+        matches!(e, RenewalError::Failed(_))
+    });
+    tokio::time::sleep(sec(1)).await;
+    assert!(matches!(
+        cause(&api.get().await.unwrap_err()),
+        RotationError::NeedsReauthorization
+    ));
+    rig.store.marker();
+    rig.sent(2, 0);
+    drop(api);
+    assert!(task.await.unwrap().is_err());
+}
+
+/// A later exchange that was not sent proves nothing about the first: the marker stays, and
+/// the grace goes on. An answer that breaks the rotation ends it.
+#[tokio::test(start_paused = true)]
+async fn an_unsent_or_invalid_exchange_within_the_grace_does_not_put_the_pair_back() {
+    let rig = Rig::new(expired());
+    let outcomes = Arc::new(Mutex::new(0));
+    let (auth, driver) = Rotating::new(&base(), rig.store.clone(), {
+        let outcomes = outcomes.clone();
+        move |_: Exchange| {
+            let turn = {
+                let mut outcomes = outcomes.lock().unwrap();
+                *outcomes += 1;
+                *outcomes
+            };
+            async move {
+                let cause = std::io::Error::other("offline");
+                match turn {
+                    1 => Err(RenewalError::failed(cause)),
+                    2 => Err(RenewalError::not_sent(cause)),
+                    _ => Ok(pair("a1", "r0", 100)),
+                }
+            }
+        }
+    });
+    let api = rig.client(auth.reuse_within(sec(60)));
+    let task = tokio::spawn(driver);
+    assert_renewal(&api.get().await.unwrap_err(), |e| {
+        matches!(e, RenewalError::Failed(_))
+    });
+    assert_renewal(&api.get().await.unwrap_err(), |e| {
+        matches!(e, RenewalError::NotSent(_))
+    });
+    rig.store.marker();
+    assert!(matches!(
+        cause(&api.get().await.unwrap_err()),
+        RotationError::InvalidRefreshToken
+    ));
+    assert!(matches!(
+        cause(&api.get().await.unwrap_err()),
+        RotationError::NeedsReauthorization
+    ));
+    assert_eq!(*outcomes.lock().unwrap(), 3);
+    rig.store.marker();
+    rig.sent(0, 0);
+    drop(api);
+    assert!(task.await.unwrap().is_err());
+}
+
 #[tokio::test(start_paused = true)]
 async fn unusable_access_still_saves_valid_refresh() {
     for (access, no_expiry, life) in [
@@ -926,7 +1035,7 @@ async fn middleware_never_resends_and_engine_preserves_repeatability_checks() {
                     _,
                     std::io::Error,
                 >(
-                    concord::bytes::Bytes::from_static(b"payload"),
+                    concord_api::bytes::Bytes::from_static(b"payload"),
                 )])))
                 .send()
                 .await
@@ -986,9 +1095,10 @@ async fn secret_snapshots_and_custom_header_never_print_values() {
     ] {
         assert!(!text.contains("private-"));
     }
-    let auth = auth.header(concord::http::HeaderName::from_static("x-token"), |token| {
-        concord::http::HeaderValue::from_str(&token.expose())
-    });
+    let auth = auth.header(
+        concord_api::http::HeaderName::from_static("x-token"),
+        |token| concord_api::http::HeaderValue::from_str(&token.expose()),
+    );
     let api = rig.client(auth);
     let task = tokio::spawn(driver);
     api.get().await.unwrap();
@@ -1100,16 +1210,18 @@ async fn exchange_and_header_panics_keep_safe_state_without_stranding_waiters() 
     rig.resource.answer(200).body("ok");
     let (auth, driver) = rig.auth();
     let change = auth.clone();
-    let api = rig.client(auth.header(concord::http::header::AUTHORIZATION, |_| {
+    let api = rig.client(auth.header(concord_api::http::header::AUTHORIZATION, |_| {
         panic!("private formatter panic")
     }));
     let task = tokio::spawn(driver);
     assert_renewal(&api.get().await.unwrap_err(), |e| {
         matches!(e, RenewalError::Panicked)
     });
-    drop(change.header(concord::http::header::AUTHORIZATION, |_| {
-        Ok(concord::http::HeaderValue::from_static("recovered"))
-    }));
+    drop(
+        change.header(concord_api::http::header::AUTHORIZATION, |_| {
+            Ok(concord_api::http::HeaderValue::from_static("recovered"))
+        }),
+    );
     api.get().await.unwrap();
     rig.sent(0, 1);
     assert_eq!(rig.store.counts(), (1, 0));
@@ -1170,11 +1282,12 @@ async fn header_insertion_failure_retains_the_original_cause() {
         .get()
         .edit_request(|request| {
             for n in 0..40000 {
-                let name = concord::http::HeaderName::from_bytes(format!("x-fill-{n}").as_bytes())
-                    .unwrap();
+                let name =
+                    concord_api::http::HeaderName::from_bytes(format!("x-fill-{n}").as_bytes())
+                        .unwrap();
                 if request
                     .headers_mut()
-                    .try_insert(name, concord::http::HeaderValue::from_static("x"))
+                    .try_insert(name, concord_api::http::HeaderValue::from_static("x"))
                     .is_err()
                 {
                     break;
@@ -1189,7 +1302,7 @@ async fn header_insertion_failure_retains_the_original_cause() {
     assert!(renewal
         .source()
         .unwrap()
-        .downcast_ref::<concord::http::header::MaxSizeReached>()
+        .downcast_ref::<concord_api::http::header::MaxSizeReached>()
         .is_some());
     rig.sent(0, 0);
     assert_eq!(rig.store.counts(), (1, 0));
@@ -1266,7 +1379,9 @@ impl CredentialStore for FileStore {
         let mut file = std::fs::File::create(&temporary).map_err(RenewalError::failed)?;
         file.write_all(&bytes).map_err(RenewalError::failed)?;
         file.sync_all().map_err(RenewalError::failed)?;
+        drop(file);
         std::fs::rename(temporary, &self.path).map_err(RenewalError::failed)?;
+        #[cfg(unix)]
         std::fs::File::open(self.path.parent().unwrap())
             .and_then(|f| f.sync_all())
             .map_err(RenewalError::failed)?;
@@ -1376,7 +1491,7 @@ async fn token_client_timeout_is_an_uncertain_exchange_not_a_driver_timeout() {
         .unwrap()
         .source()
         .unwrap()
-        .downcast_ref::<concord::Error>()
+        .downcast_ref::<concord_api::Error>()
         .unwrap();
     assert!(endpoint_error.is_timeout());
     assert!(matches!(
@@ -1539,19 +1654,23 @@ async fn reentrant_formatter_policy_change_is_checked_before_dispatch() {
     let (auth, driver) = rig.auth();
     let holder = Arc::new(std::sync::OnceLock::<std::sync::Weak<Rotating>>::new());
     let target = holder.clone();
-    let auth = Arc::new(auth.header(concord::http::header::AUTHORIZATION, move |_| {
-        drop(
-            target
-                .get()
-                .unwrap()
-                .upgrade()
-                .unwrap()
-                .as_ref()
-                .clone()
-                .early_by(sec(200)),
-        );
-        Ok(concord::http::HeaderValue::from_static("must-not-be-sent"))
-    }));
+    let auth = Arc::new(
+        auth.header(concord_api::http::header::AUTHORIZATION, move |_| {
+            drop(
+                target
+                    .get()
+                    .unwrap()
+                    .upgrade()
+                    .unwrap()
+                    .as_ref()
+                    .clone()
+                    .early_by(sec(200)),
+            );
+            Ok(concord_api::http::HeaderValue::from_static(
+                "must-not-be-sent",
+            ))
+        }),
+    );
     holder.set(Arc::downgrade(&auth)).unwrap();
     let api = rig.client(auth.as_ref().clone());
     let task = tokio::spawn(driver);
@@ -1580,15 +1699,15 @@ async fn direct_recursive_exchange_is_refused_instead_of_waiting_on_itself() {
         let script = script.clone();
         let saw = saw.clone();
         async move {
-            let request = concord::reqwest::Request::new(
-                concord::http::Method::GET,
+            let request = concord_api::reqwest::Request::new(
+                concord_api::http::Method::GET,
                 "https://data.test/v2/data".parse().unwrap(),
             );
-            let error = concord::Middleware::handle(
+            let error = concord_api::Middleware::handle(
                 auth.as_ref(),
                 request,
-                concord::transport::TryInfo::new("nested.get", 1),
-                concord::Next::to(&script),
+                concord_api::transport::TryInfo::new("nested.get", 1),
+                concord_api::Next::to(&script),
             )
             .await
             .unwrap_err();
@@ -1722,21 +1841,22 @@ async fn replaced_header_drop_cannot_dispatch_expired_access_or_overrun_wait() {
             by: sec(if expires_first { 2 } else { 31 }),
             drops: drops.clone(),
         };
-        let old_header =
-            concord::http::HeaderValue::from_maybe_shared(concord::bytes::Bytes::from_owner(owner))
-                .unwrap();
-        let mut request = concord::reqwest::Request::new(
-            concord::http::Method::GET,
+        let old_header = concord_api::http::HeaderValue::from_maybe_shared(
+            concord_api::bytes::Bytes::from_owner(owner),
+        )
+        .unwrap();
+        let mut request = concord_api::reqwest::Request::new(
+            concord_api::http::Method::GET,
             "https://data.test/v2/data".parse().unwrap(),
         );
         request
             .headers_mut()
-            .insert(concord::http::header::AUTHORIZATION, old_header);
-        let result = concord::Middleware::handle(
+            .insert(concord_api::http::header::AUTHORIZATION, old_header);
+        let result = concord_api::Middleware::handle(
             &auth,
             request,
-            concord::transport::TryInfo::new("data.get", 1),
-            concord::Next::to(&rig.resource),
+            concord_api::transport::TryInfo::new("data.get", 1),
+            concord_api::Next::to(&rig.resource),
         )
         .await;
         assert_eq!(drops.load(std::sync::atomic::Ordering::SeqCst), 1);
@@ -2121,12 +2241,10 @@ async fn configuration_matches_renewed_shared_account_settings() {
     let (auth, driver) = rig.auth();
     let api = rig.client(auth.clone());
     let task = tokio::spawn(driver);
-    drop(
-        auth.clone()
-            .header(concord::http::HeaderName::from_static("x-token"), |token| {
-                concord::http::HeaderValue::from_str(&token.expose())
-            }),
-    );
+    drop(auth.clone().header(
+        concord_api::http::HeaderName::from_static("x-token"),
+        |token| concord_api::http::HeaderValue::from_str(&token.expose()),
+    ));
     api.get().await.unwrap();
     assert_eq!(rig.resource.requests()[0].headers()["x-token"], "old");
     drop(auth.clone().early_by(sec(200)));
@@ -2303,7 +2421,7 @@ fn assert_store_cause(
     }
 }
 fn assert_live_failure(
-    error: &concord::Error,
+    error: &concord_api::Error,
     operation: &'static str,
     number: usize,
     fault: u8,
@@ -2432,7 +2550,7 @@ async fn conserve_pair(
         fault,
         ambiguous,
     };
-    let script = Script::new();
+    let script = Script::new().lenient();
     if stage == 2 && fault == 0 {
         script.answer(500).read_upload();
     } else {
@@ -2476,7 +2594,7 @@ async fn conserve_pair(
             stage == 2 && fault == 2,
         )
     });
-    let resources = Script::new();
+    let resources = Script::new().lenient();
     resources.answer(200).body("ok");
     let api = Data::new()
         .with_transport(resources.clone())
@@ -2512,7 +2630,7 @@ async fn conserve_pair(
                     cause
                         .source()
                         .unwrap()
-                        .downcast_ref::<concord::Error>()
+                        .downcast_ref::<concord_api::Error>()
                         .unwrap()
                         .status()
                         .unwrap()
@@ -2793,7 +2911,10 @@ async fn cancelled_initial_load_cleanup_panic_stops_the_credential() {
 
 // An exchange that states that its request never left.
 
-fn auth_mapped(rig: &Rig, map: fn(concord::Error) -> RenewalError) -> (Rotating, RotationDriver) {
+fn auth_mapped(
+    rig: &Rig,
+    map: fn(concord_api::Error) -> RenewalError,
+) -> (Rotating, RotationDriver) {
     let tokens = Tokens::new()
         .with_transport(rig.tokens.clone())
         .with_idle_timeout(sec(3600));
@@ -2817,14 +2938,14 @@ fn auth_mapped(rig: &Rig, map: fn(concord::Error) -> RenewalError) -> (Rotating,
 }
 fn refuse(rig: &Rig, delay: u64) {
     rig.tokens
-        .fail(concord::transport::TransportError::blocked())
+        .fail(concord_api::transport::TransportError::blocked())
         .after(sec(delay));
 }
-fn not_sent(error: &concord::Error) -> bool {
+fn not_sent(error: &concord_api::Error) -> bool {
     match cause(error) {
         RotationError::Renewal(RenewalError::NotSent(cause)) => cause
-            .downcast_ref::<concord::Error>()
-            .is_some_and(|endpoint| endpoint.class() == Some(concord::error::Class::Blocked)),
+            .downcast_ref::<concord_api::Error>()
+            .is_some_and(|endpoint| endpoint.class() == Some(concord_api::error::Class::Blocked)),
         _ => false,
     }
 }
@@ -3021,7 +3142,7 @@ async fn a_driver_dropped_during_the_save_of_the_previous_pair_leaves_the_marker
 
 #[tokio::test(start_paused = true)]
 async fn only_a_refusal_before_the_first_attempt_is_not_sent() {
-    use concord::transport::TransportError;
+    use concord_api::transport::TransportError;
     for (failure, sent) in [
         (TransportError::blocked(), true),
         (TransportError::connect(), false),
@@ -3065,7 +3186,7 @@ async fn only_a_refusal_before_the_first_attempt_is_not_sent() {
         Retry::none()
             .tries(2)
             .not_applied_on(503)
-            .when(|_: &concord::retry::Tried<'_, ()>| Some(Duration::ZERO)),
+            .when(|_: &concord_api::retry::Tried<'_, ()>| Some(Duration::ZERO)),
     );
     let Err(error) = client.exchange(Secret::new("r0")).await else {
         panic!("the second attempt is refused");
@@ -3093,25 +3214,25 @@ async fn only_a_refusal_before_the_first_attempt_is_not_sent() {
 struct SlackProblem {
     error: String,
 }
-fn slack_envelope(body: serde_json::Value) -> Result<String, concord::Fail<SlackProblem>> {
+fn slack_envelope(body: serde_json::Value) -> Result<String, concord_api::Fail<SlackProblem>> {
     if body.get("ok").and_then(serde_json::Value::as_bool) == Some(true) {
         return Ok(body["user"].as_str().unwrap_or_default().to_owned());
     }
-    let problem: SlackProblem =
-        serde_json::from_value(body).map_err(|_| concord::mismatch("ok: false with no error"))?;
+    let problem: SlackProblem = serde_json::from_value(body)
+        .map_err(|_| concord_api::mismatch("ok: false with no error"))?;
     Err(problem)?
 }
-concord::api! {
+concord_api::api! {
     client Slack {
         base "https://slack.test/api";
-        read concord::Json;
+        read concord_api::Json;
         problem SlackProblem;
         status { 2xx { body } => slack_envelope(body)? }
         POST auth_test() -> String { path "auth.test"; }
     }
 }
 // What the client's author states once: the errors of the envelope that reject the token.
-fn slack_rejects(seen: &concord::auth::Seen<'_>) -> bool {
+fn slack_rejects(seen: &concord_api::auth::Seen<'_>) -> bool {
     #[derive(Deserialize)]
     struct Envelope {
         ok: bool,
@@ -3126,7 +3247,7 @@ fn slack_rejects(seen: &concord::auth::Seen<'_>) -> bool {
                 )
         })
 }
-fn rejected(seen: &concord::auth::Seen<'_>) -> bool {
+fn rejected(seen: &concord_api::auth::Seen<'_>) -> bool {
     seen.body() == b"rejected"
 }
 
@@ -3306,7 +3427,7 @@ async fn a_body_of_unknown_length_is_shown_only_up_to_64_kib() {
     rig.issue("a1", "r1", 0);
     let sizes = Arc::new(Mutex::new(vec![40 * 1024, 40 * 1024, 30 * 1024, 30 * 1024]));
     let carried = Arc::new(Mutex::new(Vec::new()));
-    let transport = concord::fake({
+    let transport = concord_api::fake({
         let carried = carried.clone();
         move |request| {
             carried.lock().unwrap().push(
@@ -3319,11 +3440,13 @@ async fn a_body_of_unknown_length_is_shown_only_up_to_64_kib() {
             let count = sizes.len().min(2);
             let pieces: Vec<_> = sizes
                 .drain(..count)
-                .map(|size| Ok::<_, std::io::Error>(concord::bytes::Bytes::from(vec![b'z'; size])))
+                .map(|size| {
+                    Ok::<_, std::io::Error>(concord_api::bytes::Bytes::from(vec![b'z'; size]))
+                })
                 .collect();
-            Ok(concord::reply(
+            Ok(concord_api::reply(
                 200,
-                concord::reqwest::Body::wrap_stream(futures_util::stream::iter(pieces)),
+                concord_api::reqwest::Body::wrap_stream(futures_util::stream::iter(pieces)),
             ))
         }
     });
@@ -3508,14 +3631,14 @@ async fn a_late_rejection_keeps_the_newer_token_while_an_older_request_is_alive(
             task = Some(tokio::spawn(driver));
             rig.client(auth.rejected_when(rejected))
         } else {
-            let auth = concord::auth::Renewed::new(&base(), {
+            let auth = concord_api::auth::Renewed::new(&base(), {
                 let renewals = renewals.clone();
                 move || {
                     renewals.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    async { concord::auth::AccessToken::expires_in("replacement", sec(200)) }
+                    async { concord_api::auth::AccessToken::expires_in("replacement", sec(200)) }
                 }
             })
-            .with_token(concord::auth::AccessToken::expires_in("old", sec(200)).unwrap())
+            .with_token(concord_api::auth::AccessToken::expires_in("old", sec(200)).unwrap())
             .unwrap();
             Data::new()
                 .with_transport(rig.resource.clone())
@@ -3558,12 +3681,12 @@ async fn a_late_rejection_keeps_the_newer_token_while_an_older_request_is_alive(
 
 #[tokio::test(start_paused = true)]
 async fn a_401_from_another_origin_rejects_nothing() {
-    use concord::reqwest::ResponseBuilderExt;
+    use concord_api::reqwest::ResponseBuilderExt;
     for rotating in [true, false] {
         let rig = Rig::new(Stored::Ready(pair("old", "r0", 200)));
         rig.issue("new", "r1", 0);
         let carried = Arc::new(Mutex::new(Vec::new()));
-        let transport = concord::fake({
+        let transport = concord_api::fake({
             let carried = carried.clone();
             move |request| {
                 let mut carried = carried.lock().unwrap();
@@ -3575,14 +3698,14 @@ async fn a_401_from_another_origin_rejects_nothing() {
                 );
                 // A transport that followed a redirect to another host reports it.
                 Ok(if carried.len() == 1 {
-                    concord::http::Response::builder()
+                    concord_api::http::Response::builder()
                         .status(401)
                         .url("https://foreign.test/redirected".parse().unwrap())
                         .body("")
                         .unwrap()
                         .into()
                 } else {
-                    concord::reply(200, "ok")
+                    concord_api::reply(200, "ok")
                 })
             }
         });
@@ -3592,10 +3715,10 @@ async fn a_401_from_another_origin_rejects_nothing() {
             task = Some(tokio::spawn(driver));
             Data::new().with_transport(transport).with_middleware(auth)
         } else {
-            let auth = concord::auth::Renewed::new(&base(), || async {
-                concord::auth::AccessToken::expires_in("replacement", sec(200))
+            let auth = concord_api::auth::Renewed::new(&base(), || async {
+                concord_api::auth::AccessToken::expires_in("replacement", sec(200))
             })
-            .with_token(concord::auth::AccessToken::expires_in("old", sec(200)).unwrap())
+            .with_token(concord_api::auth::AccessToken::expires_in("old", sec(200)).unwrap())
             .unwrap();
             Data::new().with_transport(transport).with_middleware(auth)
         };

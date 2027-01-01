@@ -1,12 +1,12 @@
-//! `concord::Http`, the call timeout, the idle timeout, and a call that is dropped. Waits run on paused
+//! `concord_api::Http`, the call timeout, the idle timeout, and a call that is dropped. Waits run on paused
 //! time; the tests of `Http` use a local server.
 
 mod common;
 
 use common::engine::*;
-use concord::error::{Class, Kept, Kind};
-use concord::read::StreamError;
-use concord::Retry;
+use concord_api::error::{Class, Kept, Kind};
+use concord_api::read::StreamError;
+use concord_api::Retry;
 use concord_testkit::server::Server;
 use concord_testkit::Script;
 use std::future::IntoFuture;
@@ -19,11 +19,11 @@ const LONG: Duration = Duration::from_secs(300);
 
 /// What a cell checks: the outcome, and when it came.
 fn timed<T, E>(
-    result: &Result<T, concord::Error<E>>,
+    result: &Result<T, concord_api::Error<E>>,
     start: Instant,
     at: Duration,
     want: &str,
-    holds: impl FnOnce(&Result<T, concord::Error<E>>) -> bool,
+    holds: impl FnOnce(&Result<T, concord_api::Error<E>>) -> bool,
 ) -> Result<(), String> {
     check(start.elapsed() == at, || {
         format!(
@@ -35,7 +35,7 @@ fn timed<T, E>(
     check(holds(result), || format!("{}, not {want}", outcome(result)))
 }
 
-/// [`timed`], for what a `ByteStream` gives (a `concord::read::StreamError`).
+/// [`timed`], for what a `ByteStream` gives (a `concord_api::read::StreamError`).
 fn timed_stream<T>(
     result: &Result<T, StreamError>,
     start: Instant,
@@ -55,21 +55,21 @@ fn timed_stream<T>(
     })
 }
 
-fn is_timeout<T, E>(result: &Result<T, concord::Error<E>>) -> bool {
+fn is_timeout<T, E>(result: &Result<T, concord_api::Error<E>>) -> bool {
     matches!(result, Err(error) if error.is_timeout() && error.kind() == Kind::Transport)
 }
 
-// `concord::Http` ------------------------------------------------------------
+// `concord_api::Http` ------------------------------------------------------------
 
 #[test]
 fn http_new_and_http_with_give_a_client() {
-    assert!(concord::Http::new().is_ok());
-    assert!(concord::Http::with(|builder| builder.no_proxy()).is_ok());
+    assert!(concord_api::Http::new().is_ok());
+    assert!(concord_api::Http::with(|builder| builder.no_proxy()).is_ok());
 }
 
-/// `Tasks` with `concord::Http` on a local server.
+/// `Tasks` with `concord_api::Http` on a local server.
 fn tasks_on(server: &Server) -> clients::Tasks {
-    let http = concord::Http::with(|builder| builder.no_proxy()).unwrap();
+    let http = concord_api::Http::with(|builder| builder.no_proxy()).unwrap();
     clients::Tasks::new()
         .with_transport(http)
         .with_base(format!("{}/api/tasks", server.url()))
@@ -82,11 +82,6 @@ async fn http_follows_no_redirect() {
         .on("GET", "/api/tasks/7")
         .reply(302)
         .header("location", "/api/tasks/8");
-    server
-        .on("GET", "/api/tasks/8")
-        .reply(200)
-        .header("content-type", "application/json")
-        .body(TASK);
 
     let error = failure(tasks_on(&server).get(7).await);
 
@@ -103,10 +98,10 @@ async fn http_follows_no_redirect_even_when_its_closure_asks_for_one() {
         .on("GET", "/api/tasks/7")
         .reply(307)
         .header("location", "/api/tasks/8");
-    let http = concord::Http::with(|builder| {
+    let http = concord_api::Http::with(|builder| {
         builder
             .no_proxy()
-            .redirect(concord::reqwest::redirect::Policy::limited(10))
+            .redirect(concord_api::reqwest::redirect::Policy::limited(10))
     })
     .unwrap();
 
@@ -154,7 +149,7 @@ async fn http_does_not_decompress() {
         .reply(200)
         .header("content-encoding", "gzip")
         .body("as it came");
-    let http = concord::Http::with(|builder| builder.no_proxy()).unwrap();
+    let http = concord_api::Http::with(|builder| builder.no_proxy()).unwrap();
 
     let text = success(
         clients::Files::new("key")
@@ -190,7 +185,7 @@ async fn http_sets_30_seconds_to_connect() {
         let _ = hold.recv();
     });
     let call = clients::Tasks::new()
-        .with_transport(concord::Http::new().unwrap())
+        .with_transport(concord_api::Http::new().unwrap())
         .with_base(url)
         .get(7)
         .with_idle_timeout(secs(300));
@@ -245,14 +240,14 @@ async fn a_client_given_no_transport_sends_with_concords_own() {
     let clone = tasks.clone();
 
     assert_eq!(success(tasks.get(7).await).id, 7);
-    // It is a `concord::Http`: no redirect is followed.
+    // It is a `concord_api::Http`: no redirect is followed.
     assert!(failure(clone.get(8).await).is_status(302));
     assert_eq!(server.requests().len(), 2);
 }
 
 #[tokio::test]
 async fn the_default_transport_is_made_once_and_shared_by_every_clone() {
-    // "The default transport, a `concord::Http`, is made at the first send of a client
+    // "The default transport, a `concord_api::Http`, is made at the first send of a client
     // that was given none, once, in a cell that all its clones share." One `Http` keeps the
     // connection that it opened: a server that keeps it alive sees one connection for the
     // sends of a client and of its clones.
@@ -320,7 +315,7 @@ async fn a_client_of_the_user_that_follows_redirects_does_it_below_the_middlewar
         .reply(200)
         .header("content-type", "application/json")
         .body(TASK);
-    let client = concord::reqwest::Client::builder()
+    let client = concord_api::reqwest::Client::builder()
         .no_proxy()
         .build()
         .unwrap();
@@ -358,7 +353,7 @@ const ENDS: &str = "What the caller gets when it ends";
 fn call_timeout_cells() -> Vec<Cell> {
     vec![
         cell("Building", ENDS, async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             json(&script, 200, TASK);
             let start = Instant::now();
             let result = tasks(&script).get(7).with_timeout(secs(0)).await;
@@ -368,7 +363,7 @@ fn call_timeout_cells() -> Vec<Cell> {
             })
         }),
         cell("A middleware waits before it sends on", ENDS, async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             json(&script, 200, TASK);
             let start = Instant::now();
             let client = tasks(&script).with_middleware(Waits {
@@ -397,7 +392,7 @@ fn call_timeout_cells() -> Vec<Cell> {
             },
         ),
         cell("The request goes out", ENDS, async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             script.answer(200).after(secs(100));
             json(&script, 200, TASK);
             let start = Instant::now();
@@ -489,7 +484,7 @@ fn call_timeout_cells() -> Vec<Cell> {
             )
         }),
         cell("A wait between two tries", ENDS, async {
-            let script = Script::new();
+            let script = Script::new().lenient();
             script.answer(503).header("retry-after", "20");
             json(&script, 200, TASK);
             let start = Instant::now();
@@ -523,9 +518,19 @@ fn call_timeout_cells() -> Vec<Cell> {
                     Ok(response) => response,
                     Err(error) => return Err(format!("{error}")),
                 };
-                let body = response.bytes().await.map_err(|e| e.to_string())?;
-                check(&body[..] == b"late" && start.elapsed() == secs(100), || {
-                    "a clock followed the answer".to_owned()
+                // The shorter clock ends it: here the one for silence, then the call's own.
+                let error = response.bytes().await.err().ok_or("no clock followed")?;
+                check(error.is_timeout() && start.elapsed() == secs(5), || {
+                    format!("{error} after {:?}", start.elapsed())
+                })?;
+                let script = Script::new();
+                script.answer(200).pause(secs(100)).body("late");
+                let start = Instant::now();
+                let call = tasks(&script).get(7).with_timeout(secs(10));
+                let response = call.send_raw().await.map_err(|e| e.to_string())?;
+                let error = response.bytes().await.err().ok_or("no clock followed")?;
+                check(error.is_timeout() && start.elapsed() == secs(10), || {
+                    format!("{error} after {:?}", start.elapsed())
                 })
             },
         ),
@@ -534,7 +539,7 @@ fn call_timeout_cells() -> Vec<Cell> {
 
 #[tokio::test(start_paused = true)]
 async fn the_call_timeout() {
-    // "`ByteStream::try_next()` gives a `concord::read::StreamError`".
+    // "`ByteStream::try_next()` gives a `concord_api::read::StreamError`".
     run_cells("the call timeout", call_timeout_cells()).await;
 }
 
@@ -578,7 +583,7 @@ fn idle_timeout_cells() -> Vec<Cell> {
             script.answer(200).read_upload().after(secs(31));
             let start = Instant::now();
             let result = files(&script)
-                .upload("a.bin", concord::Body::new("abc", "text/plain"))
+                .upload("a.bin", concord_api::Body::new("abc", "text/plain"))
                 .await;
             timed(&result, start, secs(30), "the Timeout error", is_timeout)?;
             let line = result.err().map(|error| error.to_string());
@@ -721,10 +726,17 @@ fn idle_timeout_cells() -> Vec<Cell> {
                     Ok(response) => response,
                     Err(error) => return Err(format!("{error}")),
                 };
+                let error = response.bytes().await.err().ok_or("no clock followed")?;
+                check(error.is_timeout() && start.elapsed() == secs(30), || {
+                    format!("{error} after {:?}", start.elapsed())
+                })?;
+                // A body that pauses for less than the clock is read whole.
+                let script = Script::new();
+                script.answer(200).pause(secs(20)).body("late");
+                let response = tasks(&script).get(7).send_raw().await;
+                let response = response.map_err(|e| e.to_string())?;
                 let body = response.bytes().await.map_err(|e| e.to_string())?;
-                check(&body[..] == b"late" && start.elapsed() == secs(40), || {
-                    "a clock followed the answer".to_owned()
-                })
+                check(&body[..] == b"late", || "the body changed".to_owned())
             },
         ),
     ]
@@ -732,7 +744,7 @@ fn idle_timeout_cells() -> Vec<Cell> {
 
 #[tokio::test(start_paused = true)]
 async fn the_idle_timeout() {
-    // "`ByteStream::try_next()` gives a `concord::read::StreamError`".
+    // "`ByteStream::try_next()` gives a `concord_api::read::StreamError`".
     run_cells("the idle timeout", idle_timeout_cells()).await;
 }
 
@@ -951,11 +963,11 @@ async fn timeout_comes_from_the_call_or_else_from_the_client() {
 #[derive(Clone, Copy)]
 struct WaitsForEver;
 
-impl concord::read::Reader<()> for WaitsForEver {
+impl concord_api::read::Reader<()> for WaitsForEver {
     async fn read(
         &self,
-        _incoming: concord::read::Incoming,
-    ) -> Result<(), concord::read::ReadError> {
+        _incoming: concord_api::read::Incoming,
+    ) -> Result<(), concord_api::read::ReadError> {
         std::future::pending().await
     }
 }
@@ -969,7 +981,7 @@ async fn timeout_is_one_clock_for_the_tries_the_waits_and_a_readers_own_wait() {
     let script = Script::new();
     script.answer(503).after(secs(3)).header("retry-after", "2");
     script.answer(200).body("{}");
-    let core = concord::__private::Core::default()
+    let core = concord_api::__private::Core::default()
         .with_transport(script.clone())
         .with_timeout(secs(10))
         .with_retry(Retry::standard());
@@ -982,8 +994,9 @@ async fn timeout_is_one_clock_for_the_tries_the_waits_and_a_readers_own_wait() {
     assert_eq!(script.requests().len(), 2);
     assert_eq!(
         error.to_string(),
-        "transport error: the call took longer than 10 s (with_timeout), in tasks.get, after 2 attempts"
+        "transport error: the call took longer than 10 s (with_timeout), in tasks.get, after 2 attempts (an earlier one got status 503)"
     );
+    assert_eq!(error.previous_status().map(|s| s.as_u16()), Some(503));
 
     // The same through a generated client: the second body never ends, and the clock for
     // silence is longer than the call.
@@ -1012,7 +1025,7 @@ async fn a_refusal_already_known_is_the_result_when_timeout_ends_in_its_problem_
     // "An outcome that is already known is never lost to a clock", and "`refused`
     // writes into it what it knows of a refusal". The body of the refusal is whole; then the
     // reader of its problem waits for ever, and `timeout` ends.
-    use concord::__private as engine;
+    use concord_api::__private as engine;
     let script = Script::new();
     script.answer(503).header("x-a", "1").body("evidence");
     let core = engine::Core::<()>::default()
@@ -1070,7 +1083,7 @@ async fn a_head_and_then_silence_on_the_wire() {
 
 #[tokio::test(start_paused = true)]
 async fn a_call_that_is_not_sent_or_not_polled_sends_nothing() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     json(&script, 200, TASK);
 
     drop(tasks(&script).get(7));
@@ -1104,7 +1117,7 @@ async fn a_call_that_is_not_polled_builds_nothing() {
 
 #[tokio::test(start_paused = true)]
 async fn a_call_that_is_dropped_starts_no_other_try() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503).header("retry-after", "10");
     json(&script, 200, TASK);
 

@@ -1,6 +1,6 @@
 use super::*;
-use concord::page::{Paging, Slot};
-use concord::{reqwest, Fail};
+use concord_api::page::{Paging, Slot};
+use concord_api::{reqwest, Fail};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -31,10 +31,10 @@ pub struct Pit {
 pub fn document_404<T: DeserializeOwned>(body: Value) -> Result<T, Fail<EsProblem>> {
     if body.get("error").is_some() {
         let problem: EsProblem = serde_json::from_value(body)
-            .map_err(|_| concord::mismatch("not an Elasticsearch error"))?;
+            .map_err(|_| concord_api::mismatch("not an Elasticsearch error"))?;
         return Err(problem.into());
     }
-    serde_json::from_value(body).map_err(|_| concord::mismatch("not a missing document"))
+    serde_json::from_value(body).map_err(|_| concord_api::mismatch("not a missing document"))
 }
 
 /// The next page of a search in a point in time: the newest id of the point in time, and the
@@ -44,14 +44,14 @@ pub fn document_404<T: DeserializeOwned>(body: Value) -> Result<T, Fail<EsProble
 /// changes from page to page, so the request would differ and fetch the same hits again.
 pub fn pit_after<C, P, A>(pit: P, after: A) -> Paging<C>
 where
-    C: concord::page::Call<Value = SearchPage, Problem = EsProblem>,
+    C: concord_api::page::Call<Value = SearchPage, Problem = EsProblem>,
     P: Slot<C, Value = Pit>,
     A: Slot<C, Value = Vec<Value>>,
 {
     Paging::<C>::from_fn(|call, answer| {
         let page = answer.value();
         if page.timed_out || page.shards.failed != 0 {
-            return Err(concord::mismatch("a page with missing results"));
+            return Err(concord_api::mismatch("a page with missing results"));
         }
         Ok((!page.hits.hits.is_empty()).then_some(call))
     })
@@ -62,16 +62,16 @@ where
             .last()
             .map(|hit| &hit.sort)
             .filter(|sort| !sort.is_empty())
-            .ok_or_else(|| concord::mismatch("a last hit with no sort values"))?;
+            .ok_or_else(|| concord_api::mismatch("a last hit with no sort values"))?;
         if after.get(&call) == Some(sort) {
-            return Err(concord::mismatch(
+            return Err(concord_api::mismatch(
                 "the last hit repeats the request's sort values",
             ));
         }
         let id = page
             .pit_id
             .clone()
-            .ok_or_else(|| concord::mismatch("no pit_id"))?;
+            .ok_or_else(|| concord_api::mismatch("no pit_id"))?;
         let keep_alive = pit
             .get(&call)
             .map(|old| old.keep_alive.clone())
@@ -99,7 +99,7 @@ pub fn cat_reply(text: String, format: &Option<CatFormat>) -> Result<CatReply, F
     match format {
         Some(CatFormat::Json) => serde_json::from_str(&text)
             .map(CatReply::Json)
-            .map_err(|_| concord::mismatch("not JSON rows")),
+            .map_err(|_| concord_api::mismatch("not JSON rows")),
         _ => Ok(CatReply::Text(text)),
     }
 }

@@ -1,4 +1,4 @@
-use concord::{fake, reply, Json};
+use concord_api::{fake, reply, Json};
 
 mod model {
     #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -9,7 +9,7 @@ type Payload = Vec<Option<Result<u32, String>>>;
 
 macro_rules! grouped {
     ($output:ty) => {
-        concord::api! {
+        concord_api::api! {
             client Grouped {
                 base "https://types.test";
                 read Json;
@@ -21,7 +21,7 @@ macro_rules! grouped {
 
 grouped!(::std::option::Option<u32>);
 
-concord::api! {
+concord_api::api! {
     client Arrows {
         base "https://types.test";
         read Json;
@@ -34,7 +34,7 @@ concord::api! {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let response = |request: &concord::reqwest::Request| {
+    let response = |request: &concord_api::reqwest::Request| {
         Ok(match request.url().path() {
             "/nested" => reply(200, r#"[null,{"Ok":7}]"#),
             _ => reply(200, "7"),

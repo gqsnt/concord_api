@@ -458,11 +458,9 @@ mod tests {
     #[test]
     fn a_reset_further_than_fifty_years_is_none() {
         let base = UNIX_EPOCH + Duration::from_secs(T);
+        let tick = Duration::from_nanos(if cfg!(windows) { 100 } else { 1 });
         assert_eq!(until(base + FIFTY_YEARS, base), Some(FIFTY_YEARS));
-        assert_eq!(
-            until(base + FIFTY_YEARS + Duration::from_nanos(1), base),
-            None
-        );
+        assert_eq!(until(base + FIFTY_YEARS + tick, base), None);
         assert_eq!(
             until(base - Duration::from_secs(1), base),
             Some(Duration::ZERO)
@@ -496,9 +494,10 @@ mod tests {
             http_date("Thursday, 01-Jan-20 00:00:00 GMT", before),
             UNIX_EPOCH.checked_sub(Duration::from_secs(1_577_923_200))
         );
-        // A clock in the year 0 chooses no century.
-        let year_zero = UNIX_EPOCH - Duration::from_secs(62_150_000_000);
-        assert_eq!(http_date("Friday, 01-Jan-49 00:00:00 GMT", year_zero), None);
+        // A clock in the year 0 chooses no century (when the platform SystemTime can represent it).
+        if let Some(year_zero) = UNIX_EPOCH.checked_sub(Duration::from_secs(62_150_000_000)) {
+            assert_eq!(http_date("Friday, 01-Jan-49 00:00:00 GMT", year_zero), None);
+        }
     }
 
     #[test]
@@ -546,16 +545,16 @@ mod calendar {
     use concord_core::Headers;
     use proptest::{prelude::*, test_runner::TestRunner};
 
-    fn epoch(nanos: i128) -> SystemTime {
+    fn epoch(nanos: i128) -> Option<SystemTime> {
         let magnitude = nanos.unsigned_abs();
         let distance = Duration::new(
-            u64::try_from(magnitude / 1_000_000_000).unwrap(),
-            u32::try_from(magnitude % 1_000_000_000).unwrap(),
+            u64::try_from(magnitude / 1_000_000_000).ok()?,
+            u32::try_from(magnitude % 1_000_000_000).ok()?,
         );
         if nanos < 0 {
-            UNIX_EPOCH.checked_sub(distance).unwrap()
+            UNIX_EPOCH.checked_sub(distance)
         } else {
-            UNIX_EPOCH.checked_add(distance).unwrap()
+            UNIX_EPOCH.checked_add(distance)
         }
     }
 
@@ -567,16 +566,23 @@ mod calendar {
             let [text, now, expected] = columns.as_slice() else {
                 panic!("invalid calendar row: {row}");
             };
-            let clock = epoch(now.parse().unwrap());
-            let instant = (*expected != "-").then(|| {
-                epoch(
+            let Some(clock) = epoch(now.parse().unwrap()) else {
+                continue;
+            };
+            let instant = if *expected == "-" {
+                None
+            } else {
+                let Some(instant) = epoch(
                     expected
                         .parse::<i128>()
                         .unwrap()
                         .checked_mul(1_000_000_000)
                         .unwrap(),
-                )
-            });
+                ) else {
+                    continue;
+                };
+                Some(instant)
+            };
             assert_eq!(http_date(text, clock), instant, "{row}");
             let mut head = concord_core::http::HeaderMap::new();
             head.insert("retry-after", text.parse().unwrap());

@@ -3,8 +3,8 @@
 mod common;
 
 use common::engine::{secs, success};
-use concord::read::{JsonLines, RecordError, RecordStream, Sse, SseEvent, StreamError};
-use concord::Retry;
+use concord_api::read::{JsonLines, RecordError, RecordStream, Sse, SseEvent, StreamError};
+use concord_api::Retry;
 use concord_testkit::Script;
 use futures_core::Stream;
 use serde::Deserialize;
@@ -27,7 +27,7 @@ struct Line {
     s: String,
 }
 
-concord::api! {
+concord_api::api! {
     client Feed {
         base "https://feed.example.test";
         GET lines() -> RecordStream<Row> { path "lines"; read JsonLines::new(16); }
@@ -977,7 +977,7 @@ async fn sse_event_json_decodes_the_data() {
 
 #[tokio::test(start_paused = true)]
 async fn a_cut_body_is_a_stream_error_kept_whole_and_nothing_is_sent_again() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(200)
         .header("x-trace", "t1")
@@ -990,7 +990,7 @@ async fn a_cut_body_is_a_stream_error_kept_whole_and_nothing_is_sent_again() {
     let RecordError::Stream(body) = &error else {
         panic!("expected a Stream error, got {}", name(&error));
     };
-    assert_eq!(body.kind(), concord::error::Kind::Transport);
+    assert_eq!(body.kind(), concord_api::error::Kind::Transport);
     assert!(body.is_status(200));
     assert_eq!(body.endpoint(), "feed.lines");
     assert_eq!(body.tries(), 1);
@@ -1016,7 +1016,7 @@ async fn no_framing_error_sends_the_request_again() {
         b"{\"n\":1}\n\xff\n",
     ];
     for body in bodies {
-        let script = Script::new();
+        let script = Script::new().lenient();
         pieces(&script, &[body]);
         pieces(&script, &[b"{\"n\":9}\n"]);
         let mut rows = success(feed(&script).with_retry(Retry::standard()).lines().await);
@@ -1113,7 +1113,7 @@ async fn a_poll_that_is_abandoned_loses_no_byte_of_an_event() {
 #[tokio::test(start_paused = true)]
 async fn dropping_the_stream_releases_the_body_and_its_permit() {
     // `max_in_flight` holds its permit until the body ends, fails or is dropped.
-    let limit = concord::limit::Limit::new().max_in_flight(1);
+    let limit = concord_api::limit::Limit::new().max_in_flight(1);
     let script = Script::new();
     script.answer(200).body(b"{\"n\":1}\n".to_vec()).stall();
     pieces(&script, &[b"{\"n\":2}\n"]);

@@ -26,6 +26,8 @@ impl<S: CredentialStore> Store for S {
 pub(super) struct Policy {
     pub(super) margin: Duration,
     pub(super) timeout: Duration,
+    // How long after its first exchange a refresh token may be sent again; None: never.
+    pub(super) grace: Option<Duration>,
     pub(super) name: HeaderName,
     pub(super) format: Arc<Format>,
     pub(super) rejects: Option<Arc<crate::auth::rejection::Rejects>>,
@@ -54,6 +56,13 @@ impl Version {
                 .is_some_and(|end| end.saturating_duration_since(Instant::now()) > margin)
     }
 }
+/// A pair whose exchange was sent and yielded no replacement, under a grace period. It lives
+/// in memory only: the store keeps the marker, and `blocked` stays set.
+#[derive(Clone)]
+struct Uncertain {
+    pair: TokenPair,
+    until: Instant,
+}
 struct Flight {
     result: watch::Sender<Option<Result<(), RotationError>>>,
 }
@@ -78,11 +87,20 @@ pub(super) struct State {
     pending: Option<Version>,
     reload: bool,
     blocked: bool,
+    uncertain: Option<Uncertain>,
     stopped: bool,
     flight: Option<Arc<Flight>>,
     pub(super) progress: Arc<Progress>,
     pub(super) polling: Option<Waker>,
     pub(super) driver_waker: Option<Arc<Waker>>,
+}
+impl State {
+    /// The pair that may still be exchanged although an earlier exchange may have used it.
+    fn reusable(&self) -> Option<&Uncertain> {
+        self.uncertain
+            .as_ref()
+            .filter(|uncertain| Instant::now() < uncertain.until)
+    }
 }
 pub(super) struct Inner {
     pub(super) origin: Option<concord_core::reqwest::Url>,
@@ -113,6 +131,7 @@ impl Inner {
                 policy: Policy {
                     margin: Duration::ZERO,
                     timeout: Duration::from_secs(30),
+                    grace: None,
                     name: AUTHORIZATION,
                     format: Arc::new(default_format),
                     rejects: None,
@@ -121,6 +140,7 @@ impl Inner {
                 pending: None,
                 reload: true,
                 blocked: false,
+                uncertain: None,
                 stopped: false,
                 flight: None,
                 progress: Arc::new(Progress::default()),
@@ -144,6 +164,7 @@ impl Inner {
                 state.flight.take(),
                 state.polling.take(),
                 state.driver_waker.take(),
+                state.uncertain.take(),
             )
         };
         if let Some(flight) = &retired.2 {
@@ -247,7 +268,11 @@ impl Inner {
                 if cached.is_some() {
                     (cached, None, None)
                 } else {
-                    if state.blocked && state.pending.is_none() && state.flight.is_none() {
+                    if state.blocked
+                        && state.pending.is_none()
+                        && state.flight.is_none()
+                        && state.reusable().is_none()
+                    {
                         return Err(RotationError::NeedsReauthorization);
                     }
                     if progress.is_none() {
@@ -455,7 +480,15 @@ impl Inner {
             return self.commit(pending).await;
         }
         if blocked {
-            return Err(RotationError::NeedsReauthorization);
+            let uncertain = { self.lock().reusable().cloned() };
+            let Some(uncertain) = uncertain else {
+                return Err(RotationError::NeedsReauthorization);
+            };
+            if demand.is_some_and(|flight| flight.result.receiver_count() == 0) {
+                return Ok(());
+            }
+            // The store holds the marker since the first exchange of this pair.
+            return self.exchange(uncertain.pair, Some(uncertain.until)).await;
         }
         if reload {
             match self.load(demand).await? {
@@ -530,8 +563,19 @@ impl Inner {
         };
         drop(retired);
         yield_once().await;
+        self.exchange(current.pair, None).await
+    }
+
+    /// Exchanges `current`, under the marker. `until` is set when an earlier exchange of the
+    /// same pair may have reached the server: the end of its grace period.
+    async fn exchange(
+        &self,
+        current: TokenPair,
+        until: Option<Instant>,
+    ) -> Result<(), RotationError> {
+        let begun = Instant::now();
         let exchange = Exchange {
-            refresh: current.pair.refresh(),
+            refresh: current.refresh(),
         };
         let mut work = catch_unwind(AssertUnwindSafe(|| (self.renew)(exchange)))
             .map_err(|_| RotationError::Renewal(RenewalError::Panicked))?;
@@ -547,7 +591,7 @@ impl Inner {
             )
             .await;
         let next = match output {
-            Ok(pair) if !pair.refresh.is_empty() && pair.refresh != current.pair.refresh => {
+            Ok(pair) if !pair.refresh.is_empty() && pair.refresh != current.refresh => {
                 let (next, retired) = {
                     let mut state = self.lock();
                     let next = Version::new(pair);
@@ -560,17 +604,40 @@ impl Inner {
             Err(error) => Err(RotationError::Renewal(error)),
         };
         let cleanup = catch_unwind(AssertUnwindSafe(|| drop(work)));
+        let uncertain = match &next {
+            Err(RotationError::Renewal(RenewalError::Panicked)) => None,
+            Err(RotationError::Renewal(_)) if cleanup.is_ok() => until
+                .or_else(|| {
+                    let grace = { self.lock().policy.grace };
+                    begun.checked_add(grace?)
+                })
+                .map(|until| Uncertain {
+                    pair: current.clone(),
+                    until,
+                }),
+            _ => None,
+        };
         if let Err(RotationError::Renewal(error @ RenewalError::NotSent(_))) = &next {
             // A panic while destroying the exchange leaves its claim unverified:
             // report the panic and keep the marker and the block.
             if cleanup.is_err() {
+                drop(self.replace_uncertain(None));
                 return Err(RotationError::Renewal(RenewalError::Panicked));
             }
-            return self.restore(&current.pair, error.clone()).await;
+            // Only the first exchange can put the pair back: an earlier one of the same
+            // pair may have used it, whatever happened to this one.
+            if until.is_none() {
+                return self.restore(&current, error.clone()).await;
+            }
         }
+        drop(self.replace_uncertain(uncertain));
         let next = next?;
         self.commit(next).await?;
         cleanup.map_err(|_| RotationError::Renewal(RenewalError::Panicked))
+    }
+
+    fn replace_uncertain(&self, next: Option<Uncertain>) -> Option<Uncertain> {
+        std::mem::replace(&mut self.lock().uncertain, next)
     }
 
     // The exchange stated that its request never left, so the refresh token is

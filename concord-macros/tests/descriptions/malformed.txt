@@ -348,7 +348,7 @@ GET g(x: String) { path "{ x }"; }
 # triple_braces
 GET g(x: String) { query { "k" = "{{{x}}}"; } }
 # two_clients
-concord::api! { client A {} client B {} }
+concord_api::api! { client A {} client B {} }
 # type_name_collision
 client C { GET one2(); GET one_2(); }
 # unicode_custom_method

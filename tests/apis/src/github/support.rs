@@ -1,7 +1,7 @@
 use super::*;
-use concord::http::{HeaderMap, HeaderName};
-use concord::transport::{TransportError, TryInfo};
-use concord::{reqwest, Middleware, Next};
+use concord_api::http::{HeaderMap, HeaderName};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{reqwest, Middleware, Next};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -14,7 +14,7 @@ pub struct SearchPage<T> {
     pub items: Vec<T>,
 }
 
-impl<T: Send> concord::page::IntoItems for SearchPage<T> {
+impl<T: Send> concord_api::page::IntoItems for SearchPage<T> {
     type Item = T;
     fn into_items(self) -> Vec<T> {
         self.items

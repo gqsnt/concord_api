@@ -1,7 +1,7 @@
 #![deny(deprecated)]
 #[deprecated]
 fn old_key() -> u32 { 1 }
-concord::api! {
+concord_api::api! {
     client Deprecation {
         base "https://deprecated.test";
         #[deprecated]

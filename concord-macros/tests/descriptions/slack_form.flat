@@ -232,7 +232,7 @@ base upload_base @slack.files.upload:85:17
 body file @slack.files.upload:87:22
 read Json @slack:5:14
 arm 200 {} => () @slack.files.upload:88:35
-arm 2xx {} => Err (concord :: mismatch ("byte upload did not return HTTP 200")) ? @slack.files.upload:88:46
+arm 2xx {} => Err (concord_api :: mismatch ("byte upload did not return HTTP 200")) ? @slack.files.upload:88:46
 problem SlackProblem @slack:6:9
 problem_read Json @slack:5:14
 endpoint slack.views_open POST -> OpenedView

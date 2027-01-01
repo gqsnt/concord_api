@@ -308,6 +308,23 @@ impl Draft {
         self.finish_prepared(core, options, endpoint, take)
             .map(|(request, _)| request.request)
     }
+    /// The URL that this request would be sent to, without what secrets wrote in it: whole
+    /// query pairs are left out. `None` when a secret is part of the host or the path, when an
+    /// edit changed the URL, or when the request cannot be built.
+    pub fn public_url<P>(
+        self,
+        core: &Core<P>,
+        options: &Options<P>,
+        endpoint: &'static str,
+    ) -> Option<reqwest::Url> {
+        let (request, secrets) = self
+            .finish_prepared::<P>(core, options, endpoint, false)
+            .ok()?;
+        let marks = secrets.url?;
+        (!marks.outside_of_the_query())
+            .then(|| super::page::url_without_secrets(request.url(), &secrets.query))
+    }
+
     /// Finish a request and expose its secret placements for assertions.
     #[cfg(test)]
     fn finish_marked<P>(
@@ -338,6 +355,7 @@ impl Draft {
             None => self.base.unwrap_or(Err(BuildFailure::Base)),
         }
         .map_err(fail)?;
+        let own_base = url.clone();
         let has_path = !self.path.is_empty();
         let prefix = url.path().strip_suffix('/').unwrap_or(url.path());
         let mut path = if has_path || self.trailing {
@@ -484,8 +502,8 @@ impl Draft {
             return Err(fail(BuildFailure::InspectStream));
         }
         if let Some(mut replacement) = options
-            .replacement_url(request.url())
-            .map_err(|_| fail(BuildFailure::NextUrl))?
+            .replacement_url(request.url(), &own_base)
+            .map_err(fail)?
         {
             if replacement.origin() != request.url().origin() {
                 return Err(fail(BuildFailure::Origin));
@@ -524,6 +542,8 @@ impl Draft {
             replacement.set_fragment(None);
             if replacement.path() != request.url().path() {
                 if let Some(url_marks) = &mut secrets.url {
+                    // A relative link keeps the first segments: a secret may still be there.
+                    url_marks.path_lost |= !url_marks.path.is_empty();
                     url_marks.path.clear();
                 }
             }
@@ -647,8 +667,8 @@ type BuildSource = Box<dyn std::error::Error + Send + Sync>;
 /// would compete with `&Body` when Rust infers the target of a borrow.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a body",
-    note = "a body expression returns a `concord::Body`, a `&Body`, an optional body, or a `Result` of one of these",
-    note = "for a borrowed optional body, write `body payload.as_ref();` to pass an `Option<&concord::Body>`"
+    note = "a body expression returns a `concord_api::Body`, a `&Body`, an optional body, or a `Result` of one of these",
+    note = "for a borrowed optional body, write `body payload.as_ref();` to pass an `Option<&concord_api::Body>`"
 )]
 pub trait WholeBody<K> {
     /// Returns the body, its absence, or the writer's error.
@@ -1197,7 +1217,7 @@ mod tests {
                 let url = format!("{BASE}{}{value}", if query { "?q=" } else { "" });
                 let fits = http::Uri::try_from(url.as_str()).is_ok();
                 assert_eq!(fits, url.len() <= 65_534);
-                let script = concord_testkit::Script::new();
+                let script = concord_testkit::Script::new().lenient();
                 script.answer(200);
                 let seen = Arc::new(AtomicUsize::new(0));
                 let core = Core::<()>::default()

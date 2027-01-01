@@ -13,11 +13,12 @@ pub(super) fn send() -> TokenStream {
     }
 }
 
-pub(super) fn send_full() -> TokenStream {
+pub(super) fn send_full(facade: &str) -> TokenStream {
+    let answer = format!(" The value is in a [`{facade}::Answer`]. Use `value()` to borrow it,");
     emit! {
         /// Send the call, and keep the status and the headers beside the value.
         ///
-        /// The value is in a [`concord::Answer`]. Use `value()` to borrow it,
+        #[doc = #answer]
         /// or `into_parts()` to take the status, headers, and value.
         /// Prepares once on the first poll, then sends that preparation.
         ///
@@ -30,7 +31,7 @@ pub(super) fn send_full() -> TokenStream {
 
 pub(super) fn send_raw() -> TokenStream {
     emit! {
-        /// Send the call and get the [`reqwest::Response`](https://docs.rs/reqwest/0.13.5/reqwest/struct.Response.html) as it came.
+        /// Send the call and get the [`reqwest::Response`](https://docs.rs/reqwest/latest/reqwest/struct.Response.html) as it came.
         ///
         /// Concord passes a response with a status of 400 or above to the retry rules. It does not
         /// apply the endpoint's status rules or read the body. On the first poll, prepares exactly as for
@@ -68,9 +69,10 @@ pub(super) fn pages() -> TokenStream {
     }
 }
 
-pub(super) fn with_retry() -> TokenStream {
+pub(super) fn with_retry(facade: &str) -> TokenStream {
+    let retry = format!(" The retry policy for this call. Accepts a [`{facade}::Retry`].");
     emit! {
-        /// The retry policy for this call. Accepts a [`concord::Retry`].
+        #[doc = #retry]
     }
 }
 
@@ -89,6 +91,28 @@ pub(super) fn with_idle_timeout() -> TokenStream {
     }
 }
 
+pub(super) fn with_attempt_timeout() -> TokenStream {
+    emit! {
+        /// The longest one attempt may take, from its entry into the middleware to the end of the reading. No limit by default. Accepts a [`std::time::Duration`].
+        /// An attempt that takes longer ends with a timeout, which the retry policy may try again; `with_timeout` still bounds the whole call.
+        /// The body that `send_raw` or a stream hands over is read after the attempt, under the two other clocks.
+    }
+}
+
+pub(super) fn with_redirects() -> TokenStream {
+    emit! {
+        /// The most redirects that one attempt follows. None by default: a `3xx` is a response.
+        ///
+        /// Another origin receives a `GET` or a `HEAD` only, without a body, `Authorization`,
+        /// cookies, API keys, signatures or any header of the API other than those that
+        /// choose a representation, such as `Accept`. `https` is never left for `http`. A redirect
+        /// that is not followed is returned as the response.
+        /// This replaces the setting of the client and of its transport. A `reqwest::Client` that
+        /// you pass as the transport still follows redirects by itself, unless you build it with
+        /// `Policy::none()`.
+    }
+}
+
 pub(super) fn read_response() -> TokenStream {
     emit! {
         /// Read a response that you obtained yourself using this endpoint's reader and status rules. No retry, call timeout, or idle timeout is started; pages are not advanced, and errors report zero attempts.
@@ -97,7 +121,7 @@ pub(super) fn read_response() -> TokenStream {
 
 pub(super) fn request() -> TokenStream {
     emit! {
-        /// The [`reqwest::Request`](https://docs.rs/reqwest/0.13.5/reqwest/struct.Request.html) that this call would send.
+        /// The [`reqwest::Request`](https://docs.rs/reqwest/latest/reqwest/struct.Request.html) that this call would send.
         /// The call can still be sent. This is the request before any middleware (such as a signer).
         /// Refuses a one-shot body without taking it; a wholly repeatable body stays unopened. The call timeout does not start, and neither the endpoint's `idle_timeout` nor its `idempotent` runs.
     }
@@ -105,7 +129,7 @@ pub(super) fn request() -> TokenStream {
 
 pub(super) fn into_request() -> TokenStream {
     emit! {
-        /// The [`reqwest::Request`](https://docs.rs/reqwest/0.13.5/reqwest/struct.Request.html) that this call would send, and the call is used up.
+        /// The [`reqwest::Request`](https://docs.rs/reqwest/latest/reqwest/struct.Request.html) that this call would send, and the call is used up.
         ///
         /// Needed when the body is a stream that can be read only once.
         /// Takes that one-shot body. This is the request before any middleware.
@@ -153,7 +177,7 @@ name = "authored_type_names"
 version = "0.0.0"
 edition = "2021"
 [dependencies]
-concord = {{ package = "concord-api", path = {:?} }}
+concord-api = {{ path = {:?} }}
 [workspace]
 "#,
                 repo.join("concord-api")

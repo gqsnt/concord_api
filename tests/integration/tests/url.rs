@@ -4,9 +4,9 @@
 mod common;
 
 use common::*;
-use concord::__private::{AdaptValue as _, Core, Draft, Options};
-use concord::error::Kind;
-use concord::Base;
+use concord_api::__private::{AdaptValue as _, Core, Draft, Options};
+use concord_api::error::Kind;
+use concord_api::Base;
 
 const HOST: &str = "build error: input region cannot be used in this host label, in tasks.get";
 const BASE: &str = "build error: the base is not a usable URL, in tasks.get";
@@ -48,7 +48,7 @@ fn path_hole(id: &str) -> Built {
 fn rest_hole(id: &str) -> Built {
     let mut draft = get();
     draft.segment(&[lit!("files")]);
-    draft.segments("id", &(&concord::__private::ValueRef(&id)).adapt());
+    draft.segments("id", &(&concord_api::__private::ValueRef(&id)).adapt());
     finish(draft, "tasks.get")
 }
 
@@ -596,7 +596,7 @@ fn the_url_ends_with_a_slash_when_the_last_piece_on_the_way_down_does() {
     assert_eq!(ok(rest_hole("folder/")).url().path(), "/v1/files/folder/");
     // A `{*x}` whose value does not end with `/`, under a base that does.
     let mut draft = draft_of("https://api.example.com/v1/");
-    draft.segments("id", &(&concord::__private::ValueRef(&"a/b")).adapt());
+    draft.segments("id", &(&concord_api::__private::ValueRef(&"a/b")).adapt());
     assert_url(
         &ok(finish(draft, "tasks.get")),
         "https://api.example.com/v1/a/b",
@@ -654,40 +654,40 @@ fn fixed_text_is_sent_as_written() {
 
 #[test]
 fn a_path_hole_takes_one_text_and_nothing_or_several_is_a_build_error() {
-    let with = |value: &dyn concord::__private::Value| {
+    let with = |value: &dyn concord_api::__private::Value| {
         let mut draft = get();
-        draft.segment(&[concord::__private::Piece::Val("id", value)]);
+        draft.segment(&[concord_api::__private::Piece::Val("id", value)]);
         finish(draft, "tasks.get")
     };
     // one pattern for every place.
     let text = cannot_be_written("id", "path", "tasks.get");
-    let none = with(&(&concord::__private::ValueRef(&None::<u64>)).adapt());
+    let none = with(&(&concord_api::__private::ValueRef(&None::<u64>)).adapt());
     assert_eq!(build_error(none), text);
-    let unit = with(&(&concord::__private::ValueRef(&())).adapt());
+    let unit = with(&(&concord_api::__private::ValueRef(&())).adapt());
     assert_eq!(build_error(unit), text);
-    let several = with(&(&concord::__private::ValueRef(&vec![1u64, 2])).adapt());
+    let several = with(&(&concord_api::__private::ValueRef(&vec![1u64, 2])).adapt());
     assert_eq!(build_error(several), text);
-    let empty = with(&(&concord::__private::ValueRef(&Vec::<u64>::new())).adapt());
+    let empty = with(&(&concord_api::__private::ValueRef(&Vec::<u64>::new())).adapt());
     assert_eq!(build_error(empty), text);
     // A list of one is several, not one: a sequence or a tuple is several.
-    let one_item = with(&(&concord::__private::ValueRef(&vec![7u64])).adapt());
+    let one_item = with(&(&concord_api::__private::ValueRef(&vec![7u64])).adapt());
     assert_eq!(build_error(one_item), text);
-    let one_tuple = with(&(&concord::__private::ValueRef(&(7u64,))).adapt());
+    let one_tuple = with(&(&concord_api::__private::ValueRef(&(7u64,))).adapt());
     assert_eq!(build_error(one_tuple), text);
 }
 
 #[test]
 fn a_rest_hole_and_a_host_hole_take_one_text_and_a_list_of_one_is_a_build_error() {
-    let rest = |value: &dyn concord::__private::Value| {
+    let rest = |value: &dyn concord_api::__private::Value| {
         let mut draft = get();
         draft.segments("id", value);
         finish(draft, "tasks.get")
     };
-    let host = |value: &dyn concord::__private::Value| {
+    let host = |value: &dyn concord_api::__private::Value| {
         let mut draft = Draft::new(http::Method::GET);
         draft.base(&[
             lit!("https://"),
-            concord::__private::Piece::Val("region", value),
+            concord_api::__private::Piece::Val("region", value),
             lit!(".api.example.com"),
         ]);
         finish(draft, "tasks.get")
@@ -695,10 +695,11 @@ fn a_rest_hole_and_a_host_hole_take_one_text_and_a_list_of_one_is_a_build_error(
     let path_text = cannot_be_written("id", "path", "tasks.get");
     let host_text = cannot_be_written("region", "host", "tasks.get");
     for value in [
-        &(&concord::__private::ValueRef(&vec!["eu"])).adapt() as &dyn concord::__private::Value,
-        &(&concord::__private::ValueRef(&("eu",))).adapt(),
-        &(&concord::__private::ValueRef(&["eu", "us"])).adapt(),
-        &(&concord::__private::ValueRef(&None::<String>)).adapt(),
+        &(&concord_api::__private::ValueRef(&vec!["eu"])).adapt()
+            as &dyn concord_api::__private::Value,
+        &(&concord_api::__private::ValueRef(&("eu",))).adapt(),
+        &(&concord_api::__private::ValueRef(&["eu", "us"])).adapt(),
+        &(&concord_api::__private::ValueRef(&None::<String>)).adapt(),
     ] {
         assert_eq!(build_error(rest(value)), path_text);
         assert_eq!(build_error(host(value)), host_text);
@@ -774,7 +775,7 @@ fn readme_of_length(
     engine::Log,
 ) {
     let fixed = url(&ok(clients::Files::new("key").readme("a").request())).len() - 1;
-    let script = concord_testkit::Script::new();
+    let script = concord_testkit::Script::new().lenient();
     script
         .answer(200)
         .header("content-type", "text/plain")
@@ -832,7 +833,7 @@ async fn a_query_that_makes_the_url_too_long_is_a_build_error() {
         .request()))
     .len();
     for (length, sent) in [(LONGEST_URL, true), (LONGEST_URL + 1, false)] {
-        let script = concord_testkit::Script::new();
+        let script = concord_testkit::Script::new().lenient();
         script
             .answer(200)
             .header("content-type", "application/json")

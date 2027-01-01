@@ -200,7 +200,7 @@ pub(crate) fn check(client: &Client, diagnostics: &mut Diagnostics) {
             if let Some(signature) = &node.signature {
                 for parameter in &signature.entries {
                     if let Parameter::Input(input) = parameter {
-                        let name = input.name.to_string();
+                        let name = input.name.to_string().trim_start_matches("r#").to_owned();
                         api_name(
                             &input.name,
                             node,
@@ -265,7 +265,9 @@ pub(crate) fn check(client: &Client, diagnostics: &mut Diagnostics) {
                     diagnostics.raise(
                         child.name.span(),
                         diag::duplicate_child(&format!("{name}_latest"), name, first)
-                            .help(if matches!(child.kind, NodeKind::Scope) {
+                            .help(if child.attrs.iter().any(crate::check::conditional) {
+                                "`api!` checks names before Rust applies `#[cfg]`; give the children distinct names or gate separate `api!` invocations"
+                            } else if matches!(child.kind, NodeKind::Scope) {
                                 "give this scope a distinct name, or remove the duplicate declaration"
                             } else {
                                 "give this endpoint a distinct name, or remove the duplicate declaration"
@@ -383,6 +385,9 @@ fn api_name(
     let kind = &node.kind;
     let spelling = name.to_string();
     let bare = spelling.trim_start_matches("r#");
+    if ty.is_some() && spelling.starts_with("r#") && snake(bare) {
+        return;
+    }
     let is_keyword = keyword(bare) || spelling.starts_with("r#");
     // Valid spellings need no repair. Skipping their sibling scans keeps name
     // checks linear in written names plus the inputs each scope or endpoint
@@ -446,7 +451,12 @@ pub(crate) fn expanded(
     for input in inputs {
         #[cfg(test)]
         inspect(Inspection::ExpandedInput);
-        let name = input.input.name.to_string();
+        let name = input
+            .input
+            .name
+            .to_string()
+            .trim_start_matches("r#")
+            .to_owned();
         if !std::ptr::eq(input.written, node) {
             if input.input.optional.is_some() && reserved(&name, &node.kind) {
                 diagnostics.raise(
@@ -620,7 +630,7 @@ fn receivers<'a>(client: &'a Node, written: &Node) -> Vec<(&'a Node, Vec<String>
 /// them instead of listing some. The proposed name is free at every node that receives
 /// the input; when none of the few tried is, the help proposes none.
 fn owner_input_help(client: Option<&Node>, written: &Node, input: &Input) -> String {
-    let name = input.name.to_string();
+    let name = input.name.to_string().trim_start_matches("r#").to_owned();
     let receivers = client.map_or_else(Vec::new, |client| receivers(client, written));
     let free = |candidate: &str| {
         !receivers.is_empty()
@@ -650,23 +660,7 @@ fn owner_input_help(client: Option<&Node>, written: &Node, input: &Input) -> Str
 }
 
 pub(crate) fn expression_uses(expr: &syn::Expr, name: &str) -> bool {
-    let mut pending = vec![expr.to_token_stream()];
-    while let Some(tokens) = pending.pop() {
-        for token in tokens {
-            match token {
-                proc_macro2::TokenTree::Ident(ident) if ident == name => return true,
-                proc_macro2::TokenTree::Group(group) => pending.push(group.stream()),
-                proc_macro2::TokenTree::Literal(lit)
-                    if syn::parse_str::<syn::LitStr>(&lit.to_string())
-                        .is_ok_and(|lit| lit.value().contains(&format!("{{{name}}}"))) =>
-                {
-                    return true
-                }
-                _ => {}
-            }
-        }
-    }
-    false
+    crate::usage::Uses::new(expr, []).get(None, name).is_some()
 }
 
 fn statement_uses(statement: &Statement, name: &str) -> bool {
@@ -705,9 +699,10 @@ fn statement_uses(statement: &Statement, name: &str) -> bool {
             read: Some((_, e)), ..
         } => expression_uses(e, name),
         StatementKind::Status(arms) => arms.arms.iter().any(|arm| {
-            arm.expression
-                .as_ref()
-                .is_some_and(|e| expression_uses(e, name))
+            arm.reader
+                .iter()
+                .chain(&arm.expression)
+                .any(|e| expression_uses(e, name))
         }),
         _ => false,
     }

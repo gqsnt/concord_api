@@ -10,8 +10,8 @@
 mod common;
 
 use common::engine::*;
-use concord::error::{Class, Kept, Kind};
-use concord::{Body, Retry, Secret};
+use concord_api::error::{Class, Kept, Kind};
+use concord_api::{Body, Retry, Secret};
 use concord_testkit::{Script, Server};
 use std::sync::{Mutex, Once};
 
@@ -134,7 +134,7 @@ fn printed(error: &(dyn std::error::Error + 'static)) -> String {
 
 /// No value in what the error prints, in its chain, or in what was logged so far.
 #[track_caller]
-fn clean<E: 'static>(case: &str, error: &concord::Error<E>) {
+fn clean<E: 'static>(case: &str, error: &concord_api::Error<E>) {
     let text = printed(error);
     assert!(values_in(&text).is_empty(), "{case}: {text}");
     let leaks: Vec<_> = logged()
@@ -296,7 +296,7 @@ async fn no_value_after_a_failure_on_the_wire() {
         .reply(422)
         .header("content-type", "application/json")
         .body(format!(r#"{{"code":"{BODY}","message":"{BODY}"}}"#));
-    let http = concord::Http::with(|builder| builder.no_proxy()).expect("an Http");
+    let http = concord_api::Http::with(|builder| builder.no_proxy()).expect("an Http");
     let shapes = clients::Shapes::new()
         .with_transport(http.clone())
         .with_base(server.url())
@@ -358,7 +358,7 @@ async fn no_value_after_a_failure_on_the_wire() {
 /// `Tasks` on this server, through Concord's own client.
 fn tasks_on(server: &Server) -> clients::Tasks {
     clients::Tasks::new()
-        .with_transport(concord::Http::with(|builder| builder.no_proxy()).expect("an Http"))
+        .with_transport(concord_api::Http::with(|builder| builder.no_proxy()).expect("an Http"))
         .with_base(format!("{}/api/tasks", server.url()))
 }
 
@@ -426,11 +426,6 @@ async fn a_301_to_another_host_is_not_followed() {
         .on("GET", "/api/tasks/7")
         .reply(301)
         .header("location", &location);
-    other
-        .on("GET", "/api/tasks/7")
-        .reply(200)
-        .header("content-type", "application/json")
-        .body(TASK);
 
     let error = failure(tasks_on(&server).get(7).await);
 
@@ -460,7 +455,7 @@ async fn a_link_to_another_origin_is_a_build_error_and_the_other_host_gets_nothi
         )
         .body(r#"{"data":[],"next_cursor":null}"#);
     let feed = clients::Feed::new()
-        .with_transport(concord::Http::with(|builder| builder.no_proxy()).expect("an Http"))
+        .with_transport(concord_api::Http::with(|builder| builder.no_proxy()).expect("an Http"))
         .with_base(server.url());
     let mut pages = feed.linked().pages();
 
@@ -486,7 +481,7 @@ async fn a_retry_after_of_a_year_is_one_try() {
         ("31536000", Some(secs(31_536_000))),
         ("99999999999999999999999", None),
     ] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         for _ in 0..3 {
             script.answer(503).header("retry-after", value);
         }

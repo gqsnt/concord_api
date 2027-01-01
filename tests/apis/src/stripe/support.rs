@@ -1,5 +1,5 @@
 use super::*;
-use concord::Headers;
+use concord_api::Headers;
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -28,7 +28,7 @@ impl<T> SearchResult<T> {
     }
 }
 
-impl<T: Send> concord::page::IntoItems for List<T> {
+impl<T: Send> concord_api::page::IntoItems for List<T> {
     type Item = T;
     fn into_items(self) -> Vec<T> {
         self.data
@@ -38,7 +38,7 @@ impl<T: Send> concord::page::IntoItems for List<T> {
     }
 }
 
-impl<T: Send> concord::page::IntoItems for SearchResult<T> {
+impl<T: Send> concord_api::page::IntoItems for SearchResult<T> {
     type Item = T;
     fn into_items(self) -> Vec<T> {
         self.data

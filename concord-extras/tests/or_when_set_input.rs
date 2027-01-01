@@ -4,8 +4,8 @@
 //! input, the first written moves.
 #![allow(clippy::unwrap_used)]
 
-use concord::page::{Call, Paging, Slot};
-use concord::{by_cursor, Json};
+use concord_api::page::{Call, Paging, Slot};
+use concord_api::{by_cursor, Json};
 use concord_testkit::Script;
 
 /// A slot of your own that forwards to another.
@@ -19,7 +19,7 @@ impl<C, S: Slot<C>> Slot<C> for Forward<S> {
     fn set(&self, call: C, value: S::Value) -> C {
         self.0.set(call, value)
     }
-    fn input(&self) -> concord::page::InputId {
+    fn input(&self) -> concord_api::page::InputId {
         self.0.input()
     }
 }
@@ -44,7 +44,7 @@ impl<C, X: Slot<C, Value = u8>, Y: Slot<C, Value = u8>> Slot<C> for Either<X, Y>
             Self::Y(slot) => slot.set(call, value),
         }
     }
-    fn input(&self) -> concord::page::InputId {
+    fn input(&self) -> concord_api::page::InputId {
         match self {
             Self::X(slot) => slot.input(),
             Self::Y(slot) => slot.input(),
@@ -65,7 +65,7 @@ where
         .has_more(|page| !page.is_empty())
 }
 
-concord::api! {
+concord_api::api! {
     client Api {
         base "https://api.test";
         read Json;
@@ -94,7 +94,7 @@ concord::api! {
 /// Walks `pages` over a first page `first` and an empty second one: the URLs sent, and the end
 /// (`Ok` or the reason of the error).
 async fn walk(which: &str, first: &'static str) -> (Vec<String>, Result<(), Option<String>>) {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).body(first);
     script.answer(200).body("[]");
     let api = Api::new().with_transport(script.clone());
@@ -178,7 +178,7 @@ impl<C, S: Slot<C, Value = Shared>> Slot<C> for Inside<S> {
     fn set(&self, call: C, value: u8) -> C {
         self.0.set(call, Shared(std::sync::Arc::new(value)))
     }
-    fn input(&self) -> concord::page::InputId {
+    fn input(&self) -> concord_api::page::InputId {
         self.0.input()
     }
 }
@@ -198,7 +198,7 @@ impl<C, S: Slot<C, Value = bool>> Slot<C> for Answered<S> {
     fn set(&self, call: C, value: bool) -> C {
         self.0.set(call, value)
     }
-    fn input(&self) -> concord::page::InputId {
+    fn input(&self) -> concord_api::page::InputId {
         self.0.input()
     }
 }
@@ -216,7 +216,7 @@ where
         .has_more(|page| !page.is_empty())
 }
 
-concord::api! {
+concord_api::api! {
     client Storage {
         base "https://storage.test";
         read Json;
@@ -235,7 +235,7 @@ concord::api! {
 }
 
 async fn walk_storage(which: &str) -> (Vec<String>, Result<(), Option<String>>) {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).body("[1]");
     script.answer(200).body("[]");
     let api = Storage::new().with_transport(script.clone());
@@ -315,7 +315,7 @@ impl<C, X: Slot<C, Value = u8>, Y: Slot<C, Value = u8>> Slot<C> for Switched<X, 
             self.0.set(call, value)
         }
     }
-    fn input(&self) -> concord::page::InputId {
+    fn input(&self) -> concord_api::page::InputId {
         if self.2.load(std::sync::atomic::Ordering::SeqCst) {
             self.1.input()
         } else {
@@ -361,7 +361,7 @@ where
         .has_more(|page| !page.is_empty())
 }
 
-concord::api! {
+concord_api::api! {
     client Switching {
         base "https://switch.test";
         read Json;
@@ -375,7 +375,7 @@ concord::api! {
 }
 
 async fn walk_switching(to_y: bool) -> (Vec<String>, Result<(), Option<String>>) {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).body("[7]");
     script.answer(200).body("[]");
     let api = Switching::new().with_transport(script.clone());
@@ -458,15 +458,16 @@ async fn a_slot_that_names_another_input_at_a_later_page_is_that_input() {
 // The numbering itself: each input of an endpoint is its position among the inputs of the
 // endpoint, those of its parts included, whatever the client and the scopes above it hold.
 
-static NUMBERED: std::sync::Mutex<Vec<concord::page::InputId>> = std::sync::Mutex::new(Vec::new());
+static NUMBERED: std::sync::Mutex<Vec<concord_api::page::InputId>> =
+    std::sync::Mutex::new(Vec::new());
 
 /// A pager that records the identity of each slot it is given, then ends the list.
-fn record<C: Call>(ids: &[concord::page::InputId]) -> Paging<C> {
+fn record<C: Call>(ids: &[concord_api::page::InputId]) -> Paging<C> {
     *NUMBERED.lock().unwrap() = ids.to_vec();
-    Paging::from_fn(|_: C, _: &concord::Answer<C::Value>| None::<C>)
+    Paging::from_fn(|_: C, _: &concord_api::Answer<C::Value>| None::<C>)
 }
 
-concord::api! {
+concord_api::api! {
     client Numbered(tenant: String) {
         base "https://numbered.test";
         read Json;
@@ -484,7 +485,7 @@ concord::api! {
 
 #[tokio::test]
 async fn the_identity_of_an_input_is_its_position_in_the_endpoint() {
-    use concord::page::InputId;
+    use concord_api::page::InputId;
     let script = Script::new();
     script.answer(200).body("[]");
     let api = Numbered::new("t").with_transport(script.clone());

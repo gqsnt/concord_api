@@ -1,5 +1,6 @@
 //! Middleware: what every request passes through before the transport actually sends it.
 
+use crate::error::{Class, Kind};
 use crate::transport::{Sends, Transport, TransportError, TryInfo};
 use std::future::Future;
 use std::pin::Pin;
@@ -17,19 +18,19 @@ use std::sync::Arc;
 /// inspect the request or [`TryInfo::endpoint`] inside `handle`.
 ///
 /// A signer is ordinary Rust next to the description. The request and the response are
-/// `concord::reqwest::Request` and `concord::reqwest::Response`: a crate that depends only on
-/// `concord` needs no `reqwest` dependency of its own.
+/// `concord_api::reqwest::Request` and `concord_api::reqwest::Response`: a crate that depends only on
+/// `concord_api` needs no `reqwest` dependency of its own.
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::{Middleware, Next};
-/// use concord::transport::{TransportError, TryInfo};
+/// # use concord_core as concord_api;
+/// use concord_api::{Middleware, Next};
+/// use concord_api::transport::{TransportError, TryInfo};
 ///
-/// struct Signed { key: concord::Secret }
+/// struct Signed { key: concord_api::Secret }
 ///
 /// impl Middleware for Signed {
-///     async fn handle(&self, mut request: concord::reqwest::Request, info: TryInfo, next: Next<'_>)
-///         -> Result<concord::reqwest::Response, TransportError>
+///     async fn handle(&self, mut request: concord_api::reqwest::Request, info: TryInfo, next: Next<'_>)
+///         -> Result<concord_api::reqwest::Response, TransportError>
 ///     {
 ///         let text = format!("{} {}", request.method(), request.url().path());
 ///         let signature = sign(&self.key, &text)
@@ -38,15 +39,15 @@ use std::sync::Arc;
 ///         next.send(request, info).await
 ///     }
 /// }
-/// # fn sign(_: &concord::Secret, _: &str) -> Result<concord::http::HeaderValue, std::fmt::Error> { Ok(concord::http::HeaderValue::from_static("signature")) }
+/// # fn sign(_: &concord_api::Secret, _: &str) -> Result<concord_api::http::HeaderValue, std::fmt::Error> { Ok(concord_api::http::HeaderValue::from_static("signature")) }
 /// # use futures_util::FutureExt;
 /// # async {
-/// let transport = concord::fake(|request| {
+/// let transport = concord_api::fake(|request| {
 ///     assert_eq!(request.headers().get("x-signature").unwrap(), "signature");
-///     Ok(concord::reply(200, "signed"))
+///     Ok(concord_api::reply(200, "signed"))
 /// });
-/// let request = concord::reqwest::Request::new(concord::reqwest::Method::GET, "https://example.test/".parse()?);
-/// let signer = Signed { key: concord::Secret::new("key") };
+/// let request = concord_api::reqwest::Request::new(concord_api::reqwest::Method::GET, "https://example.test/".parse()?);
+/// let signer = Signed { key: concord_api::Secret::new("key") };
 /// let response = signer.handle(request, TryInfo::new("signed.get", 1), Next::to(&transport)).await?;
 /// assert_eq!(response.bytes().await?, "signed");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -57,20 +58,20 @@ use std::sync::Arc;
 /// response, or a [`TransportError`], and does not send the request a second time to replace
 /// it: a second `next.send` is not an attempt, the retry policy does not decide it, and it
 /// repeats a `POST` that the engine would not repeat. For a token that is renewed, Concord
-/// ships `concord::auth::Renewed`, and the retry rule `concord::auth::after_401` asks the
+/// ships `concord_api::auth::Renewed`, and the retry rule `concord_api::auth::after_401` asks the
 /// engine for one more attempt after a `401`. For a limit shared by the calls of a client, it
-/// ships `concord::limit::Limit`.
+/// ships `concord_api::limit::Limit`.
 ///
 /// ```
-/// # use concord_core as concord;
-/// # use concord::{Middleware, Next};
-/// # use concord::transport::{TransportError, TryInfo};
+/// # use concord_core as concord_api;
+/// # use concord_api::{Middleware, Next};
+/// # use concord_api::transport::{TransportError, TryInfo};
 /// /// Logs the endpoint, the attempt and the status of each response.
 /// struct Logged;
 ///
 /// impl Middleware for Logged {
-///     async fn handle(&self, request: concord::reqwest::Request, info: TryInfo, next: Next<'_>)
-///         -> Result<concord::reqwest::Response, TransportError>
+///     async fn handle(&self, request: concord_api::reqwest::Request, info: TryInfo, next: Next<'_>)
+///         -> Result<concord_api::reqwest::Response, TransportError>
 ///     {
 ///         let (endpoint, number) = (info.endpoint(), info.number());
 ///         let response = next.send(request, info).await?;   // the rest of the chain, then the transport
@@ -80,8 +81,8 @@ use std::sync::Arc;
 /// }
 /// # use futures_util::FutureExt;
 /// # async {
-/// let transport = concord::fake(|_| Ok(concord::reply(503, "")));
-/// let request = concord::reqwest::Request::new(concord::reqwest::Method::GET, "https://example.test/".parse()?);
+/// let transport = concord_api::fake(|_| Ok(concord_api::reply(503, "")));
+/// let request = concord_api::reqwest::Request::new(concord_api::reqwest::Method::GET, "https://example.test/".parse()?);
 /// let response = Logged.handle(request, TryInfo::new("logged.get", 1), Next::to(&transport)).await?;
 /// assert_eq!(response.status(), 503);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -108,7 +109,7 @@ use std::sync::Arc;
 /// [`TryInfo`]).
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a middleware",
-    note = "implement `concord::Middleware` with `handle(request, info, next)`; `next.send(request, info)` passes the request on"
+    note = "implement `concord_api::Middleware` with `handle(request, info, next)`; `next.send(request, info)` passes the request on"
 )]
 pub trait Middleware: Send + Sync + 'static {
     /// Handles this request, sending it through the rest of the chain with `next.send`.
@@ -118,6 +119,103 @@ pub trait Middleware: Send + Sync + 'static {
         info: TryInfo,
         next: Next<'_>,
     ) -> impl Future<Output = Result<reqwest::Response, TransportError>> + Send;
+
+    /// Called once when a call ends, with its final outcome. It does nothing by default.
+    ///
+    /// `handle` sees each attempt up to the head of its response. This method sees what the
+    /// caller gets after every attempt and wait, when the body was read: a response that
+    /// arrived and could not be decoded is a [`Kind::Mismatch`](crate::error::Kind) here, and
+    /// nothing at all in `handle`. Use it to count calls and to measure them.
+    ///
+    /// It runs before the caller's own code goes on, so return quickly. A list calls it for
+    /// each page. It is not called for a call whose request could not be built, for one that is
+    /// dropped before it ends, or for a body that is read after the call ended (`send_raw`, a
+    /// stream of records).
+    ///
+    /// ```
+    /// # use concord_core as concord_api;
+    /// use concord_api::middleware::CallEnd;
+    /// use concord_api::transport::{TransportError, TryInfo};
+    /// use concord_api::{Middleware, Next};
+    /// use std::sync::atomic::{AtomicU64, Ordering};
+    ///
+    /// #[derive(Default)]
+    /// struct Failures(AtomicU64);
+    ///
+    /// impl Middleware for Failures {
+    ///     async fn handle(&self, request: concord_api::reqwest::Request, info: TryInfo, next: Next<'_>)
+    ///         -> Result<concord_api::reqwest::Response, TransportError>
+    ///     {
+    ///         next.send(request, info).await
+    ///     }
+    ///
+    ///     fn on_call_end(&self, end: &CallEnd<'_>) {
+    ///         if end.kind().is_some() {
+    ///             self.0.fetch_add(1, Ordering::Relaxed);
+    ///         }
+    ///     }
+    /// }
+    /// ```
+    fn on_call_end(&self, end: &CallEnd<'_>) {
+        let _ = end;
+    }
+}
+
+/// How a call ended, for [`Middleware::on_call_end`]. It holds names and numbers, no value.
+#[derive(Clone, Copy, Debug)]
+pub struct CallEnd<'a> {
+    pub(crate) endpoint: &'static str,
+    pub(crate) template: Option<&'static str>,
+    pub(crate) method: &'a http::Method,
+    pub(crate) status: Option<http::StatusCode>,
+    pub(crate) kind: Option<Kind>,
+    pub(crate) class: Option<Class>,
+    pub(crate) attempts: u32,
+    pub(crate) elapsed: std::time::Duration,
+}
+
+impl<'a> CallEnd<'a> {
+    /// Returns the name of the endpoint: `riot.matches.get`.
+    pub fn endpoint(&self) -> &'static str {
+        self.endpoint
+    }
+
+    /// Returns the path as the description writes it: `/repos/{owner}/{repo}`. See
+    /// [`TryInfo::path_template`].
+    pub fn path_template(&self) -> Option<&'static str> {
+        self.template
+    }
+
+    /// Returns the method of the request.
+    pub fn method(&self) -> &'a http::Method {
+        self.method
+    }
+
+    /// Returns the status of the last attempt, if a response arrived.
+    pub fn status(&self) -> Option<http::StatusCode> {
+        self.status
+    }
+
+    /// Returns the kind of the error, or `None` when the call returned its value. A raw send
+    /// returns its response whatever its status, so there a `500` has a status and no kind.
+    pub fn kind(&self) -> Option<Kind> {
+        self.kind
+    }
+
+    /// Returns the class of a network failure.
+    pub fn class(&self) -> Option<Class> {
+        self.class
+    }
+
+    /// Returns how many attempts the call made.
+    pub fn attempts(&self) -> u32 {
+        self.attempts
+    }
+
+    /// Returns how long the call took, its waits between attempts included.
+    pub fn elapsed(&self) -> std::time::Duration {
+        self.elapsed
+    }
 }
 
 type ResponseFuture<'a> =
@@ -125,6 +223,8 @@ type ResponseFuture<'a> =
 
 pub(crate) trait ErasedTransport: Send + Sync {
     fn send(&self, request: reqwest::Request, info: TryInfo) -> ResponseFuture<'_>;
+
+    fn redirects(&self) -> u32;
 }
 
 impl<T: Transport> ErasedTransport for T {
@@ -136,6 +236,10 @@ impl<T: Transport> ErasedTransport for T {
                 .map(|response| crate::transport::__response_at(response, url))
         })
     }
+
+    fn redirects(&self) -> u32 {
+        Transport::__redirects(self)
+    }
 }
 
 pub(crate) trait ErasedMiddleware: Send + Sync {
@@ -145,6 +249,8 @@ pub(crate) trait ErasedMiddleware: Send + Sync {
         info: TryInfo,
         next: Next<'a>,
     ) -> ResponseFuture<'a>;
+
+    fn on_call_end(&self, end: &CallEnd<'_>);
 }
 
 impl<M: Middleware> ErasedMiddleware for M {
@@ -156,6 +262,10 @@ impl<M: Middleware> ErasedMiddleware for M {
     ) -> ResponseFuture<'a> {
         Box::pin(Middleware::handle(self, request, info, next))
     }
+
+    fn on_call_end(&self, end: &CallEnd<'_>) {
+        Middleware::on_call_end(self, end);
+    }
 }
 
 /// The remaining middleware, in order, followed by the transport that actually sends the
@@ -164,7 +274,7 @@ impl<M: Middleware> ErasedMiddleware for M {
 /// It is a shared view: sending does not consume the chain, so a middleware layer can send
 /// again through the same remainder. Such a send is not an attempt, and the retry policy does
 /// not decide it: for another attempt after a `401`, with a new token, use the retry rule
-/// `concord::auth::after_401`. The idle timeout starts at the final middleware handoff,
+/// `concord_api::auth::after_401`. The idle timeout starts at the final middleware handoff,
 /// including validation of a repeatable body declared empty. Both deadlines are checked
 /// before that validated request reaches the transport.
 #[derive(Clone, Copy)]
@@ -192,19 +302,74 @@ impl<'a> Next<'a> {
         }
     }
 
+    /// The last step of the chain: one request, and those that follow its redirects when the
+    /// client, the call or `Http` asked for it. Each has an idle clock of its own.
     async fn send_transport(
         self,
+        mut request: reqwest::Request,
+        mut info: TryInfo,
+    ) -> Result<reqwest::Response, TransportError> {
+        // The clocks of the attempt that this send belongs to come first: a middleware may pass
+        // a `TryInfo` that has none, or those of another attempt. `send` bound the record.
+        let record = info.sends();
+        let bound = record.as_ref().and_then(|record| record.run());
+        let Some(run) = bound.or(info.run()).cloned() else {
+            return self.transport.send(request, info).await;
+        };
+        let own = self.transport.redirects();
+        // A chain made inside a transport (`Next::to`), whose redirects the outer one follows. In
+        // the engine's own chain, the mark can only come from a `TryInfo` of another send.
+        info.followed &= self.sends.is_none();
+        info.crossed &= self.sends.is_none();
+        let mut left = if info.followed {
+            0
+        } else {
+            run.redirects().unwrap_or(own)
+        };
+        // Otherwise a transport that wraps an `Http` leaves its redirects to that one.
+        info.followed |= run.redirects().is_some() || own > 0;
+        let mut followed = false;
+        // The redirect that sent us to another origin, until the transport accepts to go.
+        let mut left_from = None;
+        loop {
+            let sent = (left > 0).then(|| crate::redirect::Followed::new(&request));
+            let sending = self.send_request(&run, request, info.clone());
+            let response = match (sending.await, left_from.take()) {
+                (Ok(response), _) => response,
+                (Err(failure), Some(redirect)) if failure.is_stay() => return Ok(redirect),
+                (Err(failure), _) if followed => return Err(failure.after_a_response()),
+                (Err(failure), _) => return Err(failure),
+            };
+            match sent.and_then(|sent| sent.next(&response)) {
+                Some((next, crosses)) => {
+                    request = next;
+                    followed = true;
+                    info.crossed |= crosses;
+                    left_from = crosses.then_some(response);
+                    // `sent` is absent when none is left.
+                    left = left.saturating_sub(1);
+                    // A server answered: no later failure of this attempt can state that
+                    // nothing was sent, whatever the transport says of its own request.
+                    if let Some(record) = info.sends() {
+                        record.written();
+                    }
+                }
+                None => return Ok(response),
+            }
+        }
+    }
+
+    async fn send_request(
+        self,
+        run: &crate::__private::Run,
         mut request: reqwest::Request,
         info: TryInfo,
     ) -> Result<reqwest::Response, TransportError> {
         use futures_util::StreamExt;
         use std::task::Poll;
         use tokio::time::Instant;
-        let Some(run) = info.run().cloned() else {
-            return self.transport.send(request, info).await;
-        };
-        if run.expired() {
-            return Err(TransportError::clock(run.total_timeout()));
+        if let Some(clock) = run.over() {
+            return Err(TransportError::clock(clock));
         }
         let started = Instant::now();
         let progress = Arc::new(std::sync::Mutex::new(started));
@@ -251,8 +416,8 @@ impl<'a> Next<'a> {
                     }
                     *request.body_mut() = Some(bytes::Bytes::new().into());
                 }
-                if run.expired() {
-                    return Err(TransportError::clock(run.total_timeout()));
+                if let Some(clock) = run.over() {
+                    return Err(TransportError::clock(clock));
                 }
                 let last = *progress
                     .lock()

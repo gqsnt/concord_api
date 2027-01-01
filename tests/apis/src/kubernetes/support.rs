@@ -1,8 +1,8 @@
 use super::*;
-use concord::http::HeaderValue;
-use concord::read::{JsonLine, RecordFail, Step};
-use concord::transport::{TransportError, TryInfo};
-use concord::{reqwest, Base, Middleware, Next};
+use concord_api::http::HeaderValue;
+use concord_api::read::{JsonLine, RecordFail, Step};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{reqwest, Base, Middleware, Next};
 use serde::de::{DeserializeOwned, Deserializer};
 use serde::Deserialize;
 use std::time::Duration;
@@ -26,7 +26,7 @@ impl<T> List<T> {
     }
 }
 
-impl<T: Send> concord::page::IntoItems for List<T> {
+impl<T: Send> concord_api::page::IntoItems for List<T> {
     type Item = T;
     fn into_items(self) -> Vec<T> {
         self.items
@@ -50,14 +50,14 @@ pub enum Patch {
 }
 
 impl Patch {
-    pub fn to_body(&self) -> Result<concord::Body, serde_json::Error> {
+    pub fn to_body(&self) -> Result<concord_api::Body, serde_json::Error> {
         let (value, content_type) = match self {
             Patch::Json(v) => (v, "application/json-patch+json"),
             Patch::Merge(v) => (v, "application/merge-patch+json"),
             Patch::Strategic(v) => (v, "application/strategic-merge-patch+json"),
             Patch::Apply(v) => (v, "application/apply-patch+yaml"),
         };
-        Ok(concord::Body::new(
+        Ok(concord_api::Body::new(
             serde_json::to_string(value)?,
             content_type,
         ))
@@ -130,7 +130,7 @@ pub struct BookmarkMeta {
 /// the kubeconfig). A client certificate goes in the same closure: `.identity(…)`.
 pub fn connect(server: Base, ca_pem: &[u8]) -> Result<Kubernetes, BoxError> {
     let ca = reqwest::Certificate::from_pem(ca_pem)?;
-    let http = concord::Http::with(|builder| builder.add_root_certificate(ca))?;
+    let http = concord_api::Http::with(|builder| builder.add_root_certificate(ca))?;
     Ok(Kubernetes::new(server).with_transport(http))
 }
 

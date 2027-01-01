@@ -6,7 +6,7 @@ true of a whole branch rather than of one endpoint. A description keeps that sha
 fact is written once, at the level where it is true.
 
 ```rust
-use concord::{by_link, json, Json, Secret};
+use concord_api::{by_link, json, Json, Secret};
 # use serde::{Deserialize, Serialize};
 # #[derive(Deserialize)] pub struct Repository { pub full_name: String }
 # #[derive(Deserialize)] pub struct Issue { pub number: u64, pub title: String }
@@ -14,7 +14,7 @@ use concord::{by_link, json, Json, Secret};
 # #[derive(Clone, Copy, Serialize)] #[serde(rename_all = "lowercase")]
 # pub enum IssueState { Open, Closed, All }
 
-concord::api! {
+concord_api::api! {
     /// A small part of the GitHub REST API.
     pub client Github(user_agent: String, token?: Secret) {
         base "https://api.github.com";
@@ -56,12 +56,73 @@ assert_eq!(
 # }
 ```
 
+# One client in several files
+
+Keep the common base, authorization, reader and parts with the client. Add a module for
+each group of resources. Here the inline modules stand for `repos.rs` and `users.rs`.
+In `lib.rs`, replace the two module bodies with `pub mod repos;` and `pub mod users;`.
+
+```rust
+// lib.rs
+concord_api::api! {
+    pub client Github(token?: concord_api::Secret) {
+        base "https://api.github.com";
+        headers {
+            "user-agent" = "my-app";
+            "authorization" = "Bearer {token}";
+        }
+        read concord_api::Json;
+        part paging(page?: u32) { query { page; } }
+    }
+}
+
+pub mod repos {
+    // repos.rs
+    #[derive(serde::Deserialize)]
+    pub struct Issue { pub number: u64 }
+
+    crate::github::extend! {
+        scope repos(owner: String, name: String) {
+            path "repos/{owner}/{name}";
+            GET issues(..paging) -> Vec<Issue> { path "issues"; }
+        }
+    }
+}
+
+pub mod users {
+    // users.rs
+    #[derive(serde::Deserialize)]
+    pub struct User { pub login: String }
+
+    crate::github::extend! {
+        GET users(..paging) -> Vec<User> { path "users"; }
+    }
+}
+
+fn main() -> github::Result<()> {
+    let github = Github::new().token("example");
+    let issues = github.repos("me", "app").issues().page(2).request()?;
+    let users = github.users().page(3).request()?;
+    assert_eq!(issues.url().path(), "/repos/me/app/issues");
+    assert_eq!(users.url().query(), Some("page=3"));
+    assert_eq!(issues.headers()["authorization"], users.headers()["authorization"]);
+    Ok(())
+}
+```
+
+Both methods use the same middleware, transport and `github::Error`. A resource can define
+its own parts before its scopes and endpoints. Move a part into the client to share it.
+Qualify Rust names in shared expressions, or import them in every module that uses them.
+For a client in `client.rs`, re-export the type and module in `lib.rs` with
+`pub use client::{Github, github};`. See [the language reference](crate::api) for the
+alternative `in crate::client;` form.
+
 # The signature is for the caller, the block is for the wire
 
 Read only the lines that start with `client`, `scope` or an HTTP method and you have the whole
 interface a caller sees. The block under each line says where its inputs go in the request.
-Nothing about the wire leaks into a signature, and every input that a signature declares must be
-used, or the description does not compile.
+Concord checks that each input of a scope, endpoint or part is used. A visible client's own
+inputs can also be used by resource modules in other files.
 
 | In a signature | Means |
 |---|---|
@@ -103,13 +164,16 @@ A child cannot change what it inherits by accident: writing an inherited key aga
 GitHub serves a pull request as JSON or as a diff at the same URL, chosen by `accept`:
 
 ```rust
-use concord::{bytes::Bytes, Binary, Json};
+use concord_api::{bytes::Bytes, Binary, Json};
 # #[derive(serde::Deserialize)] pub struct Pull { pub title: String }
 
-concord::api! {
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
-        headers { "accept" = "application/vnd.github+json"; }
+        headers {
+            "user-agent" = "my-app";
+            "accept" = "application/vnd.github+json";
+        }
         read Json;
 
         scope pull(owner: String, repo: String, number: u64) {
@@ -140,12 +204,13 @@ statements that place them, and `..page` adds the group to an endpoint as if it 
 there.
 
 ```rust
-use concord::{by_link, Json};
+use concord_api::{by_link, Json};
 # #[derive(serde::Deserialize)] pub struct Item { pub id: u64 }
 
-concord::api! {
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
 
         part page(per_page?: u32, page?: u32) {
@@ -180,13 +245,16 @@ endpoint declares its own. Inherited segments of the path still apply; an inheri
 not follow until you say so:
 
 ```rust
-use concord::{Body, Json, Secret};
+use concord_api::{Body, Json, Secret};
 # #[derive(serde::Deserialize)] pub struct Asset { pub id: u64 }
 
-concord::api! {
+concord_api::api! {
     pub client Github(token: Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {token}"; }
+        headers {
+            "user-agent" = "my-app";
+            "authorization" = "Bearer {token}";
+        }
         read Json;
 
         scope release(owner: String, repo: String, id: u64) {
@@ -213,30 +281,37 @@ follow a change of `base`*. Write `remove "authorization";` when the other host 
 
 Placement is the language's job; everything else is an ordinary Rust expression. `Json`, `json`
 and `by_link` above are items you import, not keywords, and your own can take their place.
+An optional value reaches an expression as an `Option`, which is why `labels` above goes through
+`as_ref().map(…)`: when it was not set, the entry is left out.
+
 Values are written with `serde`, so an enum with `#[serde(rename_all = "lowercase")]` reads the
 same in a path, a query and a JSON body. A template such as `"Bearer {token}"` is left out
 entirely when it reads an optional input that was not set.
 
 ```rust
-# use concord::Json;
-concord::api! {
+# use concord_api::Json;
+# #[derive(serde::Deserialize)] pub struct Issue { pub number: u64 }
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
 
-        GET search(q: String, labels?: Vec<String>, kind?: String) -> Vec<u64> {
-            path "search/issues";
+        GET issues(owner: String, repo: String, state?: String, r#type?: String, labels?: Vec<String>)
+            -> Vec<Issue>
+        {
+            path "repos/{owner}/{repo}/issues";
             query {
-                q;                                                        // key and input agree
-                "type" = kind;                                            // the key is a Rust keyword
-                "labels" = labels.as_ref().map(|all| all.join(","));      // any expression
+                state;                                                // key and input agree
+                r#type;                                               // a Rust keyword: sent as `type`
+                "labels" = labels.as_ref().map(|all| all.join(","));  // any expression
             }
         }
     }
 }
 # fn main() -> github::Result<()> {
-# let call = Github::new().search("panic").labels(["bug", "ui"]);
-# assert_eq!(call.request()?.url().query(), Some("q=panic&labels=bug%2Cui"));
+# let call = Github::new().issues("me", "app").r#type("bug").labels(["crash", "ui"]);
+# assert_eq!(call.request()?.url().query(), Some("type=bug&labels=crash%2Cui"));
 # Ok(())
 # }
 ```
@@ -245,8 +320,17 @@ concord::api! {
 
 A description that compiles has no unused or unknown input, no placeholder that could be empty
 in a URL, no key set twice by accident, no secret that quietly reaches another host, no endpoint
-without a host, and no response type that its reader cannot produce. Mistakes are reported
-together, at your own tokens, with the line to write instead.
+without a host, and no response type that its reader cannot produce. Mistakes in the language are
+reported together, at your own tokens, with the line to write instead.
+
+Mistakes in your own Rust are found by `rustc`, after those. The two most common ones point at the
+type in the signature:
+
+- **An input type implements `Clone`**, because a call can be cloned and sent again.
+- **A type after `->` is one that the reader can produce**: `Deserialize` for `Json`.
+
+`cargo fmt` does not format the inside of an `api!` block. At most it shifts the indentation, so the
+layout of a description is yours to keep.
 
 It cannot know whether the API agrees with you. [Test a call](crate::guide::testing) against a
 recorded response, and look at [`request()`](crate::sample::library::Call::request) when in doubt.

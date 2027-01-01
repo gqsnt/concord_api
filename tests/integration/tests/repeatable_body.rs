@@ -1,6 +1,6 @@
 //! `Body::repeatable`: what is opened, when, what the body announces, and what an attempt reports.
-use concord::transport::{TransportError, TryInfo};
-use concord::{
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{
     bytes::Bytes,
     error::{Class, Kind},
     http, reqwest, Body, Middleware, Next, Retry, Transport,
@@ -23,7 +23,7 @@ use std::{
 use tokio::time::{sleep, Instant};
 type BoxError = Box<dyn Error + Send + Sync>;
 
-concord::api! {
+concord_api::api! {
     client Uploads {
         base "https://uploads.example.test";
         PUT put(data: Body, length?: u64) { headers { "content-length" = length; } body data; }
@@ -32,7 +32,7 @@ concord::api! {
         POST post(data: Body) { body data; }
         PUT forbidden(data: Body) { idempotent false; body data; }
         GET conditional(data: Body) { body data; }
-        GET page(data: Body) -> String { read concord::Text; body data; paginate |call, _| Some(call); }
+        GET page(data: Body) -> String { read concord_api::Text; body data; paginate |call, _| Some(call); }
     }
 }
 fn declared_body(data: &Body, builds: &Arc<AtomicUsize>) -> Body {
@@ -116,7 +116,7 @@ async fn wrapping_writer_and_description_keep_content_type_precedence() {
     let script = Script::new();
     script.answer(200).read_upload();
     script.answer(200).read_upload();
-    let body = concord::gzip(Body::new("abc", "text/plain; charset=utf-8")).unwrap();
+    let body = concord_api::gzip(Body::new("abc", "text/plain; charset=utf-8")).unwrap();
     assert_eq!(body.get_content_type(), Some("text/plain; charset=utf-8"));
     Uploads::new()
         .with_transport(script.clone())
@@ -200,7 +200,7 @@ async fn body_expressions_run_once_and_raw_and_conditional_sends_retain_the_plan
 #[tokio::test(start_paused = true)]
 async fn permission_gate_still_refuses_unmarked_post_and_explicit_false_put() {
     for false_put in [true, false] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.fail(TransportError::connect()).read_upload();
         script.answer(200).read_upload();
         let opens = Arc::default();
@@ -231,11 +231,11 @@ async fn permission_gate_still_refuses_unmarked_post_and_explicit_false_put() {
 }
 #[tokio::test(start_paused = true)]
 async fn multipart_reopens_its_parts_with_one_boundary_and_identical_bytes() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503).read_upload();
     script.answer(200).read_upload();
     let opens = Arc::default();
-    let multipart = concord::multipart()
+    let multipart = concord_api::multipart()
         .text("caption", "snapshot")
         .file(
             "file",
@@ -261,7 +261,7 @@ async fn multipart_reopens_its_parts_with_one_boundary_and_identical_bytes() {
     assert_eq!(counts(&script), [1, 2]);
     assert_eq!(opens.load(Ordering::SeqCst), 2);
     let once = Body::stream(chunks(&[b"once"], Arc::default()));
-    let multipart = concord::multipart()
+    let multipart = concord_api::multipart()
         .file("f", "f", "text/plain", once)
         .finish()
         .unwrap();
@@ -342,7 +342,7 @@ async fn half_sent_body_restarts_at_its_first_byte() {
 }
 #[tokio::test(start_paused = true)]
 async fn second_open_failure_is_other_with_original_cause_and_attempt_two() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503).read_upload();
     script.answer(200).read_upload();
     script.answer(200).read_upload();
@@ -389,7 +389,7 @@ impl Transport for Lies {
 #[tokio::test(start_paused = true)]
 async fn body_error_wins_over_connection_failure_or_success_reported_by_transport() {
     for reports_success in [false, true] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         if reports_success {
             script.answer(200);
         } else {
@@ -422,7 +422,7 @@ async fn body_error_wins_over_connection_failure_or_success_reported_by_transpor
 #[tokio::test(start_paused = true)]
 async fn short_long_boundary_and_edited_zero_lengths_fail_as_body_errors() {
     for length in [0, 3, 7] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(200).read_upload();
         let opens = Arc::default();
         let error = Uploads::new()
@@ -455,7 +455,7 @@ async fn short_long_boundary_and_edited_zero_lengths_fail_as_body_errors() {
 #[tokio::test(start_paused = true)]
 async fn edits_see_an_unreadable_placeholder_and_cannot_replace_or_remove_it() {
     for remove in [false, true] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(200).read_upload();
         let opens = Arc::default();
         let later = Arc::new(AtomicUsize::new(0));
@@ -464,7 +464,7 @@ async fn edits_see_an_unreadable_placeholder_and_cannot_replace_or_remove_it() {
             .with_transport(script.clone())
             .put(body(&opens))
             .edit_request(move |r| {
-                assert!(concord::sign::body_bytes(r).is_err());
+                assert!(concord_api::sign::body_bytes(r).is_err());
                 *r.body_mut() = if remove {
                     None
                 } else {
@@ -535,7 +535,7 @@ async fn request_and_consuming_exports_are_lazy_and_legacy_stream_inspection_sti
 }
 #[tokio::test(start_paused = true)]
 async fn same_repeatable_page_twice_is_a_mismatch_before_opening_the_second() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).read_upload().body("page");
     script.answer(200).read_upload().body("page");
     let opens = Arc::default();
@@ -597,7 +597,7 @@ async fn pending_open_uses_transport_idle_and_total_but_middleware_has_no_defaul
         assert_eq!(counts(&script), [1]);
         assert_eq!(opens.load(Ordering::SeqCst), 1);
     }
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     let opens = Arc::default();
     let api = Uploads::new()
@@ -654,7 +654,7 @@ async fn drop_before_poll_between_attempts_and_during_open_stream_stops_work() {
     drop(Uploads::new().put(body(&opens)));
     drop(Uploads::new().put(body(&opens)).send());
     assert_eq!(opens.load(Ordering::SeqCst), 0);
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503).read_upload().header("retry-after", "10");
     script.answer(200).read_upload();
     let api = Uploads::new().with_transport(script.clone());
@@ -687,7 +687,7 @@ async fn drop_before_poll_between_attempts_and_during_open_stream_stops_work() {
 }
 #[tokio::test(start_paused = true)]
 async fn limit_does_not_open_waiters_and_releases_raw_refusal_before_retry() {
-    use concord::limit::Limit;
+    use concord_api::limit::Limit;
     let script = Script::new();
     script
         .answer(503)
@@ -740,8 +740,8 @@ async fn limit_does_not_open_waiters_and_releases_raw_refusal_before_retry() {
 }
 #[tokio::test(start_paused = true)]
 async fn unsigned_signer_signs_the_actual_stream_on_each_attempt() {
-    use concord::sign::{CanonicalPath, Credentials, SigV4};
-    let base: concord::Base = "https://uploads.example.test".parse().unwrap();
+    use concord_api::sign::{CanonicalPath, Credentials, SigV4};
+    let base: concord_api::Base = "https://uploads.example.test".parse().unwrap();
     let signer = SigV4::new(
         &base,
         Credentials::new("access", "secret"),
@@ -911,7 +911,7 @@ async fn transfer_and_header_edits_preserve_the_same_plan() {
         })
         .with_retry(Retry::standard());
     let url = "https://uploads.example.test/returned?part=1";
-    let call = concord::transfer::at(call, url).unwrap();
+    let call = concord_api::transfer::at(call, url).unwrap();
     assert_eq!(opens.load(Ordering::SeqCst), 0);
     assert_eq!(edits.load(Ordering::SeqCst), 0);
     call.await.unwrap();
@@ -927,7 +927,7 @@ async fn transfer_and_header_edits_preserve_the_same_plan() {
 async fn malformed_and_conflicting_final_lengths_fail_before_opening() {
     for length in ["", "invalid", "18446744073709551616", "6,6"] {
         let opens = Arc::default();
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(200).read_upload();
         let error = Uploads::new()
             .with_transport(script.clone())
@@ -960,7 +960,7 @@ async fn malformed_and_conflicting_final_lengths_fail_before_opening() {
 #[tokio::test(start_paused = true)]
 async fn edit_wrapping_the_placeholder_is_rejected_even_when_it_retains_it() {
     let opens = Arc::default();
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).read_upload();
     let error = Uploads::new()
         .with_transport(script.clone())
@@ -1041,7 +1041,7 @@ async fn drop_also_cancels_unopened_input_retained_by_a_mapping_callback() {
     assert_eq!(counts(&script), [1]);
 }
 
-concord::api! {
+concord_api::api! {
     client CleanupChecks {
         base "https://cleanup.example.test";
         GET empty() {}
@@ -1071,7 +1071,7 @@ async fn ordinary_attempt_releases_limit_before_rules(kind: u8) {
         .answer(200)
         .body("permit stays with this unread body");
     script.answer(200);
-    let limit = concord::limit::Limit::new().max_in_flight(1);
+    let limit = concord_api::limit::Limit::new().max_in_flight(1);
     let peer = CleanupChecks::new()
         .with_transport(script.clone())
         .with_middleware(limit.clone())
@@ -1135,7 +1135,7 @@ async fn one_shot_attempt_drops_its_limit_permit_without_consulting_retry_rules(
     ordinary_attempt_releases_limit_before_rules(2).await;
 }
 
-struct PollInputOnDrop(Option<concord::body::BodyStream>);
+struct PollInputOnDrop(Option<concord_api::body::BodyStream>);
 impl Stream for PollInputOnDrop {
     type Item = Result<Bytes, BoxError>;
     fn poll_next(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Self::Item>> {
@@ -1174,7 +1174,7 @@ async fn cancellation_is_marked_before_a_destructor_polls_saved_input() {
 }
 #[tokio::test(start_paused = true)]
 async fn zero_length_is_checked_before_an_unreading_transport() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     let opens = Arc::default();
     let error = Uploads::new()
@@ -1281,7 +1281,7 @@ async fn completion_waits_for_an_in_progress_upload_poll_and_keeps_its_error() {
 }
 #[tokio::test(start_paused = true)]
 async fn a_forwarding_placeholder_wrapper_still_sends_the_declared_repeatable_body() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).read_upload();
     let opens = Arc::default();
     Uploads::new()
@@ -1313,12 +1313,12 @@ async fn a_forwarding_placeholder_wrapper_still_sends_the_declared_repeatable_bo
     assert_eq!(opens.load(Ordering::SeqCst), 1);
     assert_eq!(script.unused(), 1);
 }
-concord::api! {
+concord_api::api! {
     client DistinctPages {
         base "https://pages.example.test";
         GET next(opens: Arc<AtomicUsize>) -> String {
             body new_page_source(opens);
-            read concord::Text;
+            read concord_api::Text;
             paginate |call, _| Some(call);
         }
     }
@@ -1347,7 +1347,7 @@ async fn failed_upload_releases_its_limit_permit_before_the_retry_wait() {
     let script = Script::new();
     script.never().read_upload();
     script.answer(200);
-    let limit = concord::limit::Limit::new().max_in_flight(1);
+    let limit = concord_api::limit::Limit::new().max_in_flight(1);
     let peer = CleanupChecks::new()
         .with_transport(script.clone())
         .with_middleware(limit.clone())
@@ -1386,25 +1386,25 @@ async fn failed_upload_releases_its_limit_permit_before_the_retry_wait() {
 fn swap_body<C, A, F>(
     alternate: A,
     file: F,
-) -> impl Fn(C, &concord::Answer<C::Value>) -> Option<C> + Send + 'static
+) -> impl Fn(C, &concord_api::Answer<C::Value>) -> Option<C> + Send + 'static
 where
-    C: concord::page::Call,
-    A: concord::page::Slot<C, Value = Body>,
-    F: concord::page::Slot<C, Value = Body>,
+    C: concord_api::page::Call,
+    A: concord_api::page::Slot<C, Value = Body>,
+    F: concord_api::page::Slot<C, Value = Body>,
 {
     move |call, _| {
         let body = alternate.get(&call)?.clone();
         Some(file.set(call, body))
     }
 }
-concord::api! {
+concord_api::api! {
     client BodyCases {
         base "https://body-cases.example.test";
         PUT send(data: Body, length?: u64) { headers { "content-length" = length; } body data; }
         PUT typed(data: Body) { headers { "content-type" = "description/type"; } body data; }
         GET swapping(alternate: Body, file?: Body) -> String {
             body file.clone().unwrap_or_else(|| alternate.clone());
-            read concord::Text;
+            read concord_api::Text;
             paginate swap_body(alternate, file);
         }
     }
@@ -1577,9 +1577,9 @@ async fn mixed_and_related_multipart_repeat_with_one_boundary_and_identical_byte
         let opens = Arc::default();
         let parts = [(mime_headers(), body(&opens))];
         let source = if related {
-            concord::multipart_related(parts)
+            concord_api::multipart_related(parts)
         } else {
-            concord::multipart_mixed(parts)
+            concord_api::multipart_mixed(parts)
         }
         .unwrap();
         let label = source.get_content_type().unwrap().to_owned();
@@ -1606,14 +1606,14 @@ async fn mixed_and_related_multipart_repeat_with_one_boundary_and_identical_byte
         let once = Body::stream(chunks(&[b"once"], Arc::default()));
         let parts = [(mime_headers(), once.clone())];
         let error = if related {
-            concord::multipart_related(parts)
+            concord_api::multipart_related(parts)
         } else {
-            concord::multipart_mixed(parts)
+            concord_api::multipart_mixed(parts)
         }
         .unwrap_err();
         assert!(matches!(
             error,
-            concord::MimeWriteError::Stream { part: 1, .. }
+            concord_api::MimeWriteError::Stream { part: 1, .. }
         ));
         assert!(once.into_stream().is_ok());
     }
@@ -1637,9 +1637,9 @@ async fn repeatable_mime_parts_check_the_fixed_boundary_on_each_opening() {
         });
         let parts = [(mime_headers(), source)];
         let body = if related {
-            concord::multipart_related(parts)
+            concord_api::multipart_related(parts)
         } else {
-            concord::multipart_mixed(parts)
+            concord_api::multipart_mixed(parts)
         }
         .unwrap();
         let error = BodyCases::new()
@@ -1722,7 +1722,7 @@ async fn a_public_mapping_writer_runs_once_per_opening_and_length_counts_its_fra
         mapped.fetch_add(1, Ordering::SeqCst);
         struct Framed {
             prefix: bool,
-            input: concord::body::BodyStream,
+            input: concord_api::body::BodyStream,
             end: bool,
         }
         impl Stream for Framed {
@@ -1772,7 +1772,7 @@ async fn a_public_mapping_writer_runs_once_per_opening_and_length_counts_its_fra
 #[tokio::test(start_paused = true)]
 async fn zero_length_opening_is_after_limit_admission_and_inside_transport_clocks() {
     for total in [None, Some(2)] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(200);
         let opens = Arc::default();
         let call = BodyCases::new()
@@ -1798,10 +1798,10 @@ async fn zero_length_opening_is_after_limit_admission_and_inside_transport_clock
         assert!(script.requests().is_empty());
         assert_eq!(opens.load(Ordering::SeqCst), 1);
     }
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.never();
     script.answer(200);
-    let limit = concord::limit::Limit::new().max_in_flight(1);
+    let limit = concord_api::limit::Limit::new().max_in_flight(1);
     let mut first = Box::pin(
         CleanupChecks::new()
             .with_transport(script.clone())
@@ -1856,7 +1856,7 @@ async fn an_empty_zero_length_source_is_checked_before_one_unreading_transport_h
 
 #[tokio::test(start_paused = true)]
 async fn zero_length_opening_ready_at_the_total_deadline_never_reaches_transport() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     let opens = Arc::new(AtomicUsize::new(0));
     let opened = opens.clone();
@@ -1888,7 +1888,7 @@ async fn zero_length_opening_ready_at_the_total_deadline_never_reaches_transport
 
 #[tokio::test(start_paused = true)]
 async fn zero_length_opening_ready_at_the_idle_deadline_never_reaches_transport() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     let opens = Arc::new(AtomicUsize::new(0));
     let opened = opens.clone();
@@ -2004,7 +2004,7 @@ async fn a_body_failure_of_the_core_and_one_of_the_author_can_be_told_apart() {
     assert_eq!(counts(&script), [1, 1, 1, 1]);
 }
 
-type SavedBodyStream = Arc<Mutex<Option<concord::body::BodyStream>>>;
+type SavedBodyStream = Arc<Mutex<Option<concord_api::body::BodyStream>>>;
 struct PollSavedInputOnCleanup(SavedBodyStream);
 impl Drop for PollSavedInputOnCleanup {
     fn drop(&mut self) {
@@ -2081,7 +2081,7 @@ async fn outer_cancellation_precedes_cleanup_when_the_root_body_is_retained_else
 }
 #[tokio::test(start_paused = true)]
 async fn reading_and_restoring_the_placeholder_still_fails_before_any_attempt() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).read_upload();
     let opens = Arc::default();
     let error = BodyCases::new()
@@ -2105,7 +2105,7 @@ async fn reading_and_restoring_the_placeholder_still_fails_before_any_attempt() 
 #[tokio::test(start_paused = true)]
 async fn mime_framing_is_exact_and_second_open_failure_stops_before_trailers_and_later_parts() {
     for related in [false, true] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(503).read_upload();
         script.answer(200).read_upload();
         script.answer(200).read_upload();
@@ -2124,9 +2124,9 @@ async fn mime_framing_is_exact_and_second_open_failure_stops_before_trailers_and
         });
         let parts = [(mime_headers(), part), (mime_headers(), body(&later))];
         let mime = if related {
-            concord::multipart_related(parts)
+            concord_api::multipart_related(parts)
         } else {
-            concord::multipart_mixed(parts)
+            concord_api::multipart_mixed(parts)
         }
         .unwrap();
         let label = mime.get_content_type().unwrap().to_owned();
@@ -2176,7 +2176,7 @@ async fn a_boundary_inside_a_stream_part_fails_the_attempt() {
             }
         });
         let data = if mode == 0 {
-            concord::multipart()
+            concord_api::multipart()
                 .file("file", "data", "text/plain", part)
                 .finish()
                 .unwrap()
@@ -2184,9 +2184,9 @@ async fn a_boundary_inside_a_stream_part_fails_the_attempt() {
             let mut headers = http::HeaderMap::new();
             headers.insert("content-type", http::HeaderValue::from_static("text/plain"));
             if mode == 1 {
-                concord::multipart_mixed([(headers, part)])
+                concord_api::multipart_mixed([(headers, part)])
             } else {
-                concord::multipart_related([(headers, part)])
+                concord_api::multipart_related([(headers, part)])
             }
             .unwrap()
         };
@@ -2225,7 +2225,7 @@ async fn a_boundary_inside_a_stream_part_fails_the_attempt() {
 }
 
 async fn same_page_after_regrouping(first: Body, next: Body, opens: &AtomicUsize, wire: &[u8]) {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).read_upload().body("one");
     script.answer(200).read_upload().body("duplicate");
     let mut pages = BodyCases::new()
@@ -2305,7 +2305,7 @@ async fn distinct_maps_of_the_same_source_are_distinct_pages() {
             input
         })
     };
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).read_upload().body("one");
     script.answer(200).read_upload().body("two");
     script.answer(200).read_upload().body("duplicate");
@@ -2350,7 +2350,7 @@ async fn flattening_preserves_byte_values_and_source_order() {
                 b"babcdef".as_slice(),
             )
         };
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(200).read_upload().body("one");
         script.answer(200).read_upload().body("two");
         script.answer(200).read_upload().body("duplicate");

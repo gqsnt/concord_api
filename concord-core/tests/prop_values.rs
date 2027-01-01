@@ -386,13 +386,21 @@ fn depth_child() {
     }
 }
 fn probe(depth: usize) -> bool {
-    std::process::Command::new("bash")
-        .args(["-c", "ulimit -c 0\nexec \"$@\"", "props-depth"])
-        .arg(std::env::current_exe().unwrap())
-        .args(["--exact", "depth_child", "--nocapture"])
+    let exe = std::env::current_exe().unwrap();
+    #[cfg(unix)]
+    let mut cmd = {
+        let mut c = std::process::Command::new("bash");
+        c.args(["-c", "ulimit -c 0\nexec \"$@\"", "props-depth"])
+            .arg(&exe);
+        c
+    };
+    #[cfg(not(unix))]
+    let mut cmd = std::process::Command::new(&exe);
+
+    cmd.args(["--exact", "depth_child", "--nocapture"])
         .env("CONCORD_PROP_DEPTH", depth.to_string())
         .env("RUST_BACKTRACE", "0")
-        .current_dir(std::env::current_exe().unwrap().parent().unwrap())
+        .current_dir(exe.parent().unwrap())
         .output()
         .unwrap()
         .status

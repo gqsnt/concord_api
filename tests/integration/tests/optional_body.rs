@@ -1,17 +1,17 @@
 //! Building, sending and repeating a call whose whole body is optional.
 mod common;
 
-use concord::body::{Entries, IntoBody};
-use concord::error::Kind;
-use concord::http::header::CONTENT_TYPE;
-use concord::sign::{body_bytes, CanonicalPath, Credentials, SigV4};
-use concord::transport::{TransportError, TryInfo};
-use concord::{reqwest, Body, Middleware, Next, Retry};
+use concord_api::body::{Entries, IntoBody};
+use concord_api::error::Kind;
+use concord_api::http::header::CONTENT_TYPE;
+use concord_api::sign::{body_bytes, CanonicalPath, Credentials, SigV4};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{reqwest, Body, Middleware, Next, Retry};
 use concord_testkit::Script;
 use sha2::{Digest, Sha256};
 use std::{any::Any, borrow::Borrow as _, error::Error as _, io, sync::Arc};
 
-concord::api! {
+concord_api::api! {
     client Payloads {
         base "https://payloads.test";
 
@@ -23,7 +23,7 @@ concord::api! {
         }
         PUT xml() { body empty_xml { "version" = 1; } }
         PUT optional_json(value?: Option<u32>) {
-            body value.as_ref().map(concord::json).transpose();
+            body value.as_ref().map(concord_api::json).transpose();
         }
         PUT broken() { body broken_writer(); }
         PUT broken_header() {
@@ -38,7 +38,7 @@ concord::api! {
         }
         POST page(payload?: Body) -> Vec<u32> {
             body payload.as_ref();
-            read concord::Json;
+            read concord_api::Json;
             paginate |call: payloads::Call<payloads::Page>, _| Some(call.payload(Body::from("")));
         }
     }
@@ -255,7 +255,7 @@ async fn bodyless_put_retries_without_a_body_or_content_type() {
 
 #[tokio::test(start_paused = true)]
 async fn unmarked_bodyless_post_does_not_retry() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503);
     script.answer(204);
     let error = payloads(&script)
@@ -282,7 +282,7 @@ async fn present_optional_bodies_keep_their_replay_rules() {
         (repeatable, 2),
         (common::stream("payload"), 1),
     ] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(503).read_upload();
         script.answer(204).read_upload();
         let result = payloads(&script)

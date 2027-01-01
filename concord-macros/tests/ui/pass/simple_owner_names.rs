@@ -11,12 +11,12 @@ fn view_width<T>(_: T) -> usize {
     std::mem::size_of::<T>()
 }
 
-fn pick<T>(owner: T) -> concord::Json {
+fn pick<T>(owner: T) -> concord_api::Json {
     assert_eq!(view_width(owner), std::mem::size_of::<&u8>());
-    concord::Json
+    concord_api::Json
 }
 
-concord::api! {
+concord_api::api! {
     client Service(key: u8) {
         base "https://example.invalid";
         query { key; }
@@ -24,25 +24,25 @@ concord::api! {
         scope zone(id: u16) {
             path "{id}";
             POST scoped() -> usize {
-                body concord::json(view_width(r#zone));
+                body concord_api::json(view_width(r#zone));
                 read pick(zone);
                 status { 201 => view_width(zone) }
             }
             POST root() -> usize {
-                body concord::json((view_width)((((client)))));
+                body concord_api::json((view_width)((((client)))));
                 read pick(r#client);
                 status { 201 => view_width(client) }
             }
             POST plain(value: usize) -> usize {
-                body concord::json(value);
-                read concord::Json;
+                body concord_api::json(value);
+                read concord_api::Json;
                 status { 201 => 42 }
             }
         }
     }
 }
 
-fn assert_body(request: concord::reqwest::Request, expected: usize) {
+fn assert_body(request: concord_api::reqwest::Request, expected: usize) {
     assert_eq!(
         request.body().unwrap().as_bytes().unwrap(),
         expected.to_string().as_bytes()
@@ -60,7 +60,7 @@ async fn main() {
     assert_eq!(
         calls
             .scoped()
-            .read_response(concord::reply(200, "22"))
+            .read_response(concord_api::reply(200, "22"))
             .await
             .unwrap(),
         22
@@ -68,7 +68,7 @@ async fn main() {
     assert_eq!(
         calls
             .root()
-            .read_response(concord::reply(200, "23"))
+            .read_response(concord_api::reply(200, "23"))
             .await
             .unwrap(),
         23
@@ -76,7 +76,7 @@ async fn main() {
     assert_eq!(
         calls
             .plain(13usize)
-            .read_response(concord::reply(200, "24"))
+            .read_response(concord_api::reply(200, "24"))
             .await
             .unwrap(),
         24
@@ -85,7 +85,7 @@ async fn main() {
     assert_eq!(
         calls
             .scoped()
-            .read_response(concord::reply(201, ""))
+            .read_response(concord_api::reply(201, ""))
             .await
             .unwrap(),
         width
@@ -93,7 +93,7 @@ async fn main() {
     assert_eq!(
         calls
             .root()
-            .read_response(concord::reply(201, ""))
+            .read_response(concord_api::reply(201, ""))
             .await
             .unwrap(),
         width
@@ -101,7 +101,7 @@ async fn main() {
     assert_eq!(
         calls
             .plain(13usize)
-            .read_response(concord::reply(201, ""))
+            .read_response(concord_api::reply(201, ""))
             .await
             .unwrap(),
         42

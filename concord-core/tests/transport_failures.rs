@@ -116,7 +116,7 @@ async fn assert_failure(error: reqwest::Error, message: &str, stream: Option<io:
     assert!(error.is_request());
     let failure = TransportError::from(error);
     assert_eq!(failure.class(), Class::Other);
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.fail(failure);
     script.answer(200); // A replayable GET must still stop, even with a spare success.
     let core = Core::<()>::default()

@@ -1,15 +1,15 @@
 error: a part cannot contain `path`
        label: `path` is declared on the client, a scope, or an endpoint
        help: move `path` to the node that needs it, and combine it with any `path` already there
- --> tests/ui/rustc/expressions/path_part.rs:1:83
+ --> tests/ui/rustc/expressions/path_part.rs:1:87
   |
-1 | concord::api! { client Leak { base "https://path.test"; part tagged(tag:String) { path "{route}/{tag}"; } scope matches(route:String)...
-  |                                                                                   ^^^^
+1 | concord_api::api! { client Leak { base "https://path.test"; part tagged(tag:String) { path "{route}/{tag}"; } scope matches(route:Str...
+  |                                                                                       ^^^^
 
 error: unknown input `route`
        label: no input with this name
        help: correct this reference to use a part input or client input, or move the placement to the scope or endpoint that owns the input; remove any unnecessary part declaration or reference
- --> tests/ui/rustc/expressions/path_part.rs:1:88
+ --> tests/ui/rustc/expressions/path_part.rs:1:92
   |
-1 | concord::api! { client Leak { base "https://path.test"; part tagged(tag:String) { path "{route}/{tag}"; } scope matches(route:String)...
-  |                                                                                        ^^^^^^^^^^^^^^^
+1 | concord_api::api! { client Leak { base "https://path.test"; part tagged(tag:String) { path "{route}/{tag}"; } scope matches(route:Str...
+  |                                                                                            ^^^^^^^^^^^^^^^

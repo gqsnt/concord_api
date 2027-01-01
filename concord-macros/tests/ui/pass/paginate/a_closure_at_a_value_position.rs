@@ -1,7 +1,7 @@
 //! A closure where the value comes from keeps the inferred path.
 #![allow(unused, unreachable_code, unused_braces, unused_parens, unused_labels, clippy::all)]
-use concord::page::{Call, IntoItems, Pager, Paging};
-use concord::{by_cursor, by_link, Answer, Fail, Json};
+use concord_api::page::{Call, IntoItems, Pager, Paging};
+use concord_api::{by_cursor, by_link, Answer, Fail, Json};
 
 #[derive(serde::Deserialize)]
 pub struct Page {
@@ -31,8 +31,8 @@ impl<C: Call> Pager<C> for Stop {
 }
 
 mod mine {
-    use concord::page::Call;
-    use concord::Answer;
+    use concord_api::page::Call;
+    use concord_api::Answer;
     /// A function of the author's with the name of a shipped pager, which returns a closure.
     pub fn by_link<C: Call>() -> impl FnMut(C, &Answer<C::Value>) -> Option<C> + Send + 'static {
         |_, _| None
@@ -41,12 +41,12 @@ mod mine {
 
 macro_rules! link_pager {
     () => {
-        ::concord::by_link()
+        ::concord_api::by_link()
     };
 }
 macro_rules! by_link {
     () => {
-        ::concord::by_link()
+        ::concord_api::by_link()
     };
 }
 macro_rules! yes {
@@ -55,7 +55,7 @@ macro_rules! yes {
     };
 }
 
-concord::api! {
+concord_api::api! {
     pub client Forms {
         base "https://forms.test";
         read Json;

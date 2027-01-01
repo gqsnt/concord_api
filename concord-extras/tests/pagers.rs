@@ -1,6 +1,6 @@
 //! The shipped pagers.
 
-use concord::{Error, Json};
+use concord_api::{Error, Json};
 use concord_extras::page::{by_cursor, by_link, by_next_url, by_offset};
 use concord_testkit::Script;
 use futures_util::TryStreamExt;
@@ -12,7 +12,7 @@ struct Page {
     next: Option<String>,
 }
 
-concord::api! {
+concord_api::api! {
     client Catalog {
         base "https://catalog.test";
         read Json;

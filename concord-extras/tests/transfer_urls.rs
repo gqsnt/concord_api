@@ -1,16 +1,16 @@
 //! Returned transfer URLs.
 
-use concord::error::Kind;
-use concord::http::{HeaderMap, HeaderValue, Method};
-use concord::Body;
+use concord_api::error::Kind;
+use concord_api::http::{HeaderMap, HeaderValue, Method};
+use concord_api::Body;
 use concord_extras::transfer::{at, TransferError};
 use concord_testkit::Script;
 use std::error::Error;
 
-concord::api! {
+concord_api::api! {
     client Uploads {
         base "https://uploads.test";
-        PUT upload(payload: Body) -> String { body payload; read concord::Text; }
+        PUT upload(payload: Body) -> String { body payload; read concord_api::Text; }
     }
 }
 
@@ -18,7 +18,7 @@ const PAYLOAD: &[u8] = b"\x00upload\xff";
 const CONTENT_TYPE: &str = "application/octet-stream";
 
 async fn assert_origin_rejected(url: &str) -> Result<(), Box<dyn Error>> {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).body("unexpected upload");
     let uploads = Uploads::new().with_transport(script.clone());
 
@@ -44,7 +44,7 @@ async fn rejects_cross_origin_host() -> Result<(), Box<dyn Error>> {
 
 #[test]
 fn rejects_embedded_userinfo() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).body("unexpected upload");
     let uploads = Uploads::new().with_transport(script.clone());
 

@@ -1,7 +1,7 @@
-concord::api! {
+concord_api::api! {
     pub client Three {
         base "https://three.test";
-        read concord::Json;
+        read concord_api::Json;
         GET first() -> u32;
         GET refused() { path "{missing}"; }
         GET last() -> u32;

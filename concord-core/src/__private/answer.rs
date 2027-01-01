@@ -15,6 +15,16 @@ pub fn answer_head(response: &reqwest::Response) -> (reqwest::Url, http::StatusC
     )
 }
 
+/// What a reader is told of a response that the caller obtained: no run and zero attempts.
+pub fn read_info(endpoint: &'static str, method: &'static str) -> TryInfo {
+    let info = TryInfo::new(endpoint, 0);
+    if method == "HEAD" {
+        info.__for_method(&http::Method::HEAD)
+    } else {
+        info
+    }
+}
+
 /// Finish a successful response using the evidence captured before reading it.
 pub fn frame_answer<T, P>(
     url: reqwest::Url,
@@ -208,19 +218,30 @@ where
             );
         }
         let (status, headers, body, kept) = evidence(incoming, KnownKind::Refused).await;
+        let mut failure = None;
         let decoded = if kept == Kept::Complete {
             let mut response = http::Response::new(body.clone());
             *response.status_mut() = status;
             *response.headers_mut() = headers.as_map().clone();
-            problem
+            match problem
                 .read(Incoming::new(response.into()).with_info(info))
                 .await
-                .ok()
+            {
+                Ok(problem) => Some(problem),
+                Err(error) => {
+                    failure = error.into_problem_failure(&headers);
+                    None
+                }
+            }
         } else {
             None
         };
-        Error::refused(info.endpoint(), info.number(), status, headers, decoded)
-            .with_body(&body, kept)
+        let error = Error::refused(info.endpoint(), info.number(), status, headers, decoded)
+            .with_body(&body, kept);
+        match failure {
+            Some((failure, details)) => error.with_problem_error(failure, details),
+            None => error,
+        }
     }
 }
 

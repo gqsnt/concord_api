@@ -2,9 +2,10 @@
 use super::Prepared;
 use super::{Call, RequestSecrets};
 use crate::answer::Answer;
-use crate::error::{BuildFailure, Error, MismatchFailure};
-use crate::page::{IntoNext, PageSource, Pager, Pages};
+use crate::error::{BuildFailure, Clock, Error, MismatchFailure};
+use crate::page::{IntoNext, Limits, PageInfo, PageSource, Pager, Pages};
 use crate::{Headers, Sending};
+use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{
@@ -38,6 +39,11 @@ where
         pager,
         origin: None,
         last: None,
+        earlier: VecDeque::new(),
+        count: 0,
+        secret_place: false,
+        limits: Limits::default(),
+        deadline: None,
     })
 }
 
@@ -118,7 +124,53 @@ struct Sent {
     // means different, without inspecting or consuming any of its bytes.
     request: Option<reqwest::Request>,
     body: Option<crate::Body>,
+    url: reqwest::Url,
     secrets: RequestSecrets,
+}
+
+/// How many requests before the last one are kept, to notice a list that turns in a circle.
+const HISTORY: usize = 32;
+/// An older request with a longer body is not kept: the history must stay small.
+const HISTORY_BODY: usize = 64 * crate::KIB;
+
+impl Sent {
+    /// Whether both are the same request, leaving out what secrets wrote.
+    fn same(&self, other: &Sent) -> bool {
+        let (Some(left), Some(right)) = (&self.request, &other.request) else {
+            return false;
+        };
+        let query: Vec<_> = self
+            .secrets
+            .query
+            .iter()
+            .chain(&other.secrets.query)
+            .copied()
+            .collect();
+        let same_body = match (&self.body, &other.body) {
+            (Some(left), Some(right)) => left.same_sources(right),
+            (None, None) => true,
+            _ => false,
+        };
+        same_body
+            && same_page_request(
+                left,
+                right,
+                &query,
+                &[],
+                self.secrets.url.as_ref(),
+                other.secrets.url.as_ref(),
+            )
+    }
+
+    fn is_small(&self) -> bool {
+        self.body.is_none()
+            && self.request.as_ref().is_some_and(|request| {
+                request.body().is_none_or(|body| {
+                    body.as_bytes()
+                        .is_some_and(|bytes| bytes.len() <= HISTORY_BODY)
+                })
+            })
+    }
 }
 
 struct Last {
@@ -150,6 +202,43 @@ struct Machine<C: Call, F> {
     pager: F,
     origin: Option<reqwest::Url>,
     last: Option<Last>,
+    // The requests before the last one, oldest first; at most `HISTORY`.
+    earlier: VecDeque<Sent>,
+    count: u32,
+    // A page so far had a secret in its host or path, or may have had: a relative link keeps
+    // it, whatever call the pager makes of that link.
+    secret_place: bool,
+    limits: Limits,
+    // Of `limits.timeout`, from the first request on.
+    deadline: Option<Pin<Box<tokio::time::Sleep>>>,
+}
+
+impl<C: Call, F> Machine<C, F> {
+    /// The error of a pager's next call, said of the page that asked for it.
+    fn stopped(
+        &self,
+        endpoint: &'static str,
+        failure: MismatchFailure,
+    ) -> Option<Error<C::Problem>> {
+        self.last.as_ref().map(|last| {
+            Error::mismatch(
+                endpoint,
+                last.tries,
+                last.status,
+                last.headers.clone(),
+                failure,
+            )
+        })
+    }
+
+    /// Whether the whole list ran out of time. Wakes the task when it does.
+    fn late(&mut self, cx: &mut Context<'_>) -> bool {
+        self.deadline.as_mut().is_some_and(|deadline| {
+            // The timer rounds up to its next tick: the clock itself decides.
+            deadline.deadline() <= tokio::time::Instant::now()
+                || deadline.as_mut().poll(cx).is_ready()
+        })
+    }
 }
 
 impl<C, F, N> PageSource<C::Value, C::Problem> for Machine<C, F>
@@ -158,13 +247,39 @@ where
     F: FnMut(C, &Answer<C::Value>) -> N + Send,
     N: IntoNext<C>,
 {
+    fn limits(&mut self) -> Option<&mut Limits> {
+        Some(&mut self.limits)
+    }
+
+    fn next_url(&self) -> Option<reqwest::Url> {
+        if self.secret_place {
+            return None;
+        }
+        match &self.state {
+            State::Ready(call) => match &self.limits.links_from {
+                Some(base) => call.clone().links_from(base.clone()).public_url(),
+                None => call.public_url(),
+            },
+            _ => None,
+        }
+    }
+
+    fn last_page(&self) -> Option<PageInfo> {
+        self.last
+            .as_ref()
+            .map(|last| PageInfo::new(self.count, last.status, last.headers.clone()))
+    }
+
     fn poll_page(
         &mut self,
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<C::Value, Error<C::Problem>>>> {
         loop {
             match std::mem::replace(&mut self.state, State::Over) {
-                State::Ready(call) => {
+                State::Ready(mut call) => {
+                    if let Some(base) = &self.limits.links_from {
+                        call = call.links_from(base.clone());
+                    }
                     let mut prepared = match call.clone().prepare() {
                         Ok(prepared) => prepared,
                         Err(error) => {
@@ -188,46 +303,40 @@ where
                         .get_or_insert_with(|| prepared.request.url().clone());
                     let (request, body) = prepared.request.comparison();
                     let sent = Sent {
+                        url: prepared.request.url().clone(),
                         request,
                         body,
                         secrets: prepared.secrets.clone(),
                     };
-                    if let Some(last) = &self.last {
-                        if let (Some(left), Some(right)) = (&last.sent.request, &sent.request) {
-                            let query: Vec<_> = last
-                                .sent
-                                .secrets
-                                .query
-                                .iter()
-                                .chain(&sent.secrets.query)
-                                .copied()
-                                .collect();
-                            let same_body = match (&last.sent.body, &sent.body) {
-                                (Some(left), Some(right)) => left.same_sources(right),
-                                (None, None) => true,
-                                _ => false,
-                            };
-                            if same_body
-                                && same_page_request(
-                                    left,
-                                    right,
-                                    &query,
-                                    &[],
-                                    last.sent.secrets.url.as_ref(),
-                                    sent.secrets.url.as_ref(),
-                                )
-                            {
-                                let error = Error::mismatch(
-                                    endpoint,
-                                    last.tries,
-                                    last.status,
-                                    last.headers.clone(),
-                                    MismatchFailure::NextPage,
-                                );
-                                self.state = State::Over;
-                                return Poll::Ready(Some(Err(error)));
-                            }
-                        }
+                    let stop = if self.last.as_ref().is_some_and(|last| last.sent.same(&sent)) {
+                        Some(MismatchFailure::NextPage)
+                    } else if self.earlier.iter().any(|earlier| earlier.same(&sent)) {
+                        Some(MismatchFailure::PageCycle)
+                    } else {
+                        self.limits
+                            .max_pages
+                            .filter(|max| self.count >= *max)
+                            .map(MismatchFailure::TooManyPages)
+                    };
+                    if let Some(error) = stop.and_then(|stop| self.stopped(endpoint, stop)) {
+                        return Poll::Ready(Some(Err(error)));
+                    }
+                    if self.last.is_none() {
+                        self.deadline = self.limits.timeout.and_then(|length| {
+                            tokio::time::Instant::now()
+                                .checked_add(length)
+                                .map(|end| Box::pin(tokio::time::sleep_until(end)))
+                        });
+                    }
+                    if self.late(cx) {
+                        let length = self.limits.timeout.unwrap_or_default();
+                        let tries = self.last.as_ref().map_or(0, |last| last.tries);
+                        return Poll::Ready(Some(Err(Error::clock(
+                            endpoint,
+                            tries,
+                            Clock::Pages,
+                            length,
+                        ))));
                     }
                     let tries = Arc::new(AtomicU32::new(0));
                     let count = tries.clone();
@@ -251,6 +360,18 @@ where
                     tries,
                     mut exchange,
                 } => {
+                    // Before the exchange: a poll that comes late must not start an attempt.
+                    if self.late(cx) {
+                        let length = self.limits.timeout.unwrap_or_default();
+                        // The attempt in flight may have no response yet.
+                        let tries = tries.load(Ordering::Relaxed).max(1);
+                        return Poll::Ready(Some(Err(Error::clock(
+                            endpoint,
+                            tries,
+                            Clock::Pages,
+                            length,
+                        ))));
+                    }
                     let answer = match Pin::new(&mut exchange).poll(cx) {
                         Poll::Pending => {
                             self.state = State::Flying {
@@ -270,12 +391,30 @@ where
                         Poll::Ready(Ok(answer)) => answer,
                     };
                     let tries = tries.load(Ordering::Relaxed);
-                    self.last = Some(Last {
+                    self.secret_place |= sent
+                        .secrets
+                        .url
+                        .as_ref()
+                        .is_none_or(SecretUrl::outside_of_the_query);
+                    // A redirect may have written a secret of the query elsewhere in its URL.
+                    self.secret_place |= !sent.secrets.query.is_empty()
+                        && answer
+                            .response_url
+                            .as_ref()
+                            .is_some_and(|from| *from != sent.url);
+                    let before = self.last.replace(Last {
                         sent,
                         status: answer.status(),
                         headers: answer.headers().clone(),
                         tries,
                     });
+                    self.count = self.count.saturating_add(1);
+                    if let Some(before) = before.filter(|before| before.sent.is_small()) {
+                        if self.earlier.len() == HISTORY {
+                            self.earlier.pop_front();
+                        }
+                        self.earlier.push_back(before.sent);
+                    }
                     self.state = match (self.pager)(call.clone(), &answer).into_next() {
                         Ok(Some(next)) => State::Ready(match &answer.response_url {
                             Some(url) => next.answered_from(url.clone()),
@@ -310,6 +449,46 @@ pub struct SecretUrl {
     pub host: Vec<std::ops::Range<usize>>,
     /// Ranges relative to `url.path()`.
     pub path: Vec<std::ops::Range<usize>>,
+    /// The path held a secret, and another path replaced it: its place there is unknown.
+    pub path_lost: bool,
+}
+
+impl SecretUrl {
+    /// Whether the host or the path holds a secret, or may.
+    pub(super) fn outside_of_the_query(&self) -> bool {
+        !self.host.is_empty() || !self.path.is_empty() || self.path_lost
+    }
+}
+
+/// The URL without its fragment and without the query pairs that these keys name.
+pub(super) fn url_without_secrets(url: &reqwest::Url, keys: &[&str]) -> reqwest::Url {
+    let mut clean = url.clone();
+    clean.set_fragment(None);
+    if let Some(raw) = url.query() {
+        // Decode each key independently: empty query components must not
+        // shift the correspondence between raw bytes and parsed pairs.
+        let mut one_pair = url.clone();
+        let mut removed = false;
+        let kept: Vec<_> = raw
+            .split('&')
+            .filter(|part| {
+                one_pair.set_query(Some(part));
+                let secret = one_pair
+                    .query_pairs()
+                    .next()
+                    .is_some_and(|(key, _)| keys.contains(&key.as_ref()));
+                removed |= secret;
+                !secret
+            })
+            .collect();
+        if removed {
+            // Only the secret pairs go: the empty parts stay, so `?&token=v` is not
+            // `?token=v`, as the builder sends them.
+            let query = (!kept.is_empty()).then(|| kept.join("&"));
+            clean.set_query(query.as_deref());
+        }
+    }
+    clean
 }
 
 /// Compare requests as built, before middleware: ignore fragments and secret values.
@@ -332,35 +511,6 @@ pub(super) fn same_page_request(
     left_url_secrets: Option<&SecretUrl>,
     right_url_secrets: Option<&SecretUrl>,
 ) -> bool {
-    fn url_without_secrets(url: &reqwest::Url, keys: &[&str]) -> reqwest::Url {
-        let mut clean = url.clone();
-        clean.set_fragment(None);
-        if let Some(raw) = url.query() {
-            // Decode each key independently: empty query components must not
-            // shift the correspondence between raw bytes and parsed pairs.
-            let mut one_pair = url.clone();
-            let mut removed = false;
-            let kept: Vec<_> = raw
-                .split('&')
-                .filter(|part| {
-                    one_pair.set_query(Some(part));
-                    let secret = one_pair
-                        .query_pairs()
-                        .next()
-                        .is_some_and(|(key, _)| keys.contains(&key.as_ref()));
-                    removed |= secret;
-                    !secret
-                })
-                .collect();
-            if removed {
-                // Only the secret pairs go: the empty parts stay, so `?&token=v` is not
-                // `?token=v`, as the builder sends them.
-                let query = (!kept.is_empty()).then(|| kept.join("&"));
-                clean.set_query(query.as_deref());
-            }
-        }
-        clean
-    }
     fn without_pieces(text: &str, ranges: &[std::ops::Range<usize>]) -> Option<String> {
         let mut out = String::new();
         let mut end = 0;
@@ -792,10 +942,12 @@ mod tests {
         let left = SecretUrl {
             host: vec![0..3],
             path: vec![7..10],
+            path_lost: false,
         };
         let right = SecretUrl {
             host: vec![0..10],
             path: vec![7..13],
+            path_lost: false,
         };
         assert!(same_page_request(
             &a,
@@ -1029,6 +1181,15 @@ mod engine_tests {
         }
     }
     impl Call for List {
+        fn links_from(mut self, base: Result<crate::Base, crate::base::BaseError>) -> Self {
+            self.options.links_from(base);
+            self
+        }
+
+        fn public_url(&self) -> Option<reqwest::Url> {
+            self.draft().public_url(&self.core, &self.options, "list")
+        }
+
         fn request(&self) -> Result<reqwest::Request, Error<String>> {
             self.draft().finish(&self.core, &self.options, "list")
         }
@@ -1150,7 +1311,9 @@ mod engine_tests {
         ] {
             let script = Script::new();
             script.answer(200).body("a");
-            script.answer(200).body("b");
+            if matches!(placement, Placement::Body) {
+                script.answer(200).body("b");
+            }
             let mut call = List::new(&script);
             call.placement = placement;
             let key = call.key.clone();
@@ -1205,7 +1368,9 @@ mod engine_tests {
         for sensitive in [false, true] {
             let script = Script::new();
             script.answer(200).body("a");
-            script.answer(200).body("b");
+            if !sensitive {
+                script.answer(200).body("b");
+            }
             let edits = Arc::new(AtomicUsize::new(0));
             let count = edits.clone();
             let call = List::new(&script).edit_request(move |request| {
@@ -1239,7 +1404,9 @@ mod engine_tests {
         for edited in [false, true] {
             let script = Script::new();
             script.answer(200).body("a");
-            script.answer(200).body("");
+            if edited {
+                script.answer(200).body("");
+            }
             let mut call = List::new(&script);
             if edited {
                 call = call.edit_request(|request| {
@@ -1278,7 +1445,9 @@ mod engine_tests {
     async fn at_url_is_checked_before_edits_on_first_and_later_pages() {
         for first in [false, true] {
             let script = Script::new();
-            script.answer(200).body("a");
+            if !first {
+                script.answer(200).body("a");
+            }
             let mut call = List::new(&script).edit_request(|request| {
                 request.url_mut().set_host(Some("edited.test")).unwrap();
             });

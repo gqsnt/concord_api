@@ -218,7 +218,7 @@ impl<'ast> Visit<'ast> for Found {
         self.all.extend(docs(std::slice::from_ref(attr)));
     }
     fn visit_impl_item_fn(&mut self, method: &'ast syn::ImplItemFn) {
-        if matches!(method.vis, syn::Visibility::Public(_)) {
+        if !method.sig.ident.to_string().starts_with("__") {
             self.signatures
                 .push(method.sig.to_token_stream().to_string());
             let lines = docs(&method.attrs);
@@ -294,22 +294,22 @@ fn no_problem_shows_no_unit_problem_parameter() {
     let f = found(SOURCE);
     assert!(f
         .all
-        .contains(&"The error of each call: [`concord::Error`].".into()));
+        .contains(&"The error of each call: [`concord_api::Error`].".into()));
     assert!(f
         .all
-        .contains(&"The retry policy for this client: [`concord::Retry`].".into()));
+        .contains(&"The retry policy for this client: [`concord_api::Retry`].".into()));
     assert!(!f
         .all
         .iter()
         .any(|line| line.contains("<()>") || line.contains(", ()>")));
     let file = f.signatures.join("\n");
     assert!(
-        file.contains("fn send (self) -> :: concord :: Sending < E :: Value >"),
+        file.contains("fn send (self) -> :: concord_api :: Sending < E :: Value >"),
         "{file}"
     );
     let f = found("client Empty { base \"https://empty.test\"; read Json; problem Problem; }");
     assert!(f.all.contains(
-        &"The error of each call: [`concord::Error`]<[`Problem`](super::Problem)>.".into()
+        &"The error of each call: [`concord_api::Error`]<[`Problem`](super::Problem)>.".into()
     ));
 }
 #[test]
@@ -330,7 +330,7 @@ fn setters_preserve_spelling_and_state_accepted_values() {
         (&api, "api::Get", "text", vec![
             "Option `text` of `get`.",
             "The first argument is the call.",
-            "Accepts a `String`, a &`String`, or an [`Option`]<`String`>. `None` clears it. Text and list conversions: [`concord::arg::Arg`].",
+            "Accepts a `String`, a &`String`, or an [`Option`]<`String`>. `None` clears it. Text and list conversions: [`concord_api::arg::Arg`].",
         ]),
     ] {
         let method = documented_method(file, owner, name);
@@ -361,9 +361,9 @@ fn setters_preserve_spelling_and_state_accepted_values() {
         assert!(!page.iter().any(|line| line == "The first argument is the call."));
         if name == "text" {
             assert!(lines.iter().any(|line| line.contains(concat!(
-                "[`concord::arg::Arg`](https://docs.rs/concord-api/",
+                "[`concord_api::arg::Arg`](https://docs.rs/concord-api/",
                 env!("CARGO_PKG_VERSION"),
-                "/concord/arg/index.html)"
+                "/concord_api/arg/index.html)"
             ))));
         }
     }
@@ -490,20 +490,20 @@ fn internal_traits_slots_and_impls_cannot_leak() {
                 .map(|(_, path, _)| path.to_token_stream().to_string().replace(' ', ""));
             match trait_path.as_deref() {
                 Some(
-                    "::concord::__private::Call"
-                    | "::concord::__private::ConditionalCall"
-                    | "::concord::page::Call",
+                    "::concord_api::__private::Call"
+                    | "::concord_api::__private::ConditionalCall"
+                    | "::concord_api::page::Call",
                 ) => {
                     assert_eq!(module, "docs");
                     assert_eq!(receiver, "Call<E>");
                     assert!(hidden(&block.attrs));
                     assert!(engine.insert(trait_path.unwrap()));
                 }
-                Some(path) if path.starts_with("::concord::page::Slot<") => {
+                Some(path) if path.starts_with("::concord_api::page::Slot<") => {
                     assert!(hidden(&block.attrs));
                     assert_eq!(
                         slot_key(block),
-                        "docs::Call<::concord::__private::ClientKey>"
+                        "docs::Call<::concord_api::__private::ClientKey>"
                     );
                     slots += 1;
                 }
@@ -546,9 +546,9 @@ fn internal_traits_slots_and_impls_cannot_leak() {
         assert_eq!(
             engine,
             BTreeSet::from([
-                "::concord::__private::Call".into(),
-                "::concord::__private::ConditionalCall".into(),
-                "::concord::page::Call".into(),
+                "::concord_api::__private::Call".into(),
+                "::concord_api::__private::ConditionalCall".into(),
+                "::concord_api::page::Call".into(),
             ])
         );
         assert_eq!(slots, 3, "id and both optional inputs are slots");
@@ -577,15 +577,15 @@ fn internal_traits_slots_and_impls_cannot_leak() {
         r#"
         pub type E = String;
         macro_rules! declared_problem { () => { E }; }
-        concord::api! {
+        concord_api::api! {
             pub client Docs {
                 base "https://docs.test";
-                read concord::Json;
+                read concord_api::Json;
                 problem declared_problem!();
                 GET get();
                 GET items(cursor?: u32) -> Vec<u32> {
                     query { cursor; }
-                    paginate concord::by_offset(cursor);
+                    paginate concord_api::by_offset(cursor);
                 }
             }
         }"#,
@@ -658,9 +658,9 @@ fn internal_traits_slots_and_impls_cannot_leak() {
         ("send_raw", "pub fn send_raw(self) -> Sending<Response, E>"),
         (
             "send_if_none_match",
-            "pub fn send_if_none_match(self, etag: &str) -> Sending<Answer<Option<E::Value>>, E>",
+            "pub fn send_if_none_match(self, etag: &str) -> Sending<Answer<Option<E::Value>>, E> where E::Conditional: IsGetOrHead,",
         ),
-        ("pages", "pub fn pages(self) -> Pages<E::Value, E>"),
+        ("pages", "pub fn pages(self) -> Pages<E::Value, E> where E::Paging: DeclaresPaginate,"),
         (
             "with_retry",
             "pub fn with_retry(self, retry: Retry<E>) -> Self",
@@ -670,7 +670,7 @@ fn internal_traits_slots_and_impls_cannot_leak() {
         let rendered = rendered_signature(item);
         let compact = |signature: &str| {
             signature
-                .trim_end_matches('ⓘ')
+                .replace('ⓘ', "")
                 .split_whitespace()
                 .collect::<String>()
                 .replace(",)", ")")
@@ -721,7 +721,7 @@ fn send_names_its_public_result() {
     assert_eq!(
         method_docs(&file, "api::Call<E>", "send_raw"),
         [
-            "Send the call and get the [`reqwest::Response`](https://docs.rs/reqwest/0.13.5/reqwest/struct.Response.html) as it came.",
+            "Send the call and get the [`reqwest::Response`](https://docs.rs/reqwest/latest/reqwest/struct.Response.html) as it came.",
             "",
             "Concord passes a response with a status of 400 or above to the retry rules. It does not",
             "apply the endpoint's status rules or read the body. On the first poll, prepares exactly as for",
@@ -904,9 +904,9 @@ fn a_shadowed_prelude_name_is_not_linked_to_the_prelude() {
         r#"#![allow(non_camel_case_types)]
         pub type str = u32;
         pub type String = u64;
-        concord::api! {
+        concord_api::api! {
             pub client Shadow {
-                base "https://a.test"; read concord::Json;
+                base "https://a.test"; read concord_api::Json;
                 GET num(id: String) -> str { query { id; } }
             }
         }"#,
@@ -925,17 +925,17 @@ fn a_shadowed_prelude_name_is_not_linked_to_the_prelude() {
 }
 
 /// A type written with a leading `::` is the crate's: its link is absolute, so a module of the
-/// author's with the crate's name (`mod std`, `mod concord`) does not take it.
+/// author's with the crate's name (`mod std`, `mod concord_api`) does not take it.
 #[test]
 fn an_absolute_type_is_linked_absolutely() {
     let output = super::surface::rustdoc_output(
         "absolute_links",
-        r#"pub mod concord { pub struct Secret; }
+        r#"pub mod concord_api { pub struct Secret; }
         pub mod std { pub mod string { pub struct String; } }
-        ::concord::api! {
-            pub client Api(token?: ::concord::Secret) {
+        ::concord_api::api! {
+            pub client Api(token?: ::concord_api::Secret) {
                 base "https://a.test"; headers { "x-token" = token; }
-                GET get(key: ::concord::Secret, name: ::std::string::String) {
+                GET get(key: ::concord_api::Secret, name: ::std::string::String) {
                     headers { "x-key" = key; } query { name; }
                 }
             }
@@ -944,7 +944,7 @@ fn an_absolute_type_is_linked_absolutely() {
     for page in ["struct.Api.html", "api/enum.Get.html"] {
         let text = std::fs::read_to_string(output.join(page)).unwrap();
         for local in [
-            "concord/struct.Secret.html\"",
+            "concord_api/struct.Secret.html\"",
             "std/string/struct.String.html\"",
         ] {
             assert!(
@@ -955,7 +955,7 @@ fn an_absolute_type_is_linked_absolutely() {
         }
         assert!(!text.contains("href=\"::"), "{page} has an unresolved link");
         assert!(
-            text.contains("<code>::concord::Secret</code>"),
+            text.contains("<code>::concord_api::Secret</code>"),
             "{page} lost the path"
         );
     }

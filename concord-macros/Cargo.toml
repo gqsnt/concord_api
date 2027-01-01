@@ -30,7 +30,7 @@ proc-macro2 = { version = "1", features = ["span-locations"] }
 
 [dev-dependencies]
 trybuild = "1"
-concord = { package = "concord-api", path = "../concord-api", features = ["multipart"] }
+concord-api = { path = "../concord-api", features = ["multipart"] }
 prettyplease = "0.2"
 # A type macro that expands differently each time, for one of the `ui` tests.
 type-macro = { path = "../tests/type-macro" }

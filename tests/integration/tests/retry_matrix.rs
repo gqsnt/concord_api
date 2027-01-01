@@ -18,9 +18,9 @@ mod common;
 
 use common::engine::*;
 use common::stream;
-use concord::error::{Class, Kind};
-use concord::transport::TransportError;
-use concord::Retry;
+use concord_api::error::{Class, Kind};
+use concord_api::transport::TransportError;
+use concord_api::Retry;
 use concord_testkit::Script;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -129,7 +129,7 @@ async fn send(
     column: Column,
     policy: Option<Retry>,
     bad_base: bool,
-) -> Result<(), concord::Error> {
+) -> Result<(), concord_api::Error> {
     match column {
         Column::Get | Column::Post => {
             let mut client = tasks(script);
@@ -156,7 +156,7 @@ async fn send(
             let body = if column == Column::Stream {
                 stream("abc")
             } else {
-                concord::Body::new("abc", "text/plain")
+                concord_api::Body::new("abc", "text/plain")
             };
             client.upload("a.txt", body).await
         }
@@ -164,7 +164,7 @@ async fn send(
 }
 
 /// The error that the outcome of the row is.
-fn is_the_row(error: &concord::Error, row: Row, column: Column) -> Result<(), String> {
+fn is_the_row(error: &concord_api::Error, row: Row, column: Column) -> Result<(), String> {
     match row {
         Row::Value => Err("a value was expected".to_owned()),
         Row::Status(status) => {
@@ -202,7 +202,7 @@ async fn one_cell(
     policy: impl FnOnce(Count) -> Option<Retry>,
     rule_wait: Option<std::time::Duration>,
 ) -> Result<(), String> {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script_row(&script, row, column);
     success_of(&script, column);
     let asks = Count::default();

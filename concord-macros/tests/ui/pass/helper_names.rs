@@ -11,8 +11,8 @@ type __DataImpl1 = u64;
 
 struct __View0;
 
-fn __body_function(entries: concord::body::Entries<'_>) -> impl concord::body::IntoBody + '_ {
-    concord::json(entries)
+fn __body_function(entries: concord_api::body::Entries<'_>) -> impl concord_api::body::IntoBody + '_ {
+    concord_api::json(entries)
 }
 
 fn __pager<C>(_: C) -> Option<C> {
@@ -23,16 +23,16 @@ fn same_type<T: 'static, U: 'static>(_: U) -> bool {
     TypeId::of::<T>() == TypeId::of::<U>()
 }
 
-concord::api! {
+concord_api::api! {
     client Names(n: u8) {
         base "https://wire.test";
-        problem String read concord::Text;
+        problem String read concord_api::Text;
         query { n; }
         GET get() -> Option<__Read1> {
             query { "input" = same_type::<__Input0, String>(String::new());
                     "problem" = same_type::<__DeclaredProblem, u16>(0);
                     "view" = same_type::<crate::__View0, _>(__View0); }
-            read concord::Text;
+            read concord_api::Text;
         }
     }
 }
@@ -43,15 +43,15 @@ macro_rules! declared_problem {
     };
 }
 
-concord::api! {
+concord_api::api! {
     client MacroProblem {
         base "https://wire.test";
-        problem declared_problem!() read concord::Json;
+        problem declared_problem!() read concord_api::Json;
         GET get();
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Deprecated {
         base "https://wire.test";
         #[deprecated] GET old();
@@ -62,7 +62,7 @@ concord::api! {
         POST put(n: u8) { path "put"; body __body_function { n; } }
         GET page() -> Vec<u8> {
             path "page";
-            read concord::Json;
+            read concord_api::Json;
             paginate move |call, _| __pager(call);
         }
     }
@@ -70,34 +70,34 @@ concord::api! {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let api = Names::new(7u8).with_transport(concord::fake(|request| {
+    let api = Names::new(7u8).with_transport(concord_api::fake(|request| {
         assert_eq!(
             request.url().query(),
             Some("n=7&input=true&problem=true&view=true")
         );
-        Ok(concord::reply(200, "body"))
+        Ok(concord_api::reply(200, "body"))
     }));
     assert_eq!(api.get().await.unwrap().as_deref(), Some("body"));
     let api = MacroProblem::new()
-        .with_retry(concord::Retry::<u16>::none())
-        .with_transport(concord::fake(|_| Ok(concord::reply(404, "7"))));
+        .with_retry(concord_api::Retry::<u16>::none())
+        .with_transport(concord_api::fake(|_| Ok(concord_api::reply(404, "7"))));
     let error = api
         .get()
-        .with_retry(concord::Retry::<u16>::none())
+        .with_retry(concord_api::Retry::<u16>::none())
         .await
         .unwrap_err();
     assert_eq!(error.problem(), Some(&7));
 
     let api =
-        Deprecated::new().with_transport(concord::fake(|request| match request.url().path() {
+        Deprecated::new().with_transport(concord_api::fake(|request| match request.url().path() {
             "/put" => {
                 assert_eq!(request.body().unwrap().as_bytes().unwrap(), b"{\"n\":7}");
-                Ok(concord::reply(204, ""))
+                Ok(concord_api::reply(204, ""))
             }
-            "/page" => Ok(concord::reply(200, "[7]")),
+            "/page" => Ok(concord_api::reply(200, "[7]")),
             "/" => {
                 assert_eq!(request.url().query(), Some("impl=true&data=true"));
-                Ok(concord::reply(204, ""))
+                Ok(concord_api::reply(204, ""))
             }
             path => panic!("unexpected request to {path}"),
         }));

@@ -29,15 +29,15 @@ use std::{error::Error, fmt};
 ///
 /// ```no_run
 /// use std::collections::BTreeMap;
-/// concord::api! {
+/// concord_api::api! {
 ///     client Customers {
 ///         base "https://api.example.test";
 ///         POST create(metadata: BTreeMap<String, String>, expand?: Vec<String>) {
-///             body concord::bracket_form { metadata; expand; }
+///             body concord_api::bracket_form { metadata; expand; }
 ///         }
 ///     }
 /// }
-/// async fn create() -> Result<(), concord::Error> {
+/// async fn create() -> Result<(), concord_api::Error> {
 ///     Customers::new().create(BTreeMap::from([("order".into(), "7781".into())]))
 ///         .expand(["customer"]).await?;
 ///     Ok(())
@@ -65,7 +65,7 @@ pub fn bracket_form<T: Serialize>(value: T) -> Result<Body, WriteError> {
 /// through a request edit; the URL library encodes them exactly once.
 ///
 /// ```no_run
-/// concord::api! {
+/// concord_api::api! {
 ///     client Search {
 ///         base "https://search.example.test";
 ///         GET find() { query { "page" = 1; } }
@@ -74,7 +74,7 @@ pub fn bracket_form<T: Serialize>(value: T) -> Result<Body, WriteError> {
 /// async fn search(filter: std::collections::BTreeMap<String, String>)
 ///     -> Result<(), Box<dyn std::error::Error + Send + Sync>>
 /// {
-///     let pairs = concord::bracket_pairs(&filter)?;
+///     let pairs = concord_api::bracket_pairs(&filter)?;
 ///     Search::new().find().edit_request(move |request| {
 ///         request.url_mut().query_pairs_mut().extend_pairs(&pairs);
 ///     }).await?;
@@ -106,8 +106,8 @@ pub fn bracket_pairs<T: Serialize>(value: T) -> Result<Vec<(String, String)>, Wr
 /// A failure of the serializer itself remains instead the format cause of `WriteError`.
 ///
 /// ```no_run
-/// fn inspect(error: &concord::Error) {
-///     if let Some(concord::BracketFormError::Shape) = concord::BracketFormError::find(error) {
+/// fn inspect(error: &concord_api::Error) {
+///     if let Some(concord_api::BracketFormError::Shape) = concord_api::BracketFormError::find(error) {
 ///         // Change the input shape or use the provider's own writer.
 ///     }
 /// }
@@ -122,8 +122,8 @@ impl BracketFormError {
     /// Finds a `BracketFormError` in this error or its chain of sources.
     ///
     /// ```no_run
-    /// fn inspect(error: &concord::Error) {
-    ///     let _cause = concord::BracketFormError::find(error);
+    /// fn inspect(error: &concord_api::Error) {
+    ///     let _cause = concord_api::BracketFormError::find(error);
     /// }
     /// ```
     pub fn find<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a Self> {

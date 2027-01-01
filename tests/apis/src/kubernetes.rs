@@ -7,11 +7,11 @@ mod types;
 pub use support::*;
 pub use types::*;
 
-use concord::read::{JsonLines, RecordStream, Stream};
-use concord::{by_cursor, json, Base, Json, Secret, Text, MIB};
+use concord_api::read::{JsonLines, RecordStream, Stream};
+use concord_api::{by_cursor, json, Base, Json, Secret, Text, MIB};
 use std::time::Duration;
 
-concord::api! {
+concord_api::api! {
     /// The Kubernetes API of one cluster (a subset): pods, two subresources of a deployment, custom resources.
     /// The cluster's certificate is a fact of the connection: build the client with `connect` or `in_cluster`.
     pub client Kubernetes(
@@ -115,7 +115,7 @@ concord::api! {
                     read Text;
                 }
                 /// The log as it is written, until the container stops.
-                GET follow_log(name: String, ..logs) -> concord::ByteStream {
+                GET follow_log(name: String, ..logs) -> concord_api::ByteStream {
                     path "{name}/log";
                     query { "follow" = "true"; }
                     read Stream;

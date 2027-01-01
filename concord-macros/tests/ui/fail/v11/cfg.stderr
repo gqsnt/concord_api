@@ -1,0 +1,25 @@
+error: duplicate child name `duplicate`
+       label: already declared in this block
+       help: `api!` checks names before Rust applies `#[cfg]`; give the children distinct names or gate separate `api!` invocations
+  --> tests/ui/fail/v11/cfg.rs:11:13
+   |
+11 |         GET duplicate();
+   |             ^^^^^^^^^
+
+error: the first child is here
+ --> tests/ui/fail/v11/cfg.rs:9:13
+  |
+9 |         GET duplicate();
+  |             ^^^^^^^^^
+
+error: only `#[cfg_attr(predicate, cfg(...))]` is supported here; place other conditional attributes outside `api!`
+ --> tests/ui/fail/v11/cfg.rs:6:9
+  |
+6 |         #[cfg_attr(test, allow(dead_code))]
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: expected one configuration predicate, for example `#[cfg(feature = "admin")]`
+ --> tests/ui/fail/v11/cfg.rs:4:9
+  |
+4 |         #[cfg()]
+  |         ^^^^^^^^

@@ -18,7 +18,7 @@ path text="/readme" cross_base=false @files.readme:38:14
 header wire=0 "authorization" = "Bearer {client.key}" ; cross_base=false @files:22:15
 header wire=1 "x-client" = "tests" . to_owned () ; cross_base=false @files:22:56
 read Text @files.readme:39:14
-endpoint files.download GET -> concord :: ByteStream
+endpoint files.download GET -> concord_api :: ByteStream
 input client.key: Secret @Files:18:5
 input download.id: FileId @download:44:9
 idle_timeout std :: time :: Duration :: from_secs (120) @files.download:48:22
@@ -31,7 +31,7 @@ read Stream @files.download:47:14
 endpoint files.upload PUT -> ()
 input client.key: Secret @Files:18:5
 input upload.name: String @upload:53:9
-input upload.file: concord :: Body @upload:55:9
+input upload.file: concord_api :: Body @upload:55:9
 idempotent false @files.upload:61:9
 base "https://uploads.example.com" @files.upload:57:9
 path text="files/" cross_base=false @files.upload:59:14

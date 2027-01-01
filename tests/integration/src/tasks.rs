@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
 /// A client for creating, finding, and deleting tasks.
 ///
 /// # Example

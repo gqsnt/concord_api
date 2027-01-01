@@ -2,15 +2,16 @@
 //!
 //! `cargo run -p examples --example rate_limits` (no network, on a virtual clock)
 
-use concord::limit::{Bucket, Limit, Window};
-use concord::Text;
+use concord_api::limit::{Bucket, Limit, Window};
+use concord_api::Text;
 use concord_testkit::Script;
 use std::time::Duration;
 use tokio::time::Instant;
 
-concord::api! {
+concord_api::api! {
     client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "concord-example"; }
         GET zen() -> String { path "zen"; read Text; }
     }
 }

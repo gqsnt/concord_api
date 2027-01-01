@@ -132,7 +132,7 @@ async fn request_history_preserves_order_and_exact_contents() -> Result<(), Box<
 
 #[tokio::test(start_paused = true)]
 async fn an_exhausted_script_responds_with_a_diagnostic() -> Result<(), Box<dyn Error>> {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     let url = Url::parse("https://api.test/items")?;
     let answer = script

@@ -1,14 +1,14 @@
-concord::api! {
-    pub client Archives(token: concord::Secret) {
+concord_api::api! {
+    pub client Archives(token: concord_api::Secret) {
         base "https://api.example.com";
         headers { "authorization" = "Bearer {token}"; }
         GET download(id: u64) { path "archives/{id}"; }
     }
 }
-concord::api! {
-    pub client Downloads(origin: concord::Base) {
+concord_api::api! {
+    pub client Downloads(origin: concord_api::Base) {
         base origin;
-        GET fetch() -> concord::ByteStream { read concord::read::Stream; }
+        GET fetch() -> concord_api::ByteStream { read concord_api::read::Stream; }
     }
 }
 
@@ -17,10 +17,10 @@ concord::api! {
 async fn download(
     api: &Archives,
     id: u64,
-    downloads: impl FnOnce(concord::Base) -> Downloads,
-) -> Result<concord::ByteStream, Box<dyn std::error::Error + Send + Sync>> {
+    downloads: impl FnOnce(concord_api::Base) -> Downloads,
+) -> Result<concord_api::ByteStream, Box<dyn std::error::Error + Send + Sync>> {
     let response = api.download(id).send_raw().await?;
-    if response.status() != concord::http::StatusCode::FOUND {
+    if response.status() != concord_api::http::StatusCode::FOUND {
         return Err("the archive did not return its documented 302".into());
     }
     let location = response
@@ -29,7 +29,7 @@ async fn download(
         .ok_or("the download Location is missing")?
         .to_str()?
         .to_owned();
-    let url = concord::reqwest::Url::parse(&location)?;
+    let url = concord_api::reqwest::Url::parse(&location)?;
     if url.scheme() != "https"
         || url.port_or_known_default() != Some(443)
         || !url
@@ -38,10 +38,10 @@ async fn download(
     {
         return Err("the download host is not allowed".into());
     }
-    let origin: concord::Base = url.origin().ascii_serialization().parse()?;
+    let origin: concord_api::Base = url.origin().ascii_serialization().parse()?;
     drop(response);
     let downloads = downloads(origin);
-    Ok(concord::transfer::at(downloads.fetch(), &location)?.await?)
+    Ok(concord_api::transfer::at(downloads.fetch(), &location)?.await?)
 }
 
 #[tokio::test(start_paused = true)]

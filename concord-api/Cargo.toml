@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 documentation = "https://docs.rs/concord-api"
+homepage = "https://gqsnt.github.io/concord_api/"
 description = "Describe an HTTP API once, as a tree, and call it as typed Rust."
 readme = "../README.md"
 keywords = ["http", "client", "api", "rest", "macro"]
@@ -18,17 +19,14 @@ include = ["/src/**", "/LICENSE*"]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
-[lib]
-name = "concord"
-
 [lints]
 workspace = true
 
 [dependencies]
 # Generated code uses hidden items of the core, so the crates are always the same release.
-concord-core = { path = "../concord-core", version = "=1.0.0", default-features = false }
-concord-macros = { path = "../concord-macros", version = "=1.0.0" }
-concord-extras = { path = "../concord-extras", version = "=1.0.0", default-features = false }
+concord-core = { path = "../concord-core", version = "=1.1.0", default-features = false }
+concord-macros = { path = "../concord-macros", version = "=1.1.0" }
+concord-extras = { path = "../concord-extras", version = "=1.1.0", default-features = false }
 
 [features]
 default = ["json", "form", "rustls", "http2", "system-proxy"]
@@ -44,21 +42,31 @@ limit = ["concord-extras/limit"]
 json = ["concord-extras/json"]
 # `form(x)`, `bracket_form(x)` and `bracket_pairs(x)`.
 form = ["concord-extras/form"]
-# A `tower` service as a transport: `concord::tower::Tower`.
+# A `tower` service as a transport: `concord_api::tower::Tower`.
 tower = ["concord-extras/tower"]
 multipart = ["concord-extras/multipart"]
 # Gzip request bodies, independently of response decompression.
 gzip-body = ["concord-extras/gzip-body"]
 # The TLS stack is the application's choice.
 rustls = ["concord-core/rustls"]
+native-tls = ["concord-core/native-tls"]
 http2 = ["concord-core/http2"]
 system-proxy = ["concord-core/system-proxy"]
 gzip = ["concord-core/gzip"]
 deflate = ["concord-core/deflate"]
+brotli = ["concord-core/brotli"]
+zstd = ["concord-core/zstd"]
+cookies = ["concord-core/cookies"]
 socks = ["concord-core/socks"]
 
 [dev-dependencies]
 concord-testkit = { path = "../concord-testkit" }
 serde.workspace = true
-tokio = { workspace = true, features = ["test-util", "fs"] }
+tokio = { workspace = true, features = ["test-util", "fs", "io-util", "net", "rt-multi-thread"] }
+serde_json.workspace = true
+# The recipes of the guide compile against these.
+anyhow = "1"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+thiserror = "2"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
 tokio-util = { version = "0.7", features = ["io"] }

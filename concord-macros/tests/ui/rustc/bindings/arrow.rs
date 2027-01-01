@@ -1,4 +1,4 @@
-use concord::Json;
+use concord_api::Json;
 
 type MaybeNumber = Option<u32>;
 type DomainNumber<T> = Result<T, String>;
@@ -9,7 +9,7 @@ mod model {
 
 use model::Option as CustomOption;
 
-concord::api! {
+concord_api::api! {
     client Aliased {
         base "https://types.test";
         read Json;
@@ -21,7 +21,7 @@ concord::api! {
 mod shadow {
     use super::CustomOption as Option;
 
-    concord::api! {
+    concord_api::api! {
         client Shadow {
             base "https://types.test";
             HEAD wrapped() -> Option<u32> { status { 2xx => Option(7) } }

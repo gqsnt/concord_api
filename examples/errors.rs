@@ -2,9 +2,9 @@
 //!
 //! `cargo run -p examples --example errors` (no network)
 
-use concord::error::Kind;
-use concord::transport::TransportError;
-use concord::{fake, reply, Json};
+use concord_api::error::Kind;
+use concord_api::transport::TransportError;
+use concord_api::{fake, reply, Json};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -18,9 +18,10 @@ struct Problem {
     message: String,
 }
 
-concord::api! {
+concord_api::api! {
     client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "concord-example"; }
         read Json;
         problem Problem;
 

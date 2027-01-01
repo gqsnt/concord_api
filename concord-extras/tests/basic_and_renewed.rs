@@ -4,7 +4,7 @@
 use std::error::Error;
 use std::time::Duration;
 
-use concord::Retry;
+use concord_api::Retry;
 use concord_extras::auth::{after_401, AccessToken, Renewed};
 use concord_extras::basic;
 use concord_testkit::Script;
@@ -12,18 +12,18 @@ use concord_testkit::Script;
 const TOKEN_LIFETIME: Duration = Duration::from_secs(60);
 const TEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-concord::api! {
+concord_api::api! {
     client ResourceApi {
         base "https://resource.test";
-        read concord::Text;
+        read concord_api::Text;
         GET resource() -> String { path "resource"; }
     }
 }
 
-concord::api! {
+concord_api::api! {
     client TokenApi {
         base "https://token.test";
-        read concord::Text;
+        read concord_api::Text;
         POST issue() -> String { path "token"; }
     }
 }
@@ -105,10 +105,10 @@ async fn after_401_shares_one_refresh_across_concurrent_requests() -> Result<(),
 
 #[tokio::test(start_paused = true)]
 async fn after_401_stops_when_the_refreshed_token_is_rejected() -> Result<(), Box<dyn Error>> {
-    let tokens = Script::new();
+    let tokens = Script::new().lenient();
     tokens.answer(200).body("new-token");
     tokens.answer(200).body("unexpected-token");
-    let resources = Script::new();
+    let resources = Script::new().lenient();
     resources.answer(401);
     resources.answer(401);
     resources.answer(200).body("unexpected third attempt");

@@ -1,8 +1,8 @@
 error[E0277]: `u32` is not an input of this endpoint
- --> tests/ui/rustc/spans/slot.rs:2:29
+ --> tests/ui/rustc/spans/slot.rs:2:33
   |
-2 | paginate concord::by_offset(42u32);
-  |          ------------------ ^^^^^ the trait `Slot<_>` is not implemented for `u32`
+2 | paginate concord_api::by_offset(42u32);
+  |          ---------------------- ^^^^^ the trait `Slot<_>` is not implemented for `u32`
   |          |
   |          required by a bound introduced by this call
   |

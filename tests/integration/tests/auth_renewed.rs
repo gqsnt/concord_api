@@ -1,11 +1,11 @@
-//! `concord::auth::Renewed`: one renewal shared by the calls that need it, on paused time.
+//! `concord_api::auth::Renewed`: one renewal shared by the calls that need it, on paused time.
 
 mod common;
 
-use concord::auth::{after_401, AccessToken, RenewalError, Renewed};
-use concord::error::{Class, Kind};
-use concord::http::{HeaderName, HeaderValue};
-use concord::{Base, Retry};
+use concord_api::auth::{after_401, AccessToken, RenewalError, Renewed};
+use concord_api::error::{Class, Kind};
+use concord_api::http::{HeaderName, HeaderValue};
+use concord_api::{Base, Retry};
 use concord_testkit::Script;
 use std::error::Error as _;
 use std::future::Future;
@@ -14,34 +14,34 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::time::{sleep, timeout, Instant};
 
-concord::api! {
+concord_api::api! {
     client Docs {
         base "https://docs.example.test/v2";
-        read concord::Text;
+        read concord_api::Text;
         GET title() -> String { path "title"; }
         POST note(text: String) -> String {
             path "notes";
-            body concord::Body::new(text.clone(), "text/plain");
+            body concord_api::Body::new(text.clone(), "text/plain");
         }
         POST marked(text: String) -> String {
             path "marked";
             idempotent;
-            body concord::Body::new(text.clone(), "text/plain");
+            body concord_api::Body::new(text.clone(), "text/plain");
         }
-        PUT upload(file: concord::Body) -> String {
+        PUT upload(file: concord_api::Body) -> String {
             path "upload";
             body file.clone();
         }
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Tokens {
         base "https://identity.example.test";
-        read concord::Text;
+        read concord_api::Text;
         POST issue() -> String {
             path "token";
-            body concord::Body::new("grant_type=client_credentials", "application/x-www-form-urlencoded");
+            body concord_api::Body::new("grant_type=client_credentials", "application/x-www-form-urlencoded");
         }
     }
 }
@@ -181,7 +181,7 @@ fn bearer(n: usize) -> Option<String> {
 }
 
 #[track_caller]
-fn success<T, E>(result: Result<T, concord::Error<E>>) -> T {
+fn success<T, E>(result: Result<T, concord_api::Error<E>>) -> T {
     match result {
         Ok(value) => value,
         Err(error) => panic!(
@@ -194,7 +194,7 @@ fn success<T, E>(result: Result<T, concord::Error<E>>) -> T {
 }
 
 #[track_caller]
-fn failure<T, E>(result: Result<T, concord::Error<E>>) -> concord::Error<E> {
+fn failure<T, E>(result: Result<T, concord_api::Error<E>>) -> concord_api::Error<E> {
     match result {
         Ok(_) => panic!("expected an error, got a value"),
         Err(error) => error,
@@ -204,7 +204,7 @@ fn failure<T, E>(result: Result<T, concord::Error<E>>) -> concord::Error<E> {
 /// The renewal error that a call ended with: "a resource call exposes this error directly as
 /// its transport source".
 #[track_caller]
-fn renewal_error(error: &concord::Error) -> &RenewalError {
+fn renewal_error(error: &concord_api::Error) -> &RenewalError {
     assert_eq!(error.kind(), Kind::Transport, "the kind of the error");
     assert_eq!(
         error.class(),
@@ -292,7 +292,7 @@ async fn another_origin_is_blocked_before_any_renewal() {
         "http://docs.example.test/v2",
         "https://docs.example.test:8443/v2",
     ] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         answer(&script, 200, "title");
         let issuer = Issuer::new();
 
@@ -315,7 +315,7 @@ async fn another_origin_is_blocked_before_any_renewal() {
 #[tokio::test(start_paused = true)]
 async fn the_url_that_is_sent_is_checked_not_the_base_of_the_client() {
     // `edit_request` moves the request after it was built: the middleware sees the real URL.
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 200, "title");
     let issuer = Issuer::new();
     let auth = issuer
@@ -392,7 +392,7 @@ async fn debug_prints_no_token() {
 #[tokio::test(start_paused = true)]
 async fn a_token_that_cannot_be_a_header_value_is_not_printed() {
     // The default `Bearer` header, and a token with a line feed in it.
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 200, "title");
     let auth = renewed(|| async { AccessToken::expires_in("s3cr3t\nline", secs(3600)) });
 
@@ -408,7 +408,7 @@ async fn a_token_that_cannot_be_a_header_value_is_not_printed() {
 
 #[tokio::test(start_paused = true)]
 async fn the_formatting_error_of_the_authors_header_is_kept_and_not_printed() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 200, "title");
     let auth = Issuer::new()
         .renewed()
@@ -423,7 +423,7 @@ async fn the_formatting_error_of_the_authors_header_is_kept_and_not_printed() {
     assert!(
         renewal
             .source()
-            .is_some_and(|cause| cause.is::<concord::http::header::InvalidHeaderValue>()),
+            .is_some_and(|cause| cause.is::<concord_api::http::header::InvalidHeaderValue>()),
         "the standard error is the source"
     );
     prints_no_token(&printed(&error));
@@ -438,7 +438,7 @@ async fn a_token_endpoint_that_fails_prints_nothing_of_its_body() {
         .header("www-authenticate", "Basic s3cr3t-in-a-header")
         .body("s3cr3t-in-the-body");
     let tokens = Tokens::new().with_transport(tokens_script.clone());
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 200, "title");
     let auth = renewed(move || {
         let tokens = tokens.clone();
@@ -457,7 +457,7 @@ async fn a_token_endpoint_that_fails_prints_nothing_of_its_body() {
 
 #[tokio::test(start_paused = true)]
 async fn a_renewal_that_panics_prints_nothing_of_its_payload() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 200, "title");
     let auth = renewed(|| async {
         if MARK.len() > 1 {
@@ -477,7 +477,7 @@ async fn a_renewal_that_panics_prints_nothing_of_its_payload() {
 
 #[tokio::test(start_paused = true)]
 async fn a_401_is_returned_as_it_is_and_sent_once() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(401)
         .header("www-authenticate", "Bearer error=\"invalid_token\"")
@@ -553,9 +553,9 @@ async fn after_401_gives_a_get_one_more_attempt_with_a_new_token() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn after_401_is_worth_an_attempt_only_after_the_first() {
+async fn after_401_is_worth_one_attempt_whichever_receives_it() {
     // A budget of five tries: a second 401 is final.
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 401, "denied");
     answer(&script, 401, "denied again");
     answer(&script, 200, "title");
@@ -573,21 +573,23 @@ async fn after_401_is_worth_an_attempt_only_after_the_first() {
     assert_eq!(script.requests().len(), 2);
     assert_eq!(script.unused(), 1);
 
-    // A 401 on the second attempt of the standard policy, after a 503: no third.
+    // A 401 on the second attempt of the standard policy, after a 503: a third.
     let script = Script::new();
     answer(&script, 503, "busy");
     answer(&script, 401, "denied");
     answer(&script, 200, "title");
 
-    let error = failure(
+    success(
         docs(&script, Issuer::new().renewed())
             .with_retry(Retry::standard().when(after_401))
             .title()
             .await,
     );
 
-    assert!(error.is_status(401));
-    assert_eq!(script.requests().len(), 2);
+    assert_eq!(
+        authorizations(&script),
+        vec![bearer(1), bearer(1), bearer(2)]
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -595,7 +597,7 @@ async fn after_401_is_worth_an_attempt_after_a_401_only() {
     // A 403, a 404 and a 429 on the first attempt: `after_401` adds no attempt, under a
     // policy that has no other rule and a budget of five tries. The token is not rejected.
     for status in [403, 404, 429] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script.answer(status).header("retry-after", "1").body("no");
         answer(&script, 200, "title");
         answer(&script, 200, "title");
@@ -679,7 +681,7 @@ async fn after_401_keeps_the_waits_of_the_policy() {
 
     // A wait over 60 s, or one that would end after the call's timeout, is no attempt.
     for (retry_after, timeout) in [("120", None), ("5", Some(secs(3)))] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         script
             .answer(401)
             .header("retry-after", retry_after)
@@ -713,7 +715,7 @@ async fn after_401_keeps_the_rules_of_the_policy() {
     assert_eq!(script.requests().len(), 2);
 
     // And `none` with one try makes one, after a 401 too.
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 401, "denied");
     answer(&script, 200, "title");
 
@@ -729,7 +731,7 @@ async fn after_401_keeps_the_rules_of_the_policy() {
 
 #[tokio::test(start_paused = true)]
 async fn an_unmarked_post_is_not_sent_again_after_a_401() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 401, "denied");
     answer(&script, 200, "noted");
     let issuer = Issuer::new();
@@ -782,7 +784,7 @@ async fn a_marked_post_and_a_post_under_not_applied_on_go_again() {
 #[tokio::test(start_paused = true)]
 async fn a_body_that_is_a_stream_is_not_sent_again() {
     // A PUT may be repeated by its method; its body may not.
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(401).read_upload().body("denied");
     answer(&script, 200, "uploaded");
 
@@ -863,7 +865,7 @@ async fn the_calls_that_wait_share_one_renewal_and_its_token() {
 
 #[tokio::test(start_paused = true)]
 async fn the_calls_that_wait_share_the_failure_and_its_cause() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 200, "title");
     let count = Arc::new(AtomicUsize::new(0));
     let counted = count.clone();
@@ -895,7 +897,7 @@ async fn the_error_of_the_token_endpoint_is_the_cause() {
     let tokens_script = Script::new();
     tokens_script.answer(500).body("down");
     let tokens = Tokens::new().with_transport(tokens_script.clone());
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 200, "title");
     let auth = renewed(move || {
         let tokens = tokens.clone();
@@ -911,7 +913,7 @@ async fn the_error_of_the_token_endpoint_is_the_cause() {
     assert!(matches!(renewal, RenewalError::Failed(_)));
     let cause = renewal
         .source()
-        .and_then(|cause| cause.downcast_ref::<concord::Error>())
+        .and_then(|cause| cause.downcast_ref::<concord_api::Error>())
         .expect("the cause is the error of the token call");
     assert!(cause.is_status(500));
     assert_eq!(cause.endpoint(), "tokens.issue");
@@ -975,7 +977,7 @@ async fn the_renewal_timeout_is_30_seconds_by_default() {
 
 #[tokio::test(start_paused = true)]
 async fn a_renewal_timeout_of_zero_is_refused_before_renewal() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 200, "title");
     let issuer = Issuer::new();
 
@@ -1060,7 +1062,7 @@ async fn no_task_is_started() {
 #[tokio::test(start_paused = true)]
 async fn early_by_renews_before_the_token_expires() {
     let script = Script::new();
-    for _ in 0..3 {
+    for _ in 0..4 {
         answer(&script, 200, "title");
     }
     let issuer = Issuer::new().lifetime(secs(60));
@@ -1070,11 +1072,12 @@ async fn early_by_renews_before_the_token_expires() {
     sleep(secs(39)).await;
     success(client.title().await); // 21 s left: the token is kept
     sleep(secs(2)).await;
-    success(client.title().await); // 19 s left: renews
+    success(client.title().await); // 19 s left: sent, and renewed beside the call
+    success(client.title().await); // the new token
 
     assert_eq!(
         authorizations(&script),
-        vec![bearer(1), bearer(1), bearer(2)]
+        vec![bearer(1), bearer(1), bearer(1), bearer(2)]
     );
     assert_eq!(issuer.count(), 2);
 }
@@ -1103,7 +1106,7 @@ async fn a_token_that_does_not_outlast_early_by_is_refused() {
         Err(RenewalError::Expired)
     ));
 
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 200, "title");
     let issuer = Issuer::new().lifetime(secs(30));
 
@@ -1198,7 +1201,7 @@ async fn renewal_error_find_reaches_the_typed_error_from_any_level() {
     let tokens_script = Script::new();
     tokens_script.answer(500).body("down");
     let tokens = Tokens::new().with_transport(tokens_script.clone());
-    let script = Script::new();
+    let script = Script::new().lenient();
     answer(&script, 200, "title");
     let auth = renewed(move || {
         let tokens = tokens.clone();
@@ -1214,7 +1217,7 @@ async fn renewal_error_find_reaches_the_typed_error_from_any_level() {
     assert!(matches!(found, RenewalError::Failed(_)));
     let token_call = found
         .source()
-        .and_then(|cause| cause.downcast_ref::<concord::Error>())
+        .and_then(|cause| cause.downcast_ref::<concord_api::Error>())
         .expect("the cause below is the error of the token call");
     assert!(token_call.is_status(500));
     let below = error.source().expect("the call error has a source");
@@ -1317,10 +1320,11 @@ async fn a_notification_or_a_header_that_panics_publishes_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_seed_inside_the_margin_is_accepted_in_any_order_and_the_first_call_renews() {
+async fn a_seed_inside_the_margin_is_accepted_in_any_order_and_sent_while_it_is_renewed() {
     // A seed of 10 s with a margin of 20 s, the margin set before or after the seed.
     for margin_first in [true, false] {
         let script = Script::new();
+        answer(&script, 200, "title");
         answer(&script, 200, "title");
         let issuer = Issuer::new();
         let seed = AccessToken::expires_in("s3cr3t-0", secs(10)).expect("a token of 10 s");
@@ -1337,11 +1341,13 @@ async fn a_seed_inside_the_margin_is_accepted_in_any_order_and_the_first_call_re
             Err(error) => panic!("margin first {margin_first}: the seed is refused: {error:?}"),
         };
 
-        success(docs(&script, auth).title().await);
+        let client = docs(&script, auth);
+        success(client.title().await);
+        success(client.title().await);
 
         assert_eq!(
             authorizations(&script),
-            vec![bearer(1)],
+            vec![bearer(0), bearer(1)],
             "margin first {margin_first}"
         );
         assert_eq!(issuer.count(), 1, "margin first {margin_first}");

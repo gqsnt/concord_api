@@ -31,10 +31,10 @@ use std::{
 /// a custom writer. A description's `content-type` header takes precedence.
 ///
 /// ```no_run
-/// use concord::{json_lines, KIB};
+/// use concord_api::{json_lines, KIB};
 /// use serde_json::{json, Value};
 ///
-/// concord::api! {
+/// concord_api::api! {
 ///     client Search {
 ///         base "https://search.example.test";
 ///         POST bulk(records: Vec<Value>) {
@@ -43,7 +43,7 @@ use std::{
 ///         }
 ///     }
 /// }
-/// async fn bulk() -> Result<(), concord::Error> {
+/// async fn bulk() -> Result<(), concord_api::Error> {
 ///     Search::new().bulk(vec![
 ///         json!({"index": {"_index": "books", "_id": "42"}}),
 ///         json!({"title": "Dune"}),
@@ -96,9 +96,9 @@ where
 /// author's custom serializer remains responsible for its own error contents.
 ///
 /// ```no_run
-/// fn inspect(error: &concord::Error) {
-///     if let Some(concord::JsonLinesError::Serialize { record, .. }) =
-///         concord::JsonLinesError::find(error)
+/// fn inspect(error: &concord_api::Error) {
+///     if let Some(concord_api::JsonLinesError::Serialize { record, .. }) =
+///         concord_api::JsonLinesError::find(error)
 ///     {
 ///         let one_based_record = *record;
 ///     }
@@ -122,8 +122,8 @@ impl JsonLinesError {
     /// Finds a `JsonLinesError` in this error or its `source()` chain.
     ///
     /// ```no_run
-    /// fn inspect(error: &concord::Error) {
-    ///     let _cause = concord::JsonLinesError::find(error);
+    /// fn inspect(error: &concord_api::Error) {
+    ///     let _cause = concord_api::JsonLinesError::find(error);
     /// }
     /// ```
     pub fn find<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a Self> {

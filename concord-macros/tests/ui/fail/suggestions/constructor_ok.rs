@@ -1,2 +1,2 @@
-concord::api! { client C { base "https://books.test"; read concord::Json; GET get() -> Result<u32, String> { status { 200 => Ok } } } }
+concord_api::api! { client C { base "https://books.test"; read concord_api::Json; GET get() -> Result<u32, String> { status { 200 => Ok } } } }
 fn main() {}

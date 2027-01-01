@@ -309,8 +309,14 @@ fn next_link(header: &[u8]) -> Result<Option<&str>, ()> {
             if trim(name).eq_ignore_ascii_case(b"anchor") {
                 anchored = true;
             }
-            if trim(name).eq_ignore_ascii_case(b"rel") && relation.is_none() {
-                relation = Some(value);
+            if trim(name).eq_ignore_ascii_case(b"rel") {
+                // Names no relation (`; rel`, `; rel=""`): what the server meant is unknown,
+                // so it must not pass for the last page.
+                // Only the first `rel` counts (RFC 8288, 3.3).
+                if relation.is_none() && value.trim_ascii().is_empty() {
+                    return Err(());
+                }
+                relation.get_or_insert(value);
             }
         }
         if !anchored

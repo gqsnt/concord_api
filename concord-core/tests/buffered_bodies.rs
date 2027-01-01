@@ -71,7 +71,7 @@ async fn as_bytes_exposes_buffered_bodies_only() {
 
 #[tokio::test(start_paused = true)]
 async fn consumed_one_shot_body_is_not_resent_after_503() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(503).read_upload();
     script.answer(200).read_upload();
 

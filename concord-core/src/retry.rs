@@ -7,8 +7,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::time::SystemTime;
 
-mod http_date;
-
 type When<P> = Arc<dyn Fn(&Tried<'_, P>) -> Option<Duration> + Send + Sync>;
 type Unless<P> = Arc<dyn Fn(&Tried<'_, P>) -> bool + Send + Sync>;
 
@@ -31,7 +29,10 @@ type Unless<P> = Arc<dyn Fn(&Tried<'_, P>) -> bool + Send + Sync>;
 /// [`when`](Retry::when) rule returned, the `Retry-After` of the response, and a random part up
 /// to 2<sup>n-1</sup> seconds (1 s, 2 s, 4 s, … at most 60 s), drawn anew for each wait,
 /// after [`none`](Retry::none) as after [`standard`](Retry::standard). So a rule's wait is
-/// exact when it is at least 2<sup>n-1</sup> seconds and no longer `Retry-After` arrived. A
+/// exact when it is at least 2<sup>n-1</sup> seconds and no longer `Retry-After` arrived.
+/// [`backoff`](Retry::backoff) changes that schedule, for example for a service nearby that
+/// answers in milliseconds, and the wait of a [`when_exactly`](Retry::when_exactly) rule has no
+/// random part at all. A
 /// `Retry-After` or a rule's wait over [`max_retry_after`](Retry::max_retry_after), 60 seconds
 /// by default, or a wait that would end after the call's `timeout`, means no further attempt.
 ///
@@ -42,9 +43,82 @@ pub struct Retry<P = ()> {
     tries: u32,
     standard: bool,
     not_applied: Vec<u16>,
-    when: Vec<When<P>>,
+    when: Vec<Rule<P>>,
     unless: Vec<Unless<P>>,
     max_retry_after: Duration,
+    backoff: Backoff,
+}
+
+/// A rule that allows a retry, and whether its wait is lengthened by the random part.
+struct Rule<P> {
+    ask: When<P>,
+    exact: bool,
+}
+
+impl<P> Clone for Rule<P> {
+    fn clone(&self) -> Rule<P> {
+        Rule {
+            ask: self.ask.clone(),
+            exact: self.exact,
+        }
+    }
+}
+
+/// How much of a [`Retry::backoff`] wait is random.
+///
+/// Many clients that failed together also come back together when their waits are equal:
+/// keep [`Full`](Jitter::Full) unless a wait must have a lower bound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Jitter {
+    /// All of it: each wait is drawn between zero and the length of the schedule.
+    Full,
+    /// Half of it: each wait is drawn between half of the length and the length.
+    Half,
+    /// None of it: each wait is the length of the schedule.
+    None,
+}
+
+/// The schedule of the waits that nothing asked for.
+#[derive(Clone, Copy)]
+struct Backoff {
+    base: Duration,
+    cap: Duration,
+    jitter: Jitter,
+}
+
+impl Backoff {
+    const STANDARD: Backoff = Backoff {
+        base: Duration::from_secs(1),
+        cap: Duration::from_secs(60),
+        jitter: Jitter::Full,
+    };
+
+    /// The wait after attempt `n`, for a uniform fraction in 0..=1.
+    fn wait(self, n: u32, random: f64) -> Duration {
+        let mut length = self.base.min(self.cap);
+        for _ in 1..n {
+            // A base of zero never grows.
+            if length >= self.cap || length.is_zero() {
+                break;
+            }
+            length = length.saturating_mul(2).min(self.cap);
+        }
+        let random = if random.is_finite() {
+            random.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let part = match self.jitter {
+            Jitter::Full => random,
+            Jitter::Half => 0.5 + random / 2.0,
+            Jitter::None => return length,
+        };
+        // The product of the longest Duration and 1.0 rounds up in f64, past the range.
+        Duration::try_from_secs_f64(length.as_secs_f64() * part)
+            .unwrap_or(length)
+            .min(length)
+    }
 }
 
 impl<P> std::fmt::Debug for Retry<P> {
@@ -64,6 +138,7 @@ impl<P> Clone for Retry<P> {
             when: self.when.clone(),
             unless: self.unless.clone(),
             max_retry_after: self.max_retry_after,
+            backoff: self.backoff,
         }
     }
 }
@@ -80,6 +155,7 @@ impl<P> Retry<P> {
             when: Vec::new(),
             unless: Vec::new(),
             max_retry_after: Duration::from_secs(60),
+            backoff: Backoff::STANDARD,
         }
     }
 
@@ -116,8 +192,8 @@ impl<P> Retry<P> {
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # use concord_core as concord;
-    /// let retry = concord::Retry::<()>::none();
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
     /// retry.not_applied_on(503);
     /// ```
     #[must_use]
@@ -130,8 +206,8 @@ impl<P> Retry<P> {
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # use concord_core as concord;
-    /// let retry = concord::Retry::<()>::none();
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
     /// retry.tries(5);
     /// ```
     #[must_use]
@@ -156,25 +232,58 @@ impl<P> Retry<P> {
     ///
     /// Raising it lets a call last much longer. With no `timeout` on the call, each retry can
     /// sleep as long as this setting, so three tries can sleep twice that long; and a
-    /// middleware that waits, such as `concord::limit::Limit`, waits again on every try, up to
+    /// middleware that waits, such as `concord_api::limit::Limit`, waits again on every try, up to
     /// its own `max_hold` each time. For an API that asks for long waits, raise it together
     /// with that `max_hold`, and set a `timeout` on the calls that must end sooner:
     ///
     /// ```
-    /// # use concord_core as concord;
+    /// # use concord_core as concord_api;
     /// use std::time::Duration;
-    /// let retry = concord::Retry::<()>::standard().max_retry_after(Duration::from_secs(600));
+    /// let retry = concord_api::Retry::<()>::standard().max_retry_after(Duration::from_secs(600));
     /// ```
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # use concord_core as concord;
-    /// let retry = concord::Retry::<()>::none();
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
     /// retry.max_retry_after(std::time::Duration::from_secs(600));
     /// ```
     #[must_use]
     pub fn max_retry_after(mut self, longest: Duration) -> Retry<P> {
         self.max_retry_after = longest;
+        self
+    }
+
+    /// Sets the schedule of the waits: `base` after the first attempt, doubled after each one
+    /// that follows, never over `cap`, with this [`Jitter`]. The default is
+    /// `backoff(1 s, 60 s, Jitter::Full)`.
+    ///
+    /// Shorten it for a service that answers in milliseconds, when waiting up to a second
+    /// before the second attempt costs more than the attempt:
+    ///
+    /// ```
+    /// # use concord_core as concord_api;
+    /// use concord_api::{Jitter, Retry};
+    /// use std::time::Duration;
+    /// let retry = Retry::<()>::standard()
+    ///     .backoff(Duration::from_millis(20), Duration::from_millis(200), Jitter::Full);
+    /// ```
+    ///
+    /// The schedule never shortens what was asked for: the wait is still the longest of it, a
+    /// `Retry-After` and the wait of a [`when`](Retry::when) rule. A `base` over `cap` counts
+    /// as `cap`. A `base` or a `cap` of zero makes the next attempt start at once, unless a wait
+    /// was asked for: with many attempts, that can overload a server that is already failing.
+    ///
+    /// ```compile_fail
+    /// #![deny(unused_must_use)]
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
+    /// let second = std::time::Duration::from_secs(1);
+    /// retry.backoff(second, second, concord_api::Jitter::None);
+    /// ```
+    #[must_use]
+    pub fn backoff(mut self, base: Duration, cap: Duration, jitter: Jitter) -> Retry<P> {
+        self.backoff = Backoff { base, cap, jitter };
         self
     }
 
@@ -190,8 +299,8 @@ impl<P> Retry<P> {
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # use concord_core as concord;
-    /// let retry = concord::Retry::<()>::none();
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
     /// retry.when(|_| None);
     /// ```
     #[must_use]
@@ -199,7 +308,47 @@ impl<P> Retry<P> {
         mut self,
         rule: impl Fn(&Tried<'_, P>) -> Option<Duration> + Send + Sync + 'static,
     ) -> Retry<P> {
-        self.when.push(Arc::new(rule));
+        self.when.push(Rule {
+            ask: Arc::new(rule),
+            exact: false,
+        });
+        self
+    }
+
+    /// Adds a rule like [`when`](Retry::when), whose wait is kept as it is: the random part of
+    /// the schedule does not lengthen it. `Some(Duration::ZERO)` starts the next attempt at
+    /// once.
+    ///
+    /// Use it when the cause of the failure is already gone, so that waiting gains nothing: a
+    /// token that was refused and is replaced before the next attempt, for example. A longer
+    /// `Retry-After` is still waited for, and every other check still applies. The rule takes
+    /// its place among the `when` rules, in insertion order.
+    ///
+    /// ```
+    /// # use concord_core as concord_api;
+    /// use std::time::Duration;
+    /// // One replay, at once, for the first 401 of the call.
+    /// let retry = concord_api::Retry::<()>::standard().when_exactly(|tried| {
+    ///     (tried.status().is_some_and(|s| s == 401) && tried.earlier(401) == 0)
+    ///         .then_some(Duration::ZERO)
+    /// });
+    /// ```
+    ///
+    /// ```compile_fail
+    /// #![deny(unused_must_use)]
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
+    /// retry.when_exactly(|_| None);
+    /// ```
+    #[must_use]
+    pub fn when_exactly(
+        mut self,
+        rule: impl Fn(&Tried<'_, P>) -> Option<Duration> + Send + Sync + 'static,
+    ) -> Retry<P> {
+        self.when.push(Rule {
+            ask: Arc::new(rule),
+            exact: true,
+        });
         self
     }
 
@@ -209,8 +358,8 @@ impl<P> Retry<P> {
     /// Any `true` prevents another attempt.
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// use concord::Retry;
+    /// # use concord_core as concord_api;
+    /// use concord_api::Retry;
     /// struct Problem { code: String }
     /// let retry = Retry::<Problem>::standard()
     ///     .unless(|tried| tried.problem().is_some_and(|p| p.code == "maintenance"));
@@ -218,8 +367,8 @@ impl<P> Retry<P> {
     ///
     /// ```compile_fail
     /// #![deny(unused_must_use)]
-    /// # use concord_core as concord;
-    /// let retry = concord::Retry::<()>::none();
+    /// # use concord_core as concord_api;
+    /// let retry = concord_api::Retry::<()>::none();
     /// retry.unless(|_| false);
     /// ```
     #[must_use]
@@ -239,6 +388,7 @@ pub struct Tried<'a, P> {
     class: Option<Class>,
     problem: Option<&'a P>,
     headers: Option<&'a Headers>,
+    earlier: &'a [http::StatusCode],
 }
 
 impl<P> std::fmt::Debug for Tried<'_, P> {
@@ -260,6 +410,15 @@ impl<'a, P> Tried<'a, P> {
     /// Returns the status, if a response arrived.
     pub fn status(&self) -> Option<http::StatusCode> {
         self.status
+    }
+
+    /// Returns how many attempts of this call, before this one, ended with this status.
+    ///
+    /// It bounds a rule by what already happened rather than by the number of the attempt: a
+    /// rule for the first `401` of the call holds after a `503` too.
+    pub fn earlier(&self, status: u16) -> u32 {
+        let count = self.earlier.iter().filter(|s| s.as_u16() == status).count();
+        u32::try_from(count).unwrap_or(u32::MAX)
     }
 
     /// Returns the headers, if a response arrived.
@@ -335,19 +494,37 @@ pub fn again<P>(
     now: SystemTime,
     random: f64,
 ) -> Decision {
-    // 7. Retry-After is either delta seconds or an HTTP date relative to the supplied clock.
+    again_after(
+        policy,
+        outcome,
+        &[],
+        n,
+        method,
+        mark,
+        can_copy,
+        time_left,
+        now,
+        random,
+    )
+}
+
+/// [`again`], with the statuses of the attempts before this one, in order.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn again_after<P>(
+    policy: &Retry<P>,
+    outcome: Outcome<'_, P>,
+    earlier: &[http::StatusCode],
+    n: u32,
+    method: &http::Method,
+    mark: Idempotent,
+    can_copy: bool,
+    time_left: Option<Duration>,
+    now: SystemTime,
+    random: f64,
+) -> Decision {
     let header_wait = outcome
         .headers
-        .and_then(|h| h.as_map().get("retry-after"))
-        .and_then(|h| h.to_str().ok())
-        .and_then(|text| {
-            let text = text.trim();
-            if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
-                Some(Duration::from_secs(text.parse::<u64>().unwrap_or(u64::MAX)))
-            } else {
-                http_date::parse(text, now).map(|date| date.duration_since(now).unwrap_or_default())
-            }
-        });
+        .and_then(|headers| headers.retry_after_at(now));
     let mut decision = Decision {
         header_wait,
         ..Decision::default()
@@ -385,6 +562,7 @@ pub fn again<P>(
         class: outcome.class,
         problem: outcome.problem,
         headers: outcome.headers,
+        earlier,
     };
     // 5. Ask every unless, in order, even when one vetoes.
     // Every user rule must run; any() would short-circuit.
@@ -397,7 +575,12 @@ pub fn again<P>(
         return decision;
     }
     // 6. First custom wait wins; otherwise consult the standard table.
-    let asked = policy.when.iter().find_map(|rule| rule(&tried));
+    let asked = policy
+        .when
+        .iter()
+        .find_map(|rule| (rule.ask)(&tried).map(|wait| (wait, rule.exact)));
+    let exact = asked.is_some_and(|(_, exact)| exact);
+    let asked = asked.map(|(wait, _)| wait);
     decision.rule_wait = asked;
     if asked.is_none()
         && !(policy.standard
@@ -417,15 +600,12 @@ pub fn again<P>(
     if asked > cap || after > cap {
         return decision;
     }
-    let ceiling = (2u64.saturating_pow(n.saturating_sub(1))).min(60);
-    let random = if random.is_finite() {
-        random.clamp(0.0, 1.0)
+    let wait = asked.max(after);
+    let wait = if exact {
+        wait
     } else {
-        0.0
+        wait.max(policy.backoff.wait(n, random))
     };
-    let wait = asked
-        .max(after)
-        .max(Duration::from_secs(ceiling).mul_f64(random));
     if time_left.is_some_and(|left| wait >= left) {
         return decision;
     }
@@ -511,17 +691,20 @@ mod tests {
             class: None,
             problem: Some(&problem),
             headers: None,
+            earlier: &[],
         };
         assert_eq!(
             format!("{tried:?}"),
             "Tried { number: 2, status: Some(429), class: None, .. }"
         );
+        let problem = String::from("private-problem");
         let failed = Tried::<String> {
             number: 3,
             status: None,
             class: Some(Class::Timeout),
-            problem: Some(&String::from("private-problem")),
+            problem: Some(&problem),
             headers: None,
+            earlier: &[],
         };
         assert_eq!(
             format!("{failed:?}"),
@@ -1119,6 +1302,139 @@ mod tests {
                 None
             );
         }
+    }
+
+    #[test]
+    fn a_very_short_backoff_still_reaches_its_ceiling() {
+        let schedule = Backoff {
+            base: Duration::from_nanos(1),
+            cap: Duration::from_secs(60),
+            jitter: Jitter::None,
+        };
+        assert_eq!(schedule.wait(1, 0.0), Duration::from_nanos(1));
+        assert_eq!(schedule.wait(34, 0.0), Duration::from_nanos(1 << 33));
+        assert_eq!(schedule.wait(37, 0.0), Duration::from_secs(60));
+        assert_eq!(schedule.wait(u32::MAX, 0.0), Duration::from_secs(60));
+        let none = Backoff {
+            base: Duration::ZERO,
+            ..schedule
+        };
+        assert_eq!(none.wait(u32::MAX, 1.0), Duration::ZERO);
+    }
+
+    fn wait_after(policy: &Retry<()>, n: u32, random: f64) -> Option<Duration> {
+        again(
+            policy,
+            status(503),
+            n,
+            &http::Method::GET,
+            Idempotent::ByMethod,
+            true,
+            None,
+            SystemTime::UNIX_EPOCH,
+            random,
+        )
+        .wait
+    }
+
+    #[test]
+    fn backoff_sets_the_base_the_cap_and_the_random_share() {
+        let ms = Duration::from_millis;
+        let policy = |jitter| {
+            Retry::standard()
+                .tries(100)
+                .backoff(ms(20), ms(100), jitter)
+        };
+        for (n, length) in [(1, 20), (2, 40), (3, 80), (4, 100), (99, 100)] {
+            for (jitter, low, high) in [
+                (Jitter::Full, 0, length),
+                (Jitter::Half, length / 2, length),
+                (Jitter::None, length, length),
+            ] {
+                let policy = policy(jitter);
+                assert_eq!(wait_after(&policy, n, 0.0), Some(ms(low)), "{jitter:?} {n}");
+                assert_eq!(
+                    wait_after(&policy, n, 1.0),
+                    Some(ms(high)),
+                    "{jitter:?} {n}"
+                );
+            }
+        }
+        // A fraction that is not one counts as zero.
+        assert_eq!(
+            wait_after(&policy(Jitter::Full), 1, f64::NAN),
+            Some(Duration::ZERO)
+        );
+    }
+
+    #[test]
+    fn backoff_takes_any_duration_without_overflow() {
+        for (base, cap) in [
+            (Duration::MAX, Duration::MAX),
+            (Duration::from_nanos(1), Duration::MAX),
+            (Duration::ZERO, Duration::ZERO),
+            (Duration::MAX, Duration::ZERO),
+        ] {
+            for jitter in [Jitter::Full, Jitter::Half, Jitter::None] {
+                let policy = Retry::standard().tries(u32::MAX).backoff(base, cap, jitter);
+                for n in [1, 2, 64, u32::MAX - 1] {
+                    for random in [0.0, 0.5, 1.0] {
+                        assert!(wait_after(&policy, n, random).unwrap() <= cap);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn backoff_never_shortens_a_requested_wait() {
+        let policy = Retry::standard()
+            .backoff(Duration::ZERO, Duration::ZERO, Jitter::None)
+            .when(|_| Some(Duration::from_secs(5)));
+        assert_eq!(wait_after(&policy, 1, 1.0), Some(Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn an_exact_rule_has_no_random_part_and_still_yields_to_retry_after() {
+        let policy = Retry::standard().when_exactly(|_| Some(Duration::ZERO));
+        assert_eq!(wait_after(&policy, 1, 1.0), Some(Duration::ZERO));
+        // The first rule that returns a wait decides, exact or not.
+        let policy = Retry::standard()
+            .when(|_| Some(Duration::ZERO))
+            .when_exactly(|_| Some(Duration::ZERO));
+        assert_eq!(wait_after(&policy, 1, 1.0), Some(Duration::from_secs(1)));
+        let mut map = http::HeaderMap::new();
+        map.insert("retry-after", "7".parse().unwrap());
+        let headers = Headers::from(map);
+        let mut outcome = status(503);
+        outcome.headers = Some(&headers);
+        let policy = Retry::standard().when_exactly(|_| Some(Duration::ZERO));
+        assert_eq!(decide(&policy, outcome), Some(Duration::from_secs(7)));
+    }
+
+    #[test]
+    fn tried_counts_the_earlier_statuses() {
+        let earlier = [503, 401, 503].map(|code| http::StatusCode::from_u16(code).unwrap());
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let record = seen.clone();
+        let policy = Retry::<()>::standard().tries(9).when(move |tried| {
+            let mut record = record.lock().unwrap();
+            record.extend([503, 401, 200].map(|status| tried.earlier(status)));
+            None
+        });
+        again_after(
+            &policy,
+            status(503),
+            &earlier,
+            4,
+            &http::Method::GET,
+            Idempotent::ByMethod,
+            true,
+            None,
+            SystemTime::UNIX_EPOCH,
+            0.5,
+        );
+        assert_eq!(*seen.lock().unwrap(), [2, 1, 0]);
     }
 
     #[test]

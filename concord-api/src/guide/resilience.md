@@ -1,4 +1,4 @@
-Retries, timeouts and rate limits.
+Timeouts, retries, redirects and rate limits.
 
 # Timeouts
 
@@ -7,14 +7,20 @@ progress resets it, so a slow download is fine and a dead connection is not. The
 bounds everything, including retries, and is unlimited until you set it.
 
 ```rust
-# use concord::Json; use std::time::Duration;
-# concord::api! { pub client Github { base "https://api.github.com"; read Json;
-#     GET archive(owner: String, repo: String) -> concord::ByteStream {
-#         path "repos/{owner}/{repo}/zipball"; read concord::read::Stream; } } }
+# use concord_api::Json; use std::time::Duration;
+# concord_api::api! { pub client Github { base "https://api.github.com"; read Json;
+#     headers { "user-agent" = "my-app"; }
+#     GET zipball(owner: String, repo: String) -> concord_api::ByteStream {
+#         path "repos/{owner}/{repo}/zipball"; read concord_api::read::Stream; } } }
 let github = Github::new().with_timeout(Duration::from_secs(20));
-let archive = github.archive("rust-lang", "rust").with_timeout(Duration::from_secs(600));
+let archive = github.zipball("rust-lang", "rust")
+    .with_redirects(1)                         // GitHub sends archives from another host
+    .with_timeout(Duration::from_secs(600));   // for this call only
 # let _ = archive;
 ```
+
+`with_attempt_timeout` bounds each attempt instead: one that takes longer ends with a timeout, and
+the retry policy may start another while the call still has time.
 
 An endpoint that is silent on purpose, such as a long poll, says so in the description with
 `idle_timeout`, and its callers need not know.
@@ -24,8 +30,8 @@ An endpoint that is silent on purpose, such as a long poll, says so in the descr
 Retries are off until a caller turns them on:
 
 ```rust
-# concord::api! { pub client Github { base "https://api.github.com"; GET ping() { path "zen"; } } }
-let github = Github::new().with_retry(concord::Retry::standard());
+# concord_api::api! { pub client Github { base "https://api.github.com"; headers { "user-agent" = "my-app"; } GET ping() { path "zen"; } } }
+let github = Github::new().with_retry(concord_api::Retry::standard());
 # let _ = github;
 ```
 
@@ -38,13 +44,17 @@ three of these hold:
    the policy knows that the API did not apply it.
 3. **It is worth it.** The network failed, or the status was `408`, `429`, `502`, `503` or `504`.
 
+The random wait suits a public API. For a service of your own with a budget of a few hundred
+milliseconds, choose it: `Retry::standard().backoff(base, cap, jitter)` with a
+[`Jitter`](crate::Jitter).
+
 So a `POST` is never repeated on a guess. Whether repeating is safe is a fact about the API, and
 belongs in the description:
 
 ```rust
-use concord::{json, Json};
+use concord_api::{json, Json};
 
-concord::api! {
+concord_api::api! {
     pub client Payments {
         base "https://payments.example.com";
         read Json;
@@ -67,14 +77,15 @@ exhausted limits with a `403`; [`when`](crate::Retry::when) adds that case, with
 respect:
 
 ```rust
-use concord::{fake, reply_with, Json};
+use concord_api::{fake, reply_with, Json};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-concord::api! {
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
-        GET zen() -> String { path "zen"; read concord::Text; }
+        GET zen() -> String { path "zen"; read concord_api::Text; }
     }
 }
 
@@ -102,6 +113,65 @@ assert_eq!(github.zen().await?, "Keep it logically awesome.");
 # }
 ```
 
+The wait of a `when` rule is a minimum, to which the random wait applies. Use
+[`when_exactly`](crate::Retry::when_exactly) for a rule whose own wait is the right one, even zero.
+
+# Redirects
+
+**No redirect is followed by default.** A `3xx` is a response like any other, and an error unless an
+arm handles it, because following one could send your credentials anywhere. GitHub answers a request
+for an archive with a redirect to another host, so allow it where it is expected:
+
+```rust
+use concord_api::{fake, reply, reply_with};
+
+concord_api::api! {
+    pub client Github(token: concord_api::Secret) {
+        base "https://api.github.com";
+        headers {
+            "user-agent" = "my-app";
+            "authorization" = "Bearer {token}";
+        }
+        GET zipball(owner: String, repo: String) -> concord_api::bytes::Bytes {
+            path "repos/{owner}/{repo}/zipball";
+            read concord_api::Binary;
+        }
+    }
+}
+
+# #[tokio::main(flavor = "current_thread")]
+# async fn main() -> github::Result<()> {
+let github = Github::new("ghp_example").with_transport(fake(|request| {
+    if request.url().host_str() == Some("api.github.com") {
+        let to = [("location", "https://codeload.github.com/me/app.zip")];
+        return Ok(reply_with(302, &to, ""));
+    }
+    assert!(!request.headers().contains_key("authorization")); // not for another origin
+    Ok(reply(200, "PK"))
+}));
+assert_eq!(github.zipball("me", "app").with_redirects(3).await?, "PK");
+# Ok(())
+# }
+```
+
+For a large file, read a [stream](crate::guide::recipes#download-a-file-that-is-behind-a-redirect)
+instead of holding it in memory.
+
+Another origin receives a `GET` or a `HEAD` only, without a body, credentials or any header other
+than those that choose a representation, such as `Accept`. `https` is never left for `http`. A
+redirect that is not followed is returned as the response. `with_redirects` is also a setting of
+the client, and [`Http::follow_redirects`](crate::Http::follow_redirects) one of the transport.
+
+These rules are Concord's, for the redirects that reach it:
+
+- A `reqwest` client with `default_headers` of its own or with a cookie store adds them to every
+  request. A redirect to another origin is then not followed; give such headers to the
+  description instead.
+- A `reqwest::Client` that you pass as the transport follows redirects by itself, under its own
+  rules, unless you build it with `redirect(reqwest::redirect::Policy::none())`.
+- A [`Transport`](crate::Transport) of your own receives the redirected request without those
+  headers, and answers for whatever it adds to it.
+
 # Rate limits
 
 Retrying reacts to a refusal. With the feature `limit`, [`Limit`](crate::limit::Limit) avoids it:
@@ -109,8 +179,8 @@ middleware that holds a request back until it may go. It learns GitHub's budget 
 of each response:
 
 ```rust
-use concord::limit::{remaining, Bucket, Limit};
-# concord::api! { pub client Github { base "https://api.github.com"; GET ping() { path "zen"; } } }
+use concord_api::limit::{remaining, Bucket, Limit};
+# concord_api::api! { pub client Github { base "https://api.github.com"; headers { "user-agent" = "my-app"; } GET ping() { path "zen"; } } }
 
 let limit = Limit::new().max_in_flight(10).bucket(
     Bucket::new(|_| Some("core".into()))

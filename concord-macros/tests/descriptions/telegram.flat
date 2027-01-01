@@ -131,7 +131,7 @@ read Json @telegram:4:14
 arm 2xx {body} => telegram_result (body) ? @telegram:6:18
 problem TgProblem @telegram:5:9
 problem_read Json @telegram:5:32
-endpoint telegram.download_file GET -> concord :: ByteStream
+endpoint telegram.download_file GET -> concord_api :: ByteStream
 input client.token: Secret @Telegram:2:25
 input download_file.file_path: String @download_file:75:27
 base "https://api.telegram.org/file/bot{client.token}" @telegram.download_file:76:13

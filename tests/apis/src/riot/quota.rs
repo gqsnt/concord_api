@@ -1,4 +1,4 @@
-use concord::limit::{counts, Bucket, Limit};
+use concord_api::limit::{counts, Bucket, Limit};
 use std::time::Duration;
 
 /// Riot's limits: a bucket for the application on each host, and one for each method on each

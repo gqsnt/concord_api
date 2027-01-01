@@ -12,10 +12,10 @@ const __run: u16 = 26;
 const __take: u16 = 27;
 const __retry: u16 = 28;
 const __timeout: u16 = 29;
-::concord::api! {
+::concord_api::api! {
     client Hygienic {
         base "https://hygiene.test";
-        read ::concord::Json;
+        read ::concord_api::Json;
         GET get() -> u16 { query { "value" = __value; } status { 404 => __status } }
     }
 }

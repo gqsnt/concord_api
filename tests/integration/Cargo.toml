@@ -12,7 +12,7 @@ name = "clients"
 unsafe_code = "forbid"
 
 [dependencies]
-concord = { package = "concord-api", path = "../../concord-api", features = [
+concord-api = { path = "../../concord-api", features = [
     "auth",
     "gzip-body",
     "limit",
@@ -26,9 +26,10 @@ serde_json.workspace = true
 
 [dev-dependencies]
 concord-testkit = { path = "../../concord-testkit" }
-tokio = { workspace = true, features = ["net", "sync", "test-util"] }
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "sync", "test-util"] }
 bytes.workspace = true
 futures-core.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http.workspace = true
 reqwest.workspace = true
 proptest = { version = "1.12", default-features = false, features = ["std"] }
@@ -46,6 +47,6 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "http
 tower-http = { version = "0.6.11", default-features = false, features = ["compression-gzip"] }
 
 [features]
-gzip = ["concord/gzip"]
-deflate = ["concord/deflate"]
-socks = ["concord/socks"]
+gzip = ["concord-api/gzip"]
+deflate = ["concord-api/deflate"]
+socks = ["concord-api/socks"]

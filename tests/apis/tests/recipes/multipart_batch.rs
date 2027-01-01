@@ -1,26 +1,26 @@
 use crate::multipart_response::{parts, BoxError};
-use concord::{
+use concord_api::{
     bytes::Bytes,
     http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode},
     Answer, Body, ByteStream,
 };
 use std::io;
 
-concord::api! {
-    pub client Gmail(authorization: concord::Secret) {
+concord_api::api! {
+    pub client Gmail(authorization: concord_api::Secret) {
         base "https://gmail.googleapis.com";
         headers { "authorization" = authorization; }
-        POST batch(request: concord::Body) -> concord::ByteStream {
-            path "batch/gmail/v1"; body request; read concord::read::Stream;
+        POST batch(request: concord_api::Body) -> concord_api::ByteStream {
+            path "batch/gmail/v1"; body request; read concord_api::read::Stream;
         }
     }
 }
-concord::api! {
-    pub client SharePoint(site: concord::Base, authorization: concord::Secret) {
+concord_api::api! {
+    pub client SharePoint(site: concord_api::Base, authorization: concord_api::Secret) {
         base site;
         headers { "authorization" = authorization; }
-        POST batch(request: concord::Body) -> concord::ByteStream {
-            path "_api/$batch"; body request; read concord::read::Stream;
+        POST batch(request: concord_api::Body) -> concord_api::ByteStream {
+            path "_api/$batch"; body request; read concord_api::read::Stream;
         }
     }
 }
@@ -42,7 +42,7 @@ pub fn get_batch(targets: &[(&str, &str)]) -> Result<Body, BoxError> {
         );
         requests.push((headers, request));
     }
-    Ok(concord::multipart_mixed(requests)?)
+    Ok(concord_api::multipart_mixed(requests)?)
 }
 
 /// A MIME content ID, when present, and a complete embedded HTTP response.
@@ -56,7 +56,7 @@ pub fn http_response(bytes: Bytes, method: &Method) -> Result<Answer<Bytes>, Box
         .position(|part| part == b"\r\n\r\n")
         .map(|offset| offset + 4)
         .ok_or_else(invalid)?;
-    if end > 16 * concord::KIB {
+    if end > 16 * concord_api::KIB {
         return Err(invalid().into());
     }
     let mut fields = [httparse::EMPTY_HEADER; 64];
@@ -129,9 +129,9 @@ pub async fn gmail_batch(api: &Gmail, completed: &mut Vec<BatchReply>) -> Result
     ])?;
     let body = api
         .batch(request)
-        .with_retry(concord::Retry::none())
+        .with_retry(concord_api::Retry::none())
         .await?;
-    read_batch(body, completed, 4 * concord::MIB as u64).await?;
+    read_batch(body, completed, 4 * concord_api::MIB as u64).await?;
     let replies = &completed[start..];
     if replies.len() != 2
         || ["response-one", "response-two"].iter().any(|expected| {
@@ -174,9 +174,9 @@ pub async fn sharepoint_batch(
     ])?;
     let body = api
         .batch(request)
-        .with_retry(concord::Retry::none())
+        .with_retry(concord_api::Retry::none())
         .await?;
-    read_batch(body, completed, 4 * concord::MIB as u64).await?;
+    read_batch(body, completed, 4 * concord_api::MIB as u64).await?;
     if completed.len() - start != 2 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,

@@ -135,7 +135,7 @@ async fn the_debug_of_a_recorded_request_prints_the_url_as_its_text() {
 
 #[tokio::test(start_paused = true)]
 async fn a_try_with_nothing_scripted_gets_599() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     let answer = script.send(get("http://api.test/"), info(4)).await.unwrap();
     assert_eq!(answer.status(), 599);
     assert_eq!(

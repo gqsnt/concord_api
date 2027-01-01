@@ -1,5 +1,5 @@
 error: unsupported attribute on a scope
-       label: a scope accepts only doc comments, `#[cfg]`, `#[deprecated]`, and `#[doc(hidden)]`
+       label: a scope accepts only doc comments, `#[cfg]`, `#[cfg_attr(..., cfg(...))]`, `#[deprecated]`, and `#[doc(hidden)]`
        help: remove `# [repr(C)]` from this scope
  --> tests/ui/fail/attribute/scope.rs:2:66
   |

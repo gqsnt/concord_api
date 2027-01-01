@@ -9,10 +9,10 @@ use std::str::FromStr;
 /// and with `with_base` on any client.
 ///
 /// ```
-/// # use concord_core as concord;
-/// let base: concord::Base = "https://example.com/gitlab".parse()?;
+/// # use concord_core as concord_api;
+/// let base: concord_api::Base = "https://example.com/gitlab".parse()?;
 /// assert_eq!(base.to_string(), "https://example.com/gitlab");
-/// # Ok::<(), concord::base::BaseError>(())
+/// # Ok::<(), concord_api::base::BaseError>(())
 /// ```
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Base {

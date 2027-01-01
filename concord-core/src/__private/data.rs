@@ -76,29 +76,16 @@ pub trait EndpointType<const N: usize> {
     type Value;
 }
 
-macro_rules! endpoint_input_groups {
-    (($($input:ident),*); $group:ident: $next:ident $(, $rest:ident: $tail:ident)*) => {
-        /// Types authored together in an endpoint signature. Call storage checks their bounds.
-        pub trait $group<const N: usize, const GROUP: usize = 0> {
-            $(
-                /// The authored type at this position in the group.
-                type $input;
-            )*
-            /// The last authored type in the group.
-            type $next;
-        }
-        endpoint_input_groups!(($($input,)* $next); $($rest: $tail),*);
-    };
-    ($previous:tt;) => {};
+/// Assemble the state from individually checked storage slots. Keeping the key
+/// generic lets rustc use the bounds on each slot instead of checking the
+/// concrete tuple a second time at the macro invocation.
+pub trait EndpointStorage<Key> {
+    /// The private state of a generated call.
+    type Data: Clone + Send + Sync + 'static;
 }
 
-endpoint_input_groups! {
-    (); EndpointInputs1: Input0, EndpointInputs2: Input1, EndpointInputs3: Input2,
-    EndpointInputs4: Input3, EndpointInputs5: Input4, EndpointInputs6: Input5,
-    EndpointInputs7: Input6, EndpointInputs8: Input7, EndpointInputs9: Input8,
-    EndpointInputs10: Input9, EndpointInputs11: Input10, EndpointInputs12: Input11,
-    EndpointInputs13: Input12, EndpointInputs14: Input13, EndpointInputs15: Input14,
-    EndpointInputs16: Input15
+impl<Key> EndpointStorage<Key> for ClientKey {
+    type Data = std::convert::Infallible;
 }
 
 /// The borrowed view of a client or scope passed to authored expressions.

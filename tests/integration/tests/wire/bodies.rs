@@ -13,10 +13,10 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::Router;
-use concord::bytes::Bytes;
-use concord::error::{Class, Kind};
-use concord::read::Stream as Chunks;
-use concord::{Binary, ByteStream, Text};
+use concord_api::bytes::Bytes;
+use concord_api::error::{Class, Kind};
+use concord_api::read::Stream as Chunks;
+use concord_api::{Binary, ByteStream, Text};
 use futures_core::Stream;
 use std::collections::VecDeque;
 use std::future::IntoFuture;
@@ -49,7 +49,7 @@ fn pieces() -> Pieces {
 
 const UPLOAD: &[u8] = b"first piece, second piece, last piece";
 
-concord::api! {
+concord_api::api! {
     client Store {
         base "http://store.test";
         read Binary;
@@ -61,7 +61,7 @@ concord::api! {
         GET large_bounded() -> Bytes { path "large"; read Binary.limit(LARGE); }
         POST upload(title: String, photo: Bytes) -> String {
             path "upload";
-            body concord::multipart()
+            body concord_api::multipart()
                 .text("title", title)
                 .file("photo", "lamp.bin", "application/octet-stream", photo.clone())
                 .finish();
@@ -69,19 +69,19 @@ concord::api! {
         }
         PUT replace() -> String {
             path "repeat";
-            body concord::Body::repeatable(|| async { Ok::<_, io::Error>(pieces()) });
+            body concord_api::Body::repeatable(|| async { Ok::<_, io::Error>(pieces()) });
             read Text;
         }
         POST upload_again(title: String) -> String {
             path "repeat";
             idempotent;
-            body concord::multipart()
+            body concord_api::multipart()
                 .text("title", title)
                 .file(
                     "pieces",
                     "pieces.txt",
                     "text/plain",
-                    concord::Body::repeatable(|| async { Ok::<_, io::Error>(pieces()) }),
+                    concord_api::Body::repeatable(|| async { Ok::<_, io::Error>(pieces()) }),
                 )
                 .finish();
             read Text;

@@ -1,9 +1,9 @@
 //! The shared clients over a `Script`, small middlewares and transports, and responses made in memory.
 
-use concord::error::{Class, Kind};
-use concord::read::StreamError;
-use concord::transport::{Transport, TransportError, TryInfo};
-use concord::{reqwest, Middleware, Next};
+use concord_api::error::{Class, Kind};
+use concord_api::read::StreamError;
+use concord_api::transport::{Transport, TransportError, TryInfo};
+use concord_api::{reqwest, Middleware, Next};
 use concord_testkit::Script;
 use std::future::Future;
 use std::pin::Pin;
@@ -86,7 +86,7 @@ pub fn new_task() -> clients::NewTask {
 
 /// The error of a result, or the test fails (a value is not printed: it may not be `Debug`).
 #[track_caller]
-pub fn failure<T, E>(result: Result<T, concord::Error<E>>) -> concord::Error<E> {
+pub fn failure<T, E>(result: Result<T, concord_api::Error<E>>) -> concord_api::Error<E> {
     match result {
         Ok(_) => panic!("expected an error, got a value"),
         Err(error) => error,
@@ -95,7 +95,7 @@ pub fn failure<T, E>(result: Result<T, concord::Error<E>>) -> concord::Error<E> 
 
 /// The value of a result, or the test fails with the line of the error.
 #[track_caller]
-pub fn success<T, E>(result: Result<T, concord::Error<E>>) -> T {
+pub fn success<T, E>(result: Result<T, concord_api::Error<E>>) -> T {
     match result {
         Ok(value) => value,
         Err(error) => panic!("expected a value, got: {error}"),
@@ -103,7 +103,7 @@ pub fn success<T, E>(result: Result<T, concord::Error<E>>) -> T {
 }
 
 /// A short account of an outcome, for the message of a cell that fails.
-pub fn outcome<T, E>(result: &Result<T, concord::Error<E>>) -> String {
+pub fn outcome<T, E>(result: &Result<T, concord_api::Error<E>>) -> String {
     match result {
         Ok(_) => "a value".to_owned(),
         Err(error) => format!(
@@ -116,7 +116,7 @@ pub fn outcome<T, E>(result: &Result<T, concord::Error<E>>) -> String {
 }
 
 /// The error of a piece of a stream, or the test fails. "`ByteStream::try_next()`
-/// gives a `concord::read::StreamError`".
+/// gives a `concord_api::read::StreamError`".
 #[track_caller]
 pub fn stream_failure<T>(result: Result<T, StreamError>) -> StreamError {
     match result {
@@ -151,14 +151,14 @@ pub fn stream_outcome<T>(result: &Result<T, StreamError>) -> String {
 /// a 2xx is read by `read_body`, any other status is refused by
 /// `refused_plain`. For readers of a caller, which no shared client has.
 pub fn prepared_get<T, R>(
-    core: concord::__private::Core<()>,
+    core: concord_api::__private::Core<()>,
     reader: R,
-) -> concord::__private::Prepared<T, ()>
+) -> concord_api::__private::Prepared<T, ()>
 where
     T: Send + 'static,
-    R: concord::read::Reader<T> + Clone + Send + Sync + 'static,
+    R: concord_api::read::Reader<T> + Clone + Send + Sync + 'static,
 {
-    use concord::__private as engine;
+    use concord_api::__private as engine;
     let options = engine::Options::default();
     let run = engine::Run::start(&core, &options, "tasks.get");
     let mut draft = engine::Draft::new(http::Method::GET);
@@ -172,10 +172,10 @@ where
             let reader = reader.clone();
             async move {
                 let status = response.status();
-                let headers = concord::Headers::from(response.headers().clone());
+                let headers = concord_api::Headers::from(response.headers().clone());
                 if status.is_success() {
                     let value = engine::read_body(&reader, response, &info).await?;
-                    Ok(concord::Answer::new(status, headers, value))
+                    Ok(concord_api::Answer::new(status, headers, value))
                 } else {
                     Err(engine::refused_plain(response, &info).await)
                 }
@@ -190,13 +190,21 @@ where
 
 /// A port of `127.0.0.1` on which every connection is refused, for as long as the socket is
 /// kept: it is bound and does not listen, so no other process can take the port meanwhile.
-pub fn refusing_port() -> (tokio::net::TcpSocket, u16) {
+pub fn refusing_port() -> (Option<tokio::net::TcpSocket>, u16) {
     let socket = tokio::net::TcpSocket::new_v4().expect("a socket");
     socket
         .bind("127.0.0.1:0".parse().expect("an address"))
         .expect("a port");
     let port = socket.local_addr().expect("its address").port();
-    (socket, port)
+    #[cfg(target_os = "linux")]
+    {
+        (Some(socket), port)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        drop(socket);
+        (None, port)
+    }
 }
 
 /// An answer made in memory, as an HTTP library of the caller would give it.
@@ -211,7 +219,7 @@ pub fn response(status: u16, headers: &[(&str, &str)], body: &'static str) -> re
 /// A one-shot stream body that gives `pieces`, each after `pause` of virtual time.
 ///
 /// It is made from an answer of a `Script`, so that the suite needs no stream crate.
-pub async fn paced_stream(pieces: &[&'static str], pause: Duration) -> concord::Body {
+pub async fn paced_stream(pieces: &[&'static str], pause: Duration) -> concord_api::Body {
     let source = Script::new();
     {
         let mut answer = source.answer(200);
@@ -227,7 +235,7 @@ pub async fn paced_stream(pieces: &[&'static str], pause: Duration) -> concord::
         .send(request, TryInfo::new("stream.source", 1))
         .await
         .expect("the source of the stream answers");
-    concord::Body::stream(response.bytes_stream())
+    concord_api::Body::stream(response.bytes_stream())
 }
 
 /// A shared log of events, in order.
@@ -511,7 +519,11 @@ pub fn check(holds: bool, message: impl FnOnce() -> String) -> Result<(), String
 }
 
 /// What an error must be: its kind, and for a Transport error its class.
-pub fn is<E>(error: &concord::Error<E>, kind: Kind, class: Option<Class>) -> Result<(), String> {
+pub fn is<E>(
+    error: &concord_api::Error<E>,
+    kind: Kind,
+    class: Option<Class>,
+) -> Result<(), String> {
     check(error.kind() == kind && error.class() == class, || {
         format!(
             "expected {kind:?} (class {class:?}), got {:?} (class {:?})",

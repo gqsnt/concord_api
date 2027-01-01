@@ -1,0 +1,23 @@
+error: generic scopes and endpoints are unsupported; use concrete input and response types
+ --> tests/ui/fail/v11/types.rs:5:17
+  |
+5 |         GET list<T>() -> T;
+  |                 ^
+
+error: generic scopes and endpoints are unsupported; use concrete input and response types
+ --> tests/ui/fail/v11/types.rs:6:20
+  |
+6 |         scope repos<T> { GET one(); }
+  |                    ^
+
+error: response types must be owned; use `String` instead of `&str` or another owned type
+ --> tests/ui/fail/v11/types.rs:8:27
+  |
+8 |         GET borrowed() -> &str;
+  |                           ^^^^
+
+error: inputs cannot use `impl Trait`; declare a concrete owned type such as `String`
+ --> tests/ui/fail/v11/types.rs:7:26
+  |
+7 |         GET opaque(name: impl ToString) { query { name; } }
+  |                          ^^^^^^^^^^^^^

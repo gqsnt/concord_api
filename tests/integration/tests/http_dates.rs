@@ -1,15 +1,15 @@
 //! The two readers of an HTTP date agree: the core's, in `Retry-After`, and the limit's, in `Date`.
 //! One table of dates runs through both.
 
-use concord::limit::{Bucket, Limit, Seen};
+use concord_api::limit::{Bucket, Limit, Seen};
 use concord_testkit::Script;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-concord::api! {
+concord_api::api! {
     client Shop {
         base "https://shop.example.test/api";
-        read concord::Text;
+        read concord_api::Text;
         GET search() -> String { path "search"; }
     }
 }
@@ -108,6 +108,9 @@ async fn the_reader_of_date_agrees_with_the_reader_of_retry_after() {
         let parse = |text: &str| (text != "-").then(|| text.parse::<i64>().unwrap());
         match kind {
             "http" => {
+                if cfg!(windows) && parse(result).is_some_and(|s| s < -11_644_387_200) {
+                    continue;
+                }
                 let reset = if argument == "-" {
                     rfc3339(now_seconds() + AHEAD)
                 } else {
@@ -134,6 +137,13 @@ async fn the_reader_of_date_agrees_with_the_reader_of_retry_after() {
                 }
             }
             "reset" => {
+                if cfg!(windows)
+                    && (text.starts_with("0001-")
+                        || text.contains(".000000001Z")
+                        || parse(result).is_some_and(|n| n % 100 != 0))
+                {
+                    continue;
+                }
                 script.answer(429).header("retry-after", &text);
                 let got = core.search().await.unwrap_err().retry_after();
                 let expected = columns

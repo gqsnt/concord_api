@@ -387,7 +387,7 @@ fn percent_decoded(text: &str) -> Vec<u8> {
 fn expected(next: &str, secret: Option<&str>) -> Option<Url> {
     let built = Url::parse("https://example.test/v1/items?page=1").unwrap();
     let mut url = built.join(next.split('#').next().unwrap()).ok()?;
-    if url.origin() != built.origin() {
+    if url.origin() != built.origin() || !url.username().is_empty() || url.password().is_some() {
         return None;
     }
     url.set_fragment(None);

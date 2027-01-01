@@ -12,8 +12,8 @@ use std::sync::Arc;
 /// Every attempt and every page goes through the client's middleware first, in order,
 /// and reaches the transport with a [`TryInfo`] that names the endpoint and the attempt.
 /// A signature, a token that is renewed and a limit shared by the calls of a client are each a
-/// [`Middleware`](crate::Middleware), not a transport: Concord ships `concord::auth::Renewed`,
-/// `concord::auth::Rotating`, `concord::sign::SigV4` and `concord::limit::Limit`.
+/// [`Middleware`](crate::Middleware), not a transport: Concord ships `concord_api::auth::Renewed`,
+/// `concord_api::auth::Rotating`, `concord_api::sign::SigV4` and `concord_api::limit::Limit`.
 ///
 /// Concord counts each trip through the chain as one attempt. Any resend that the HTTP
 /// library of a transport makes internally is below that count and follows that library's
@@ -27,10 +27,10 @@ use std::sync::Arc;
 /// `reqwest::ResponseBuilderExt::url`). If it carries reqwest's placeholder URL,
 /// Concord uses the request's URL, including when resolving a relative next URL.
 ///
-/// A `tower` service is a transport too: `concord::tower::Tower`, with the `tower` feature.
+/// A `tower` service is a transport too: `concord_api::tower::Tower`, with the `tower` feature.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot send a request",
-    note = "a `reqwest::Client`, `concord::Http`, a test transport, or a type that implements `concord::Transport`"
+    note = "a `reqwest::Client`, `concord_api::Http`, a test transport, or a type that implements `concord_api::Transport`"
 )]
 pub trait Transport: Send + Sync + 'static {
     /// Sends the request.
@@ -43,6 +43,13 @@ pub trait Transport: Send + Sync + 'static {
         request: reqwest::Request,
         info: TryInfo,
     ) -> impl Future<Output = Result<reqwest::Response, TransportError>> + Send;
+
+    /// The redirects that this transport was told to follow, when the engine may do it in its
+    /// place, with a new idle clock for each request.
+    #[doc(hidden)]
+    fn __redirects(&self) -> u32 {
+        0
+    }
 }
 
 /// Your own `reqwest::Client` sends the request, keeping its own settings for redirects,
@@ -55,6 +62,10 @@ pub trait Transport: Send + Sync + 'static {
 /// that can be copied again. Build the client with `.retry(reqwest::retry::never())` and
 /// `.redirect(reqwest::redirect::Policy::none())` to prevent both. Its failures never state
 /// that nothing was sent ([`TransportError::not_sent`]).
+///
+/// The `with_redirects` setting of a client or a call counts only the redirects that `reqwest`
+/// leaves to Concord: with the default policy of `reqwest`, `with_redirects(0)` does not stop
+/// them, and it is `reqwest` that decides which headers another origin receives.
 impl Transport for reqwest::Client {
     // Not `async`: the send is recorded when it is created, before its first poll.
     fn send(
@@ -63,6 +74,9 @@ impl Transport for reqwest::Client {
         info: TryInfo,
     ) -> impl Future<Output = Result<reqwest::Response, TransportError>> + Send {
         counted(info.sends(), move || async move {
+            if info.crossed && crate::redirect::adds_its_own(self) {
+                return Err(TransportError::stays());
+            }
             self.execute(request).await.map_err(TransportError::from)
         })
     }
@@ -76,6 +90,10 @@ impl<T: Transport> Transport for Arc<T> {
     ) -> impl Future<Output = Result<reqwest::Response, TransportError>> + Send {
         (**self).send(request, info)
     }
+
+    fn __redirects(&self) -> u32 {
+        (**self).__redirects()
+    }
 }
 
 /// Give a response without its own URL the URL of the request that produced it.
@@ -84,9 +102,19 @@ pub fn __response_at(response: reqwest::Response, url: reqwest::Url) -> reqwest:
     if response.url().as_str() != "http://no.url.provided.local/" {
         return response;
     }
+    rebuilt(response, url, |body| body)
+}
+
+/// The same response at this URL, with its body replaced.
+pub(crate) fn rebuilt(
+    response: reqwest::Response,
+    url: reqwest::Url,
+    body: impl FnOnce(reqwest::Body) -> reqwest::Body,
+) -> reqwest::Response {
     use reqwest::ResponseBuilderExt;
     let response: http::Response<reqwest::Body> = response.into();
-    let (mut parts, body) = response.into_parts();
+    let (mut parts, old) = response.into_parts();
+    let body = body(old);
     let mut builder = http::Response::builder().url(url);
     if let Some(extensions) = builder.extensions_mut() {
         parts.extensions.extend(std::mem::take(extensions));
@@ -112,6 +140,10 @@ pub struct TransportError {
     connect_timeout: Option<Option<std::time::Duration>>,
     // The transport stated that no byte of the request was written: see `not_sent`.
     not_sent: bool,
+    // A connection that was made ended before the response head, without an I/O kind.
+    lost: bool,
+    // The redirect goes to another origin, and the client would add its own headers to it.
+    stays: bool,
     source: Option<Box<dyn std::error::Error + Send + Sync>>,
 }
 
@@ -136,6 +168,8 @@ impl TransportError {
             connection_kind: None,
             connect_timeout: None,
             not_sent: false,
+            lost: false,
+            stays: false,
             source: None,
         }
     }
@@ -188,13 +222,13 @@ impl TransportError {
     /// the request was written and none can still be. A connection that broke when you
     /// cannot tell whether the request was written, a timeout that may have expired after a
     /// write, a send that another task may still be making, and an error of your HTTP
-    /// library that you did not classify yourself are insufficient evidence. [`Http`] and
-    /// [`TransportError::from`] for a `reqwest::Error` leave delivery unknown. The retry
-    /// policy does not read this flag.
+    /// library that you did not classify yourself are insufficient evidence.
+    /// [`TransportError::from`] for a `reqwest::Error` leaves delivery unknown; [`Http`]
+    /// states it when no connection could be made. The retry policy does not read this flag.
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// use concord::transport::TransportError;
+    /// # use concord_core as concord_api;
+    /// use concord_api::transport::TransportError;
     /// // Checked before any socket was opened.
     /// let offline = TransportError::connect().not_sent();
     /// ```
@@ -207,6 +241,25 @@ impl TransportError {
     /// Whether this failure states that nothing was written: `not_sent`, or `blocked`.
     pub(crate) fn states_not_sent(&self) -> bool {
         self.not_sent || self.class == Class::Blocked
+    }
+
+    /// Refuses a request to another origin, before anything is sent. The engine returns the
+    /// redirect that asked for it.
+    pub(crate) fn stays() -> TransportError {
+        TransportError {
+            stays: true,
+            ..Self::new(Class::Other).not_sent()
+        }
+    }
+
+    pub(crate) fn is_stay(&self) -> bool {
+        self.stays
+    }
+
+    /// The same failure, of a request that follows one that a server answered.
+    pub(crate) fn after_a_response(mut self) -> TransportError {
+        self.not_sent = false;
+        self
     }
 
     /// Sets the cause, for the `source()` of the error that the caller receives.
@@ -247,6 +300,11 @@ impl TransportError {
         self.request_failure
     }
 
+    /// Whether an existing connection ended before the response head.
+    pub(crate) fn lost(&self) -> bool {
+        self.lost
+    }
+
     pub(crate) fn connect_timeout(&self) -> Option<Option<std::time::Duration>> {
         self.connect_timeout
     }
@@ -275,11 +333,13 @@ impl From<reqwest::Error> for TransportError {
     /// Classifies the failure, strips its URL, and discards unsafe status or decode sources.
     fn from(error: reqwest::Error) -> TransportError {
         let mut source = std::error::Error::source(&error);
+        let mut in_http = false;
         let mut connection_kind = None;
         let mut request_failure = None;
         while let Some(cause) = source {
             if error.is_request() && request_failure.is_none() {
                 if let Some(error) = cause.downcast_ref::<hyper::Error>() {
+                    in_http = true;
                     request_failure = if error.is_parse() {
                         Some(RequestFailure::Head)
                     } else if error.is_user() {
@@ -321,6 +381,8 @@ impl From<reqwest::Error> for TransportError {
         let mut failure = TransportError::new(class);
         failure.request_failure = request_failure;
         failure.connection_kind = connection_kind;
+        // The HTTP protocol was running, so a connection existed.
+        failure.lost = in_http && !error.is_connect();
         if request_failure.is_none() && error.is_timeout() && error.is_connect() {
             failure.connect_timeout = Some(None);
         }
@@ -355,6 +417,12 @@ pub struct TryInfo {
     conditional: Option<Arc<std::sync::atomic::AtomicBool>>,
     sends: Option<Arc<Sends>>,
     pub(crate) repeatable_body: bool,
+    // The request is a HEAD: its response has no body, whatever length it announces.
+    pub(crate) head: bool,
+    // The engine follows the redirects of this send: the transport must not.
+    pub(crate) followed: bool,
+    // This request follows a redirect that left the origin of the call.
+    pub(crate) crossed: bool,
 }
 
 /// The sends that reached a transport during one attempt of a call, and how many of them
@@ -376,9 +444,22 @@ pub struct TryInfo {
 pub(crate) struct Sends {
     started: AtomicU32,
     unsent: AtomicU32,
+    // The clocks of the attempt, for every send through its chain.
+    run: Option<crate::__private::Run>,
 }
 
 impl Sends {
+    pub(crate) fn of_attempt(run: crate::__private::Run) -> Sends {
+        Sends {
+            run: Some(run),
+            ..Sends::default()
+        }
+    }
+
+    pub(crate) fn run(&self) -> Option<&crate::__private::Run> {
+        self.run.as_ref()
+    }
+
     fn add(count: &AtomicU32) {
         // Saturating: a count that reached the maximum never compares equal below.
         let mut now = count.load(Ordering::SeqCst);
@@ -388,6 +469,11 @@ impl Sends {
                 Err(current) => now = current,
             }
         }
+    }
+
+    /// Something was written during this attempt, whatever its sends state.
+    pub(crate) fn written(&self) {
+        Sends::add(&self.started);
     }
 
     /// No send of this attempt can have written a byte of the request, nor can one still:
@@ -445,7 +531,17 @@ impl TryInfo {
             conditional: None,
             sends: None,
             repeatable_body: false,
+            head: false,
+            followed: false,
+            crossed: false,
         }
+    }
+
+    /// For generated code that reads a response it did not send.
+    #[doc(hidden)]
+    pub fn __for_method(mut self, method: &http::Method) -> TryInfo {
+        self.head = method == http::Method::HEAD;
+        self
     }
 
     pub(crate) fn with_conditional(mut self, fallback: Arc<std::sync::atomic::AtomicBool>) -> Self {
@@ -471,11 +567,24 @@ impl TryInfo {
             conditional: None,
             sends: Some(sends),
             repeatable_body: false,
+            head: false,
+            followed: false,
+            crossed: false,
         }
     }
 
     pub(crate) fn run(&self) -> Option<&crate::__private::Run> {
         self.run.as_ref()
+    }
+
+    /// Returns the path of the endpoint as its description writes it, with the names of the
+    /// inputs in place of their values: `/repos/{owner}/{repo}`.
+    ///
+    /// It holds no value, and an endpoint has only one: use it to group measurements, as
+    /// `url.template` in the vocabulary of OpenTelemetry. `None` for an information made with
+    /// [`TryInfo::new`].
+    pub fn path_template(&self) -> Option<&'static str> {
+        self.run.as_ref().and_then(crate::__private::Run::template)
     }
 
     /// The record of this attempt's sends; `None` outside an attempt of the engine.
@@ -504,17 +613,17 @@ impl TryInfo {
 /// would be sent.
 ///
 /// ```
-/// # use concord_core as concord;
-/// let transport = concord::fake(|request| {
+/// # use concord_core as concord_api;
+/// let transport = concord_api::fake(|request| {
 ///     assert_eq!(request.url().path(), "/api/tasks/7");
-///     Ok(concord::reply(200, r#"{ "id": 7 }"#))
+///     Ok(concord_api::reply(200, r#"{ "id": 7 }"#))
 /// });
 /// # use futures_util::FutureExt;
 /// # async {
-/// let request = concord::reqwest::Request::new(concord::http::Method::GET,
+/// let request = concord_api::reqwest::Request::new(concord_api::http::Method::GET,
 ///     "https://example.test/api/tasks/7".parse()?);
-/// let response = concord::Transport::send(&transport, request,
-///     concord::transport::TryInfo::new("tasks.get", 1)).await?;
+/// let response = concord_api::Transport::send(&transport, request,
+///     concord_api::transport::TryInfo::new("tasks.get", 1)).await?;
 /// assert_eq!(response.status(), 200);
 /// assert_eq!(response.bytes().await?, r#"{ "id": 7 }"#);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -597,11 +706,16 @@ pub fn reply_with(
 
 /// Concord's HTTP client, and the default transport.
 ///
-/// It follows no redirect. Decompression is off by default; [`Http::with`] may enable it.
-/// The `gzip` and `deflate` Cargo features make those decoders available; neither
-/// enables decoding or sends `Accept-Encoding` by itself. The `socks` feature
-/// permits SOCKS proxies configured through [`Http::with`]. These features are
-/// not defaults. See [`Http::with`] for a compression example.
+/// It follows no redirect unless you ask for it with [`Http::follow_redirects`]. Decompression is off by default; [`Http::with`] may enable it.
+/// The `gzip`, `deflate`, `brotli` and `zstd` Cargo features make those decoders available;
+/// none enables decoding or sends `Accept-Encoding` by itself. The `socks` feature
+/// permits SOCKS proxies, and the `cookies` feature a cookie store, configured through
+/// [`Http::with`]. These features are not defaults. See [`Http::with`] for a compression
+/// example.
+///
+/// HTTPS uses the TLS stack of the `rustls` feature or of the `native-tls` feature. When both
+/// are enabled, by any crate of the application, `reqwest` uses the system's: choose with
+/// `Http::with(|builder| builder.tls_backend_rustls())`.
 ///
 /// It writes a request at most once for each send: `reqwest`'s own resends are off,
 /// including its default resend of an HTTP/2 request that the server refused with
@@ -612,14 +726,18 @@ pub fn reply_with(
 /// on another connection when a reused connection turns out to be unusable and hands the
 /// request back before writing any of it, as often as that happens.
 ///
-/// Errors from the HTTP client leave delivery unknown, including errors classified as
-/// connection failures or connect timeouts. The HTTP libraries do not expose evidence
-/// that covers every dispatch of a request across connection-pool handoffs. A transport
-/// or middleware that has its own evidence can use [`TransportError::not_sent`].
+/// When no connection could be made for a request (the host name did not resolve, the
+/// connection was refused, the TLS handshake failed, or the connect timeout expired), its error
+/// states that nothing was sent: see [`Error::request_not_sent`](crate::Error::request_not_sent).
+/// The request is handed to a connection only once there is one. Every other error leaves
+/// delivery unknown, including a connection that breaks, a timeout after connecting, and any
+/// failure after a redirect was followed. A transport or middleware that has its own evidence
+/// can use [`TransportError::not_sent`].
 #[derive(Clone)]
 pub struct Http {
     client: reqwest::Client,
     connect_timeout: Option<std::time::Duration>,
+    redirects: u32,
 }
 
 impl std::fmt::Debug for Http {
@@ -630,7 +748,9 @@ impl std::fmt::Debug for Http {
 
 impl Http {
     fn classify_error(&self, error: reqwest::Error) -> TransportError {
+        let unconnected = never_connected(&error);
         let mut failure = TransportError::from(error);
+        failure.not_sent = unconnected;
         if failure.connect_timeout.is_some() {
             failure.connect_timeout = Some(self.connect_timeout);
         }
@@ -650,9 +770,10 @@ impl Http {
     /// no `Referer`, no decompression (a body is passed on as it arrived). The closure may
     /// enable decompression; readers then receive, and their limits count, the bytes that
     /// the transport returns. After `f`, two settings are applied that `f` cannot change:
-    /// no redirect is followed (a `3xx` is a response), and `reqwest` resends nothing on its
-    /// own, so a retry policy set with `builder.retry(…)` is replaced. To keep `reqwest`'s
-    /// own redirects or retries, pass your own `reqwest::Client` as the transport instead.
+    /// `reqwest` follows no redirect (a `3xx` is a response), and it resends nothing on its
+    /// own, so a retry policy set with `builder.retry(…)` is replaced. To follow redirects, use
+    /// [`Http::follow_redirects`]. To keep `reqwest`'s own redirects or retries, pass your own
+    /// `reqwest::Client` as the transport instead.
     ///
     /// To make gzip available, add it to your dependency's features:
     ///
@@ -666,8 +787,8 @@ impl Http {
     /// ```no_run
     /// # #[cfg(feature = "gzip")]
     /// # fn main() -> Result<(), concord_core::reqwest::Error> {
-    /// # use concord_core as concord;
-    /// let http = concord::Http::with(|builder| builder.gzip(true))?;
+    /// # use concord_core as concord_api;
+    /// let http = concord_api::Http::with(|builder| builder.gzip(true))?;
     /// # let _ = http;
     /// # Ok(())
     /// # }
@@ -715,8 +836,99 @@ impl Http {
         Ok(Http {
             client,
             connect_timeout: None,
+            redirects: 0,
         })
     }
+
+    /// Follows up to this many redirects for each attempt. The default is 0: a `3xx` is a
+    /// response.
+    ///
+    /// ```
+    /// # use concord_core as concord_api;
+    /// # fn build() -> Result<(), concord_api::reqwest::Error> {
+    /// let http = concord_api::Http::new()?.follow_redirects(3);
+    /// # let _ = http;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// The rules, which are the same for the `with_redirects` setting of a client or a call:
+    ///
+    /// - `301`, `302`, `303`, `307` and `308` with one usable `Location` are followed. After a
+    ///   `303`, or a `301` or a `302` to a `POST`, the next request is a `GET` without the body;
+    ///   otherwise the method and the body are kept.
+    /// - Another origin (scheme, host and port) receives a `GET` or a `HEAD` only, never a body,
+    ///   and only the headers that choose a representation: `Accept`, `Accept-Encoding`,
+    ///   `Accept-Language`, `Cache-Control`, `Range`, `User-Agent` and the `If-…` conditions.
+    ///   `Authorization`, `Cookie`, a signature, an API key, every value marked sensitive and
+    ///   every header of your own are removed, and they stay removed if a later redirect comes
+    ///   back to the first origin.
+    /// - `https` is never left for `http`, and a `Location` with a user name or a password is
+    ///   not followed.
+    ///
+    /// A redirect that these rules or the maximum refuse, or whose body can be sent only once,
+    /// is not followed: its `3xx` is the response. The requests that follow a redirect are part
+    /// of the same attempt and pass through no middleware, so a signature that covers the path
+    /// does not match the new one.
+    ///
+    /// A client that adds headers of its own does not leave the origin at all: when
+    /// [`Http::with`] set `default_headers` other than the ones above, or a cookie store,
+    /// `reqwest` would add them to the request for the other origin too, so that redirect is
+    /// not followed.
+    ///
+    /// `with_redirects` on a client or on a call replaces this setting for its calls.
+    #[must_use]
+    pub fn follow_redirects(mut self, max: u32) -> Http {
+        self.redirects = max;
+        self
+    }
+
+    async fn execute(
+        &self,
+        mut request: reqwest::Request,
+        mut left: u32,
+    ) -> Result<reqwest::Response, TransportError> {
+        let mut followed = false;
+        loop {
+            let sent = (left > 0).then(|| crate::redirect::Followed::new(&request));
+            let response = self.client.execute(request).await.map_err(|error| {
+                let failure = self.classify_error(error);
+                if followed {
+                    failure.after_a_response()
+                } else {
+                    failure
+                }
+            })?;
+            match sent.and_then(|sent| sent.next(&response)) {
+                Some((_, true)) if crate::redirect::adds_its_own(&self.client) => {
+                    return Ok(response)
+                }
+                Some((next, _)) => {
+                    request = next;
+                    followed = true;
+                    // `sent` is absent when none is left.
+                    left = left.saturating_sub(1);
+                }
+                None => return Ok(response),
+            }
+        }
+    }
+}
+
+/// Whether the HTTP library failed before it had a connection for the request.
+///
+/// `hyper-util` gives its `Connect` kind to a failure of the connector alone (the name, the
+/// socket, the proxy tunnel, the TLS handshake and the timeout around them), which runs before
+/// the request is handed to a connection. A handshake of the HTTP protocol, a connection that
+/// breaks and a refused stream have other kinds.
+///
+/// Only the direct cause counts. `reqwest::Error::is_connect` searches the whole chain, where
+/// the connect error of another request, returned by the caller's own upload stream after the
+/// head was sent, looks the same.
+fn never_connected(error: &reqwest::Error) -> bool {
+    std::error::Error::source(error)
+        .and_then(|cause| cause.downcast_ref::<hyper_util::client::legacy::Error>())
+        .is_some_and(hyper_util::client::legacy::Error::is_connect)
 }
 
 impl Transport for Http {
@@ -726,12 +938,17 @@ impl Transport for Http {
         request: reqwest::Request,
         info: TryInfo,
     ) -> impl Future<Output = Result<reqwest::Response, TransportError>> + Send {
+        let redirects = if info.followed { 0 } else { self.redirects };
         counted(info.sends(), move || async move {
-            self.client
-                .execute(request)
-                .await
-                .map_err(|error| self.classify_error(error))
+            if info.crossed && crate::redirect::adds_its_own(&self.client) {
+                return Err(TransportError::stays());
+            }
+            self.execute(request, redirects).await
         })
+    }
+
+    fn __redirects(&self) -> u32 {
+        self.redirects
     }
 }
 

@@ -11,11 +11,11 @@ pub use support::*;
 pub use types::*;
 pub use xml::*;
 
-use concord::http::HeaderMap;
-use concord::read::Stream;
-use concord::{by_cursor, Base, Body, ByteStream};
+use concord_api::http::HeaderMap;
+use concord_api::read::Stream;
+use concord_api::{by_cursor, Base, Body, ByteStream};
 
-concord::api! {
+concord_api::api! {
     /// An object store that speaks S3: buckets, objects, and uploads in several parts.
     pub client ObjectStore(region: String, credentials: Credentials, origins: Vec<Base>) {
         read Xml;

@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     /// The Slack Web API: one method is one URL, `https://slack.com/api/<family>.<method>`.
     /// Every answer is a `200`; `{ "ok": false, "error": "…" }` is a refusal.
     pub client Slack(
@@ -129,7 +129,7 @@ concord::api! {
 
             /// Upload, step 2: the bytes, to the `upload_url` of step 1. Another host, no token,
             /// and the answer is text (`OK - 1234`), not Slack's JSON (unsure).
-            POST upload(upload_url: concord::Base, file: concord::Body) {
+            POST upload(upload_url: concord_api::Base, file: concord_api::Body) {
                 base upload_url;
                 headers { remove "authorization"; }
                 status { remove 2xx }

@@ -14,10 +14,17 @@
 //! once is never retried; a repeatable stream follows the usual retry rules.
 //!
 //! Clones of a `Renewed` share one cache, one renewal and one configuration: a setter
-//! called on any clone changes every clone, so configure it fully, then clone. The origin of a request is checked before any renewal. If a call waiting for
-//! the renewal is dropped, the renewal goes on for the other waiting calls; when the last
-//! one is dropped, the renewal stops and the next call starts another. A failed renewal
-//! also lets the next call try again. No task is started.
+//! called on any clone changes every clone, so configure it fully, then clone. The origin of
+//! a request is checked before any renewal.
+//!
+//! **When a call waits.** With [`Renewed::early_by`], a token inside its margin is still sent,
+//! and the calls that carry it renew it beside their own requests: one renewal at a time, and
+//! no call waits for it or fails with it. A call waits only when there is no valid token: the
+//! first one, one that has expired, or one that was rejected. If a call waiting for the renewal
+//! is dropped, the renewal goes on for the other waiting calls; when the last one is dropped,
+//! the renewal stops and the next call starts another. So calls whose `timeout` is shorter than
+//! the renewal can never finish one: poll a [`RenewalDriver`] then, and the renewal goes on
+//! without them. A failed renewal also lets the next call try again. No task is started.
 //!
 //! The author supplies the token endpoint through a client without this middleware.
 //! This example also enables the features `json` and `form`. Concord implements no OAuth
@@ -26,25 +33,25 @@
 //! polls. In both cases the application supplies the token protocol and the store.
 //!
 //! ```no_run
-//! use concord::auth::{AccessToken, Renewed, after_401};
-//! use concord::{Base, Json, Retry, Secret, Text};
+//! use concord_api::auth::{AccessToken, Renewed, after_401};
+//! use concord_api::{Base, Json, Retry, Secret, Text};
 //! use serde::Deserialize;
 //! use std::time::Duration;
 //!
 //! #[derive(Deserialize)]
 //! struct TokenReply { access_token: String, expires_in: u64 }
-//! concord::api! {
+//! concord_api::api! {
 //!     client Tokens(key: Secret) {
 //!         base "https://identity.example.test";
 //!         headers { "authorization" = key; }
 //!         POST issue() -> TokenReply {
 //!             path "token";
-//!             body concord::body::form(&[("grant_type", "client_credentials")]);
+//!             body concord_api::body::form(&[("grant_type", "client_credentials")]);
 //!             read Json;
 //!         }
 //!     }
 //! }
-//! concord::api! {
+//! concord_api::api! {
 //!     client Documents {
 //!         base "https://documents.example.test/v2";
 //!         GET title() -> String { path "title"; read Text; }
@@ -70,7 +77,7 @@ use concord_core::http::header::{HeaderName, HeaderValue, InvalidHeaderValue, AU
 use concord_core::reqwest::{Request, Response};
 use concord_core::retry::Tried;
 use concord_core::transport::{TransportError, TryInfo};
-use concord_core::{Base, Error, Middleware, Next, Secret};
+use concord_core::{Base, Error, Middleware, Next, Retry, Secret};
 use futures_util::future::{BoxFuture, Shared, WeakShared};
 use futures_util::FutureExt;
 use std::error::Error as StdError;
@@ -78,15 +85,17 @@ use std::fmt;
 use std::future::{poll_fn, Future};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::task::{Poll, Waker};
 use std::time::Duration;
 use tokio::time::Instant;
 
+mod driver;
 mod rejection;
 #[cfg(feature = "rotating")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rotating")))]
 mod rotating;
+pub use driver::RenewalDriver;
 pub use rejection::Seen;
 #[cfg(feature = "rotating")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rotating")))]
@@ -106,10 +115,10 @@ pub use rotating::{
 /// of one clone changes every clone. The expiry is copied.
 ///
 /// ```no_run
-/// let token = concord::auth::AccessToken::expires_in("token", std::time::Duration::from_secs(300))?;
+/// let token = concord_api::auth::AccessToken::expires_in("token", std::time::Duration::from_secs(300))?;
 /// let saved_value = token.value().clone();
 /// let saved_expiry = std::time::SystemTime::now().checked_add(token.remaining());
-/// # Ok::<(), concord::auth::RenewalError>(())
+/// # Ok::<(), concord_api::auth::RenewalError>(())
 /// ```
 #[derive(Clone)]
 pub struct AccessToken {
@@ -126,8 +135,8 @@ impl AccessToken {
     /// be represented.
     ///
     /// ```no_run
-    /// let token = concord::auth::AccessToken::expires_in("token", std::time::Duration::from_secs(300))?;
-    /// # Ok::<(), concord::auth::RenewalError>(())
+    /// let token = concord_api::auth::AccessToken::expires_in("token", std::time::Duration::from_secs(300))?;
+    /// # Ok::<(), concord_api::auth::RenewalError>(())
     /// ```
     #[must_use = "use the returned token or handle the error"]
     pub fn expires_in(value: impl Into<Secret>, lifetime: Duration) -> Result<Self, RenewalError> {
@@ -146,7 +155,7 @@ impl AccessToken {
     /// Returns the secret value, without a scheme such as `Bearer`.
     ///
     /// ```no_run
-    /// fn save(token: &concord::auth::AccessToken) -> concord::Secret { token.value().clone() }
+    /// fn save(token: &concord_api::auth::AccessToken) -> concord_api::Secret { token.value().clone() }
     /// ```
     pub fn value(&self) -> &Secret {
         &self.value
@@ -155,7 +164,7 @@ impl AccessToken {
     /// Returns the remaining lifetime, or zero once the token has expired.
     ///
     /// ```no_run
-    /// fn expired(token: &concord::auth::AccessToken) -> bool { token.remaining().is_zero() }
+    /// fn expired(token: &concord_api::auth::AccessToken) -> bool { token.remaining().is_zero() }
     /// ```
     pub fn remaining(&self) -> Duration {
         self.expires_at.saturating_duration_since(Instant::now())
@@ -184,12 +193,12 @@ impl fmt::Debug for AccessToken {
 /// A call to the API returns this error directly as the source of its transport error:
 ///
 /// ```no_run
-/// use concord::auth::RenewalError;
+/// use concord_api::auth::RenewalError;
 /// use std::error::Error as _;
-/// fn inspect<P: 'static>(err: &concord::Error<P>) {
+/// fn inspect<P: 'static>(err: &concord_api::Error<P>) {
 ///     let renewal = RenewalError::find(err);
 ///     if let Some(renewal) = renewal {
-///         let token_endpoint = renewal.source().and_then(|s| s.downcast_ref::<concord::Error<()>>());
+///         let token_endpoint = renewal.source().and_then(|s| s.downcast_ref::<concord_api::Error<()>>());
 ///     }
 /// }
 /// ```
@@ -224,15 +233,15 @@ impl RenewalError {
     /// Returns `None` when there is none, also when the chain is cyclic.
     ///
     /// ```no_run
-    /// use concord::auth::{RenewalError, Renewed};
+    /// use concord_api::auth::{RenewalError, Renewed};
     /// use std::error::Error as _;
-    /// concord::api! {
+    /// concord_api::api! {
     ///     client Documents {
     ///         base "https://documents.example.test";
-    ///         GET title() -> String { path "title"; read concord::Text; }
+    ///         GET title() -> String { path "title"; read concord_api::Text; }
     ///     }
     /// }
-    /// async fn title(auth: Renewed) -> Result<String, concord::Error> {
+    /// async fn title(auth: Renewed) -> Result<String, concord_api::Error> {
     ///     let result = Documents::new().with_middleware(auth).title().await;
     ///     if let Err(error) = &result {
     ///         if let Some(renewal) = RenewalError::find(error) {
@@ -269,7 +278,7 @@ impl RenewalError {
     /// Wraps an error of the author's as `Failed`: a shared cause, never printed.
     ///
     /// ```no_run
-    /// let error = concord::auth::RenewalError::failed(std::io::Error::other("renewal failed"));
+    /// let error = concord_api::auth::RenewalError::failed(std::io::Error::other("renewal failed"));
     /// ```
     pub fn failed(cause: impl StdError + Send + Sync + 'static) -> Self {
         Self::Failed(Arc::new(cause))
@@ -305,7 +314,7 @@ impl RenewalError {
     /// outcome of the exchange.
     ///
     /// ```no_run
-    /// use concord::auth::{Exchange, RenewalError, TokenPair};
+    /// use concord_api::auth::{Exchange, RenewalError, TokenPair};
     /// async fn exchange(exchange: Exchange, offline: bool) -> Result<TokenPair, RenewalError> {
     ///     if offline {
     ///         // Checked before the call: the refresh token was never sent.
@@ -328,16 +337,19 @@ impl RenewalError {
     /// `true`, which covers two cases:
     ///
     /// - the request was blocked before it was sent (`error.class()` is
-    ///   `Some(Class::Blocked)`), as by a `concord::limit::Limit` that refuses to wait, or a
+    ///   `Some(Class::Blocked)`), as by a `concord_api::limit::Limit` that refuses to wait, or a
     ///   middleware layer or transport that refuses the request; a middleware layer or a
     ///   transport returns `blocked()` only when no request left during its call;
-    /// - a transport or middleware of your own states with `TransportError::not_sent`
-    ///   that no byte of the request was written or can still be written.
+    /// - the transport states that no byte of the request was written or can still be written.
+    ///   `concord_api::Http`, the default one, does when it could make no connection: the host name
+    ///   did not resolve, the connection was refused, the TLS handshake failed or the connect
+    ///   timeout expired. A transport or middleware of your own does with
+    ///   `TransportError::not_sent`.
     ///
-    /// Errors from `concord::Http` or a `reqwest::Client` are `Failed`, including connection
-    /// failures and connect timeouts. With `Rotating`, such a failed exchange leaves the
-    /// store's refresh marker in place and requires reauthorization, even if the refresh
-    /// token happened to remain unused.
+    /// So a token endpoint that is down for a while costs a failed call and no authorization:
+    /// with `Rotating`, the next call exchanges the same refresh token. Every other error of
+    /// `concord_api::Http`, such as a connection that broke after it was made, and every error of a
+    /// `reqwest::Client`, is `Failed`: the server may have read the request.
     ///
     /// Call or response timeouts, HTTP responses of any status, and errors after more
     /// than one attempt or on later pages are also `Failed`. This includes attempts that
@@ -347,16 +359,16 @@ impl RenewalError {
     /// Use it in place of `?` on that call, not on a call made after it:
     ///
     /// ```no_run
-    /// # use concord::auth::{Exchange, RenewalError, TokenPair};
-    /// # use concord::Secret;
+    /// # use concord_api::auth::{Exchange, RenewalError, TokenPair};
+    /// # use concord_api::Secret;
     /// # #[derive(serde::Deserialize)] struct Reply { access_token: String, refresh_token: String, expires_in: u64 }
-    /// concord::api! {
+    /// concord_api::api! {
     ///     client Tokens {
     ///         base "https://identity.example.test";
     ///         POST refresh(refresh_token: Secret) -> Reply {
     ///             path "token";
-    ///             body concord::form { "grant_type" = "refresh_token"; refresh_token; }
-    ///             read concord::Json;
+    ///             body concord_api::form { "grant_type" = "refresh_token"; refresh_token; }
+    ///             read concord_api::Json;
     ///         }
     ///     }
     /// }
@@ -440,8 +452,8 @@ impl StdError for RenewalError {
 /// clone, `with_token` included, changes every clone. Configure it fully, then clone.
 ///
 /// ```no_run
-/// use concord::auth::{AccessToken, Renewed};
-/// let base: concord::Base = "https://api.example.test/v2".parse()?;
+/// use concord_api::auth::{AccessToken, Renewed};
+/// let base: concord_api::Base = "https://api.example.test/v2".parse()?;
 /// let auth = Renewed::new(&base, || async {
 ///     AccessToken::expires_in("token", std::time::Duration::from_secs(300))
 /// });
@@ -463,8 +475,8 @@ impl Renewed {
     /// the payload, and lets the next call renew again.
     ///
     /// ```no_run
-    /// # use concord::auth::{Renewed, AccessToken};
-    /// let base: concord::Base = "https://api.example.test".parse()?;
+    /// # use concord_api::auth::{Renewed, AccessToken};
+    /// let base: concord_api::Base = "https://api.example.test".parse()?;
     /// let auth = Renewed::new(&base, || async {
     ///     AccessToken::expires_in("token", std::time::Duration::from_secs(300))
     /// });
@@ -495,6 +507,10 @@ impl Renewed {
                     current: None,
                     flight: None,
                     polling: None,
+                    started: None,
+                    held: None,
+                    quiet_until: None,
+                    drivers: driver::Drivers::default(),
                 }),
             }),
         }
@@ -502,12 +518,21 @@ impl Renewed {
 
     /// Renews the token when its remaining lifetime is at most `margin`: zero by default.
     ///
-    /// An initial token (from `with_token`) within the margin is accepted and renewed on
+    /// Inside the margin the token is still valid: calls send it, and renew it beside their own
+    /// requests. No call waits for that renewal, and none fails with it; after a failure, the
+    /// next one starts at least a second later. Calls wait only once the token has expired. So
+    /// choose a margin longer than a renewal usually takes, plus the time that a request may
+    /// spend on the way.
+    ///
+    /// The renewal advances while a call is sending. With few calls, or very short ones, it can
+    /// take several; a [`driver`](Self::driver) finishes it without them.
+    ///
+    /// An initial token (from `with_token`) within the margin is accepted, and renewed beside
     /// the first call. A token returned by renewal must outlast the margin, or the
     /// renewal fails with `RenewalError::Expired`.
     ///
     /// ```no_run
-    /// fn configure(auth: concord::auth::Renewed) -> concord::auth::Renewed {
+    /// fn configure(auth: concord_api::auth::Renewed) -> concord_api::auth::Renewed {
     ///     auth.early_by(std::time::Duration::from_secs(20))
     /// }
     /// ```
@@ -522,7 +547,7 @@ impl Renewed {
     /// Zero fails with `InvalidPolicy` before any renewal.
     ///
     /// ```no_run
-    /// fn configure(auth: concord::auth::Renewed) -> concord::auth::Renewed {
+    /// fn configure(auth: concord_api::auth::Renewed) -> concord_api::auth::Renewed {
     ///     auth.renewal_timeout(std::time::Duration::from_secs(5))
     /// }
     /// ```
@@ -532,10 +557,33 @@ impl Renewed {
         self
     }
 
+    /// Returns a future that finishes every renewal that a call starts, also when that call
+    /// ends first. Poll it for as long as the credential is used: usually, spawn it.
+    ///
+    /// Without it, a renewal advances only while a call waits for it or sends beside it. When
+    /// the `timeout` of every call is shorter than the renewal, each call gives up, drops the
+    /// renewal and leaves the next one to start again: the token never arrives. With a driver,
+    /// those calls still time out, but the renewal they started goes on, for up to
+    /// `renewal_timeout`, and the calls after it find the token.
+    ///
+    /// Concord starts no task: the application chooses where this future runs. It starts no
+    /// renewal of its own, so an idle credential asks for no token. It ends when the last clone
+    /// of this `Renewed` is dropped, the ones inside clients included. Dropping it brings back
+    /// the behaviour without it.
+    ///
+    /// ```no_run
+    /// # async fn start(auth: concord_api::auth::Renewed) {
+    /// tokio::spawn(auth.driver());
+    /// # }
+    /// ```
+    pub fn driver(&self) -> RenewalDriver {
+        RenewalDriver::new(&self.inner)
+    }
+
     /// Sets an initial token, without calling `on_renewed`; a copy of it is taken.
     ///
-    /// A token within the early margin is accepted, whatever the order of the setters,
-    /// and the first call renews it. The header is formatted and the settings are checked
+    /// A token within the early margin is accepted, whatever the order of the setters: the
+    /// first call sends it, and renews it beside its request. The header is formatted and the settings are checked
     /// when the token is used.
     ///
     /// # Errors
@@ -543,8 +591,8 @@ impl Renewed {
     /// Returns `RenewalError::Expired` if the token has already expired; that is the only error.
     ///
     /// ```no_run
-    /// fn seed(auth: concord::auth::Renewed, token: concord::auth::AccessToken)
-    ///     -> Result<concord::auth::Renewed, concord::auth::RenewalError> { auth.with_token(token) }
+    /// fn seed(auth: concord_api::auth::Renewed, token: concord_api::auth::AccessToken)
+    ///     -> Result<concord_api::auth::Renewed, concord_api::auth::RenewalError> { auth.with_token(token) }
     /// ```
     #[must_use = "use the returned credential or handle the error"]
     pub fn with_token(self, first: AccessToken) -> Result<Self, RenewalError> {
@@ -568,7 +616,7 @@ impl Renewed {
     /// not used; the next call can renew again.
     ///
     /// ```no_run
-    /// fn configure(auth: concord::auth::Renewed) -> concord::auth::Renewed {
+    /// fn configure(auth: concord_api::auth::Renewed) -> concord_api::auth::Renewed {
     ///     auth.on_renewed(|token| { let expiry = std::time::SystemTime::now().checked_add(token.remaining()); })
     /// }
     /// ```
@@ -587,9 +635,9 @@ impl Renewed {
     /// of the renewal error.
     ///
     /// ```no_run
-    /// fn configure(auth: concord::auth::Renewed) -> concord::auth::Renewed {
-    ///     auth.header(concord::http::HeaderName::from_static("x-api-key"), |token| {
-    ///         concord::http::HeaderValue::from_str(&token.expose())
+    /// fn configure(auth: concord_api::auth::Renewed) -> concord_api::auth::Renewed {
+    ///     auth.header(concord_api::http::HeaderName::from_static("x-api-key"), |token| {
+    ///         concord_api::http::HeaderValue::from_str(&token.expose())
     ///     })
     /// }
     /// ```
@@ -663,7 +711,7 @@ impl Renewed {
     /// ```no_run
     /// #[derive(serde::Deserialize)]
     /// struct Envelope { ok: bool, error: Option<String> }
-    /// fn configure(auth: concord::auth::Renewed) -> concord::auth::Renewed {
+    /// fn configure(auth: concord_api::auth::Renewed) -> concord_api::auth::Renewed {
     ///     auth.rejected_when(|seen| {
     ///         seen.status() == 200
     ///             && serde_json::from_slice::<Envelope>(seen.body()).is_ok_and(|reply| {
@@ -705,18 +753,19 @@ impl Middleware for Renewed {
         {
             return Err(blocked(RenewalError::WrongOrigin));
         }
+        let (version, renewal) = self.serve().await.map_err(blocked)?;
         let Version {
             header_name,
             header,
             generation,
             ..
-        } = self.token().await.map_err(blocked)?;
+        } = version;
         request
             .headers_mut()
             .try_insert(header_name, header)
             .map_err(|cause| blocked(RenewalError::failed(cause)))?;
         let method = request.method().clone();
-        let response = next.send(request, info).await?;
+        let response = alongside(&self.inner, renewal, next.send(request, info)).await?;
         // A response from another origin, as a transport that followed a redirect
         // reports it, rejects nothing.
         if !rejection::same_origin(self.inner.origin.as_ref(), &response) {
@@ -743,22 +792,49 @@ impl Middleware for Renewed {
     }
 }
 
-/// A retry rule to add to a policy: it retries a `401` received on the first attempt, and nothing else.
+/// A retry rule to add to a policy: it retries the first `401` of a call, whichever attempt
+/// receives it, and nothing else. A `503`, then a `401`, then a `200` is a call that succeeds; a
+/// second `401` is final, because the new token was refused too.
 ///
-/// The policy's number of attempts, its checks that a request is safe to repeat and its
-/// random wait still apply. This rule sends nothing itself and does not mark a POST as
-/// safe to repeat.
+/// The policy's number of attempts and its checks that a request is safe to repeat still
+/// apply. So does its random wait under [`Retry::when`]: with [`Retry::when_exactly`] the next
+/// attempt starts as soon as the token is renewed. This rule sends nothing itself and does not
+/// mark a POST as safe to repeat; see [`replay_after_401`] for both.
 ///
 /// ```no_run
-/// use concord::{Retry, auth::after_401};
+/// use concord_api::{Retry, auth::after_401};
 /// let normal = Retry::<()>::standard().when(after_401);
 /// let recovery_only = Retry::<()>::none().tries(2).when(after_401);
 /// // Only when this API promises that 401 means the operation was not applied:
 /// let post_recovery = recovery_only.not_applied_on(401);
 /// ```
 pub fn after_401<P>(tried: &Tried<'_, P>) -> Option<Duration> {
-    (tried.number() == 1 && tried.status().is_some_and(|status| status == 401))
+    (tried.status().is_some_and(|status| status == 401) && tried.earlier(401) == 0)
         .then_some(Duration::ZERO)
+}
+
+/// Adds to a policy one replay, at once, of any request that a `401` refused, a `POST`
+/// included. It is `retry.when_exactly(after_401).not_applied_on(401)`, and it makes a second
+/// `401` final, whatever the other rules of the policy say.
+///
+/// Use it when the API checks the token before it does anything, so that a request answered
+/// with `401` had no effect; that is what `not_applied_on(401)` states, and Concord cannot check
+/// it. The policy needs a second attempt to give: `Retry::standard()`, or
+/// `Retry::none().tries(2)` for this replay alone. A body that can be sent only once is never
+/// sent again.
+///
+/// ```no_run
+/// use concord_api::{Retry, auth::replay_after_401};
+/// let retry = replay_after_401(Retry::<()>::standard());
+/// let replay_only = replay_after_401(Retry::<()>::none().tries(2));
+/// ```
+pub fn replay_after_401<P: 'static>(retry: Retry<P>) -> Retry<P> {
+    retry
+        .when_exactly(after_401)
+        .not_applied_on(401)
+        .unless(|tried| {
+            tried.status().is_some_and(|status| status == 401) && tried.earlier(401) > 0
+        })
 }
 
 // Retain one generation and one weak flight handle, with no call-indexed map.
@@ -819,6 +895,86 @@ struct State {
     flight: Option<WeakShared<FlightFuture>>,
     // Detect a direct self-wait before Shared registers its own driver as a waiter.
     polling: Option<Waker>,
+    // What is known of `flight`, for as long as it is the renewal in progress.
+    started: Option<Started>,
+    // The renewal itself, kept when no call needs to wait for it: an early one between two
+    // calls, and any while a `RenewalDriver` exists. It holds this state weakly.
+    held: Option<Shared<FlightFuture>>,
+    // No early renewal starts before this instant: the last one failed.
+    quiet_until: Option<Instant>,
+    drivers: driver::Drivers,
+}
+
+/// How long the calls wait before they start another early renewal after one that failed.
+const QUIET: Duration = Duration::from_secs(1);
+
+#[derive(Clone)]
+struct Started {
+    // Identity, so that a renewal that was given up never clears its successor.
+    id: Arc<()>,
+    // Started beside a valid token: its failure is not that of a call.
+    early: bool,
+    // None when it cannot be represented; the renewal then says so.
+    deadline: Option<Instant>,
+}
+
+/// What starting a renewal leaves to do after the unlock: to drop the previous one, and to wake
+/// the drivers. Both can run code of the author, which may use the credential.
+#[derive(Default)]
+struct Retired {
+    _held: Option<Shared<FlightFuture>>,
+    _wake: driver::Wakers,
+}
+
+/// A renewal to wait for, or to drive beside a request.
+struct Flight {
+    work: Shared<FlightFuture>,
+    early: bool,
+}
+
+impl State {
+    /// Whether a kept renewal ran out of time while no call polled it.
+    fn is_stale(&self) -> bool {
+        self.held.is_some()
+            && self
+                .started
+                .as_ref()
+                .and_then(|started| started.deadline)
+                .is_some_and(|deadline| deadline <= Instant::now())
+    }
+
+    /// The renewal in progress, or a new one. Drop what is retired after the unlock.
+    fn renewal(&mut self, inner: &Arc<Inner>, early: bool) -> (Flight, Retired) {
+        let stale = self.is_stale();
+        let running = self
+            .flight
+            .as_ref()
+            .filter(|_| !stale)
+            .and_then(WeakShared::upgrade);
+        if let (Some(work), Some(started)) = (running, &self.started) {
+            let early = started.early;
+            return (Flight { work, early }, Retired::default());
+        }
+        let started = Started {
+            id: Arc::new(()),
+            early,
+            deadline: Instant::now().checked_add(self.policy.timeout),
+        };
+        let work = start(
+            Arc::downgrade(inner),
+            self.policy.clone(),
+            self.renew.clone(),
+            started.clone(),
+        );
+        self.flight = work.downgrade();
+        self.started = Some(started);
+        let keep = early || !self.drivers.is_empty();
+        let retired = Retired {
+            _held: std::mem::replace(&mut self.held, keep.then(|| work.clone())),
+            _wake: self.drivers.wakers(),
+        };
+        (Flight { work, early }, retired)
+    }
 }
 
 struct Inner {
@@ -864,13 +1020,16 @@ fn blocked(error: RenewalError) -> TransportError {
     TransportError::blocked().with_source(error)
 }
 
+/// `least` is what must remain of the token: the margin for a renewed one, nothing for the
+/// current one, which is served until it expires.
 fn prepare(
     policy: &Policy,
     token: AccessToken,
     generation: Arc<()>,
+    least: Duration,
 ) -> Result<Version, RenewalError> {
     catch_unwind(AssertUnwindSafe(|| {
-        if token.remaining() <= policy.margin {
+        if token.remaining() <= least {
             return Err(RenewalError::Expired);
         }
         let token = token.snapshot();
@@ -878,7 +1037,7 @@ fn prepare(
         let mut header = (policy.format)(&token.snapshot().value)
             .map_err(|cause| RenewalError::InvalidHeader(Arc::new(cause)))?;
         header.set_sensitive(true);
-        if token.remaining() <= policy.margin {
+        if token.remaining() <= least {
             return Err(RenewalError::Expired);
         }
         Ok(Version {
@@ -893,7 +1052,13 @@ fn prepare(
 }
 
 impl Renewed {
+    #[cfg(test)]
     async fn token(&self) -> Result<Version, RenewalError> {
+        self.serve().await.map(|(version, _)| version)
+    }
+
+    /// A valid token, and the early renewal to drive beside the request that carries it.
+    async fn serve(&self) -> Result<(Version, Option<Shared<FlightFuture>>), RenewalError> {
         loop {
             let (policy, cached, flight, retired) = {
                 let mut state = self.inner.lock();
@@ -901,10 +1066,10 @@ impl Renewed {
                 if policy.timeout.is_zero() {
                     return Err(RenewalError::InvalidPolicy);
                 }
-                let retired = if state
+                let expired = if state
                     .current
                     .as_ref()
-                    .is_some_and(|current| current.token().remaining() <= policy.margin)
+                    .is_some_and(|current| current.token().remaining().is_zero())
                 {
                     state.current.take()
                 } else {
@@ -913,28 +1078,28 @@ impl Renewed {
                 if let Some(current) = &state.current {
                     if let Cached::Ready(version) = current {
                         if Arc::ptr_eq(&version.format, &policy.format) {
-                            return Ok(version.clone());
+                            let version = version.clone();
+                            let (flight, retired) = self.early(&mut state, &version);
+                            drop(state);
+                            drop((expired, retired));
+                            return Ok((version, flight));
                         }
                     }
                     let cached = (current.token().clone(), current.generation().clone());
-                    (policy, Some(cached), None, retired)
+                    (policy, Some(cached), None, (expired, Retired::default()))
                 } else {
-                    let flight = state
-                        .flight
-                        .as_ref()
-                        .and_then(WeakShared::upgrade)
-                        .unwrap_or_else(|| {
-                            let flight = self.start(policy.clone(), state.renew.clone());
-                            state.flight = flight.downgrade();
-                            flight
-                        });
-                    (policy, None, Some(flight), retired)
+                    let (flight, retired) = state.renewal(&self.inner, false);
+                    (policy, None, Some(flight), (expired, retired))
                 }
             };
             drop(retired);
             if let Some((token, generation)) = cached {
                 // Prepare seeds and revalidate header changes without notifying or renewing.
-                let version = prepare(&policy, token, generation)?;
+                let version = match prepare(&policy, token, generation, Duration::ZERO) {
+                    // It expired between the two looks at the clock: renew it.
+                    Err(RenewalError::Expired) => continue,
+                    version => version?,
+                };
                 let retired = {
                     let mut state = self.inner.lock();
                     if state.current.as_ref().is_some_and(|current| {
@@ -951,20 +1116,22 @@ impl Renewed {
                 continue;
             }
             match flight {
-                Some(mut flight) => {
-                    poll_fn(|cx| {
-                        if self
-                            .inner
-                            .lock()
-                            .polling
-                            .as_ref()
-                            .is_some_and(|driver| driver.will_wake(cx.waker()))
-                        {
-                            return Poll::Ready(Err(RenewalError::InvalidPolicy));
+                Some(Flight { mut work, early }) => {
+                    let result = poll_fn(|cx| {
+                        if self.inner.is_renewing(cx.waker()) {
+                            return Poll::Ready(None);
                         }
-                        Pin::new(&mut flight).poll(cx)
+                        Pin::new(&mut work).poll(cx).map(Some)
                     })
-                    .await?;
+                    .await;
+                    // The renewal itself makes this call: it would wait for its own end.
+                    let result = result.ok_or(RenewalError::InvalidPolicy)?;
+                    match result {
+                        // It began while a token was valid, perhaps long ago. This call needs
+                        // one now: it starts its own, whose failure it reports.
+                        Err(_) if early => {}
+                        result => drop(result?),
+                    }
                 }
                 None => return Err(RenewalError::InvalidPolicy),
             }
@@ -973,80 +1140,163 @@ impl Renewed {
         }
     }
 
-    fn start(&self, policy: Policy, renew: Arc<Renew>) -> Shared<FlightFuture> {
-        let inner = self.inner.clone();
-        async move {
-            let Some(deadline) = Instant::now().checked_add(policy.timeout) else {
-                inner.lock().flight = None;
-                return Err(RenewalError::TimeOverflow);
-            };
-            let mut work = Box::pin(
-                AssertUnwindSafe(async {
-                    let token = renew().await?;
-                    let version = prepare(&policy, token, Arc::new(()))?;
-                    if let Some(notify) = &policy.notify {
-                        let notification = version.token.snapshot();
-                        if Instant::now() >= deadline {
-                            std::future::pending::<()>().await;
-                        }
-                        notify(&notification);
-                    }
-                    // A synchronous notification can consume the remaining lifetime.
-                    if version.token.remaining() <= policy.margin {
-                        return Err(RenewalError::Expired);
-                    }
-                    Ok(version)
-                })
-                .catch_unwind(),
-            );
-            let work = poll_fn(|cx| {
-                // Timeout polls its work first. Leave it pending once the
-                // deadline is due so that its timer supplies the elapsed cause.
-                if Instant::now() >= deadline {
-                    return Poll::Pending;
+    /// The renewal to drive while this token, still valid, is sent.
+    fn early(
+        &self,
+        state: &mut State,
+        version: &Version,
+    ) -> (Option<Shared<FlightFuture>>, Retired) {
+        if version.token.remaining() > state.policy.margin {
+            return (None, Retired::default());
+        }
+        // Not dropped here, under the lock: it may be the last handle of that renewal.
+        let running = match &state.flight {
+            Some(flight) if !state.is_stale() => flight.upgrade(),
+            _ => None,
+        };
+        if running.is_some() {
+            return (running, Retired::default());
+        }
+        if state
+            .quiet_until
+            .is_some_and(|until| Instant::now() < until)
+        {
+            return (None, Retired::default());
+        }
+        let (flight, retired) = state.renewal(&self.inner, true);
+        (Some(flight.work), retired)
+    }
+}
+
+impl Inner {
+    /// Whether this task is the one that polls the renewal: it must not wait for itself.
+    fn is_renewing(&self, waker: &Waker) -> bool {
+        self.lock()
+            .polling
+            .as_ref()
+            .is_some_and(|driver| driver.will_wake(waker))
+    }
+}
+
+/// The request, while the renewal advances beside it. The renewal neither delays the response
+/// nor fails it; what is left of it goes on beside the next request.
+async fn alongside<T>(
+    inner: &Inner,
+    renewal: Option<Shared<FlightFuture>>,
+    request: impl Future<Output = T>,
+) -> T {
+    let mut renewal = renewal;
+    let mut request = std::pin::pin!(request);
+    poll_fn(|cx| {
+        // The request first: the token that it carries is about to expire, and a renewal may
+        // take long before it first waits.
+        let answer = request.as_mut().poll(cx);
+        if let Some(work) = &mut renewal {
+            if inner.is_renewing(cx.waker()) || Pin::new(work).poll(cx).is_ready() {
+                renewal = None;
+            }
+        }
+        answer
+    })
+    .await
+}
+
+fn start(
+    owner: Weak<Inner>,
+    policy: Policy,
+    renew: Arc<Renew>,
+    started: Started,
+) -> Shared<FlightFuture> {
+    async move {
+        // The credential is gone: nothing waits for this renewal.
+        let gone = || RenewalError::InvalidPolicy;
+        let deadline = started.deadline;
+        let finish = |inner: &Inner, version: Option<Version>| {
+            let mut state = inner.lock();
+            // A renewal that was given up has a successor, whose token is the newer one.
+            let current = state
+                .started
+                .as_ref()
+                .is_some_and(|current| Arc::ptr_eq(&current.id, &started.id));
+            let failed = version.is_none();
+            // Dropped after the unlock, whichever is not kept.
+            let mut retired = version.map(Cached::Ready);
+            let mut held = None;
+            if current {
+                if retired.is_some() {
+                    std::mem::swap(&mut state.current, &mut retired);
                 }
-                let driver = cx.waker().clone();
-                let retired = inner.lock().polling.replace(driver);
-                drop(retired);
-                let result = work.as_mut().poll(cx);
-                let retired = inner.lock().polling.take();
-                drop(retired);
-                if Instant::now() >= deadline {
-                    Poll::Pending
-                } else {
-                    result
-                }
-            });
-            let result = match tokio::time::timeout_at(deadline, work).await {
-                Ok(Ok(result)) => result,
-                Ok(Err(_)) => Err(RenewalError::Panicked),
-                Err(cause) => Err(RenewalError::TimedOut(Arc::new(cause))),
-            };
-            let (late, retired) = {
-                let mut state = inner.lock();
-                let late = Instant::now() >= deadline && result.is_ok();
-                let retired = if let Ok(version) = &result {
-                    if late {
-                        None
-                    } else {
-                        state.current.replace(Cached::Ready(version.clone()))
-                    }
-                } else {
-                    None
-                };
                 state.flight = None;
-                (late, retired)
+                state.started = None;
+                held = state.held.take();
+                state.quiet_until = (failed && started.early)
+                    .then(|| Instant::now().checked_add(QUIET))
+                    .flatten();
+            }
+            drop(state);
+            drop((retired, held));
+        };
+        let Some(deadline) = deadline else {
+            finish(&*owner.upgrade().ok_or_else(gone)?, None);
+            return Err(RenewalError::TimeOverflow);
+        };
+        let mut work = Box::pin(
+            AssertUnwindSafe(async {
+                let token = renew().await?;
+                let version = prepare(&policy, token, Arc::new(()), policy.margin)?;
+                if let Some(notify) = &policy.notify {
+                    let notification = version.token.snapshot();
+                    if Instant::now() >= deadline {
+                        std::future::pending::<()>().await;
+                    }
+                    notify(&notification);
+                }
+                // A synchronous notification can consume the remaining lifetime.
+                if version.token.remaining() <= policy.margin {
+                    return Err(RenewalError::Expired);
+                }
+                Ok(version)
+            })
+            .catch_unwind(),
+        );
+        let work = poll_fn(|cx| {
+            // Timeout polls its work first. Leave it pending once the
+            // deadline is due so that its timer supplies the elapsed cause.
+            if Instant::now() >= deadline {
+                return Poll::Pending;
+            }
+            let Some(inner) = owner.upgrade() else {
+                return Poll::Ready(Ok(Err(gone())));
             };
+            let driver = cx.waker().clone();
+            let retired = inner.lock().polling.replace(driver);
             drop(retired);
-            if late {
-                Err(elapsed(deadline).await)
+            let result = work.as_mut().poll(cx);
+            let retired = inner.lock().polling.take();
+            drop(retired);
+            if Instant::now() >= deadline {
+                Poll::Pending
             } else {
                 result
             }
+        });
+        let result = match tokio::time::timeout_at(deadline, work).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) => Err(RenewalError::Panicked),
+            Err(cause) => Err(RenewalError::TimedOut(Arc::new(cause))),
+        };
+        let late = Instant::now() >= deadline && result.is_ok();
+        let inner = owner.upgrade().ok_or_else(gone)?;
+        finish(&inner, result.as_ref().ok().filter(|_| !late).cloned());
+        drop(inner);
+        if late {
+            Err(elapsed(deadline).await)
+        } else {
+            result
         }
-        .boxed()
-        .shared()
     }
+    .boxed()
+    .shared()
 }
 
 async fn elapsed(deadline: Instant) -> RenewalError {

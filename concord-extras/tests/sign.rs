@@ -2,11 +2,11 @@
 //! Signing through the public facade, without a public clock or live sockets.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use concord::http::{HeaderValue, Method};
-use concord::reqwest::{Request, Response};
-use concord::sign::{body_bytes, check_origin, CanonicalPath, Credentials, SigV4, SignError};
-use concord::transport::{Transport, TransportError, TryInfo};
-use concord::{Base, Body, Retry, Secret};
+use concord_api::http::{HeaderValue, Method};
+use concord_api::reqwest::{Request, Response};
+use concord_api::sign::{body_bytes, check_origin, CanonicalPath, Credentials, SigV4, SignError};
+use concord_api::transport::{Transport, TransportError, TryInfo};
+use concord_api::{Base, Body, Retry, Secret};
 use concord_testkit::Script;
 use futures_util::FutureExt;
 use hmac::{Hmac, KeyInit, Mac};
@@ -19,17 +19,17 @@ use std::sync::{
 };
 use std::time::Duration;
 
-concord::api! {
+concord_api::api! {
     client Api(base: Base, signer: SigV4) {
         base base;
         middleware signer.clone();
-        GET get() -> String { path "a/b"; query { "a" = "+"; "flag" = ""; } read concord::Text; }
+        GET get() -> String { path "a/b"; query { "a" = "+"; "flag" = ""; } read concord_api::Text; }
         PUT put(bytes: Body) { path "object"; body bytes; }
         GET list(after?: String) -> Page {
             path "list";
             query { after; }
-            read concord::Json;
-            paginate concord::by_cursor(after, Page::next);
+            read concord_api::Json;
+            paginate concord_api::by_cursor(after, Page::next);
         }
     }
 }
@@ -407,7 +407,7 @@ async fn stale_signing_fields_and_transport_headers_are_handled() {
 }
 
 fn stream(polls: Arc<AtomicUsize>) -> Body {
-    let mut remaining = Some(concord::bytes::Bytes::from_static(b"piece"));
+    let mut remaining = Some(concord_api::bytes::Bytes::from_static(b"piece"));
     Body::stream(futures_util::stream::poll_fn(move |_| {
         polls.fetch_add(1, Ordering::SeqCst);
         std::task::Poll::Ready(remaining.take().map(Ok::<_, std::io::Error>))
@@ -720,7 +720,7 @@ async fn query_spaces_literal_plus_and_empty_fields_are_signed_canonically() {
 
 async fn refuses_framing(headers: &[(&'static str, &'static str)]) {
     let headers = headers.to_vec();
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200);
     let result = Api::new(base(), signer())
         .with_transport(script.clone())
@@ -869,7 +869,7 @@ async fn refuses_target(
     query: Option<&'static str>,
     convention: CanonicalPath,
 ) {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).body("unexpected send");
     let signer = SigV4::new(&base(), credentials(), "us-east-1", "s3", convention);
     let result = Api::new(base(), signer)

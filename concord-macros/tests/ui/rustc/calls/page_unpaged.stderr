@@ -1,19 +1,14 @@
-error[E0599]: the method `pages` exists for struct `api::Call<Get>`, but its trait bounds were not satisfied
+error[E0277]: this call has no pager
   --> tests/ui/rustc/calls/page_unpaged.rs:16:30
    |
- 4 |     pub client Api {
-   |                --- method `pages` not found for this struct
-...
 16 |     let _ = Api::new().get().pages();
-   |                              ^^^^^ method cannot be called on `api::Call<Get>` due to unsatisfied trait bounds
+   |                              ^^^^^ this endpoint does not declare `paginate`
    |
-  ::: $WORKSPACE/concord-core/src/call.rs
-   |
-   | pub struct NoPaginate;
-   | --------------------- doesn't satisfy `_: DeclaresPaginate`
-   |
-note: trait bound `concord::call::NoPaginate: concord::call::DeclaresPaginate` was not satisfied
+   = help: the trait `concord_api::call::DeclaresPaginate` is not implemented for `concord_api::call::NoPaginate`
+   = note: use `.await` or `.send().await` to send this call
+note: required by a bound in `_::_::<impl api::Call<E>>::pages`
   --> tests/ui/rustc/calls/page_unpaged.rs:4:16
    |
  4 |     pub client Api {
-   |                ^^^
+   |                ^^^ required by this bound in `_::<impl Call<E>>::pages`
+   = note: this error originates in the macro `concord_api::api` (in Nightly builds, run with -Z macro-backtrace for more info)

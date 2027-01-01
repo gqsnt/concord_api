@@ -6,10 +6,10 @@ mod common;
 use clients::{Batch, Item, ShapesProblem};
 use common::engine::*;
 use common::{header, sensitive, stream};
-use concord::error::Kind;
-use concord::page::Call;
-use concord::transport::{TransportError, TryInfo};
-use concord::{http, reqwest, Middleware, Next, Retry, Secret};
+use concord_api::error::Kind;
+use concord_api::page::Call;
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{http, reqwest, Middleware, Next, Retry, Secret};
 use concord_testkit::Script;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -55,7 +55,7 @@ fn ids(page: &Batch) -> Vec<u64> {
 
 /// The page that `try_next` gives, or the test fails with the line of the error.
 #[track_caller]
-fn page<T, E>(next: Result<Option<T>, concord::Error<E>>) -> T {
+fn page<T, E>(next: Result<Option<T>, concord_api::Error<E>>) -> T {
     match next {
         Ok(Some(page)) => page,
         Ok(None) => panic!("expected a page, got the end"),
@@ -65,7 +65,7 @@ fn page<T, E>(next: Result<Option<T>, concord::Error<E>>) -> T {
 
 /// The error that `try_next` gives, or the test fails.
 #[track_caller]
-fn error<T, E>(next: Result<Option<T>, concord::Error<E>>) -> concord::Error<E> {
+fn error<T, E>(next: Result<Option<T>, concord_api::Error<E>>) -> concord_api::Error<E> {
     match next {
         Ok(Some(_)) => panic!("expected an error, got a page"),
         Ok(None) => panic!("expected an error, got the end"),
@@ -75,7 +75,7 @@ fn error<T, E>(next: Result<Option<T>, concord::Error<E>>) -> concord::Error<E> 
 
 /// The end that `try_next` gives, or the test fails.
 #[track_caller]
-fn end<T, E>(next: Result<Option<T>, concord::Error<E>>) {
+fn end<T, E>(next: Result<Option<T>, concord_api::Error<E>>) {
     match next {
         Ok(None) => {}
         Ok(Some(_)) => panic!("expected the end, got a page"),
@@ -281,7 +281,7 @@ async fn a_mismatch_of_the_pager_comes_after_the_page() {
 
 #[tokio::test(start_paused = true)]
 async fn after_an_error_of_a_page_the_pages_are_over() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(&script, batch(&[1], Some("b")));
     script.answer(404);
     give(&script, batch(&[3], None));
@@ -300,7 +300,7 @@ async fn after_an_error_of_a_page_the_pages_are_over() {
 
 #[tokio::test(start_paused = true)]
 async fn the_same_request_again_is_a_mismatch_and_nothing_is_sent() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(&script, batch(&[1], Some("a")));
     give(&script, batch(&[2], Some("a")));
     give(&script, batch(&[3], None));
@@ -317,7 +317,7 @@ async fn the_same_request_again_is_a_mismatch_and_nothing_is_sent() {
 
 #[tokio::test(start_paused = true)]
 async fn the_fragment_of_a_next_url_is_left_out_of_the_same_request() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(200)
         .header("link", "</linked-items#part>; rel=\"next\"")
@@ -364,7 +364,7 @@ async fn a_secret_replaced_in_a_header_a_pair_or_a_path_is_not_a_move() {
             "A call that differs only by a Secret that was replaced",
             place,
             async move {
-                let script = Script::new();
+                let script = Script::new().lenient();
                 give(&script, batch(&[1], Some("a")));
                 give(&script, batch(&[2], None));
                 let key = Secret::new("old");
@@ -397,7 +397,7 @@ async fn a_secret_replaced_in_a_header_a_pair_or_a_path_is_not_a_move() {
 
 #[tokio::test(start_paused = true)]
 async fn a_secret_replaced_in_the_host_is_another_origin() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(&script, batch(&[1], Some("a")));
     give(&script, batch(&[2], None));
     let key = Secret::new("k1");
@@ -418,7 +418,7 @@ async fn a_secret_replaced_in_the_host_is_another_origin() {
 #[tokio::test(start_paused = true)]
 async fn a_body_is_compared_as_its_bytes() {
     // A secret in an entry of the body, replaced between two pages, looks like a move, once.
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(&script, batch(&[1], Some("a")));
     give(&script, batch(&[2], Some("a")));
     give(&script, batch(&[3], None));
@@ -456,7 +456,7 @@ async fn the_same_bytes_of_a_body_and_another_cursor_is_a_move() {
     give(&script, batch(&[1], Some("b")));
     give(&script, batch(&[2], Some("b")));
     let mut pages = shapes_on(&script)
-        .streamed(concord::Body::new("abc", "text/plain"))
+        .streamed(concord_api::Body::new("abc", "text/plain"))
         .cursor("a")
         .pages();
 
@@ -514,7 +514,7 @@ async fn a_value_that_edit_request_marks_sensitive_is_left_out() {
                 "not marked"
             },
             async move {
-                let script = Script::new();
+                let script = Script::new().lenient();
                 give(&script, batch(&[1], Some("a")));
                 give(&script, batch(&[2], None));
                 let mut pages = shapes_on(&script)
@@ -549,7 +549,7 @@ async fn a_value_that_edit_request_marks_sensitive_is_left_out() {
 
 #[tokio::test(start_paused = true)]
 async fn what_a_middleware_changes_is_not_looked_at() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(&script, batch(&[1], Some("a")));
     give(&script, batch(&[2], None));
     let mut pages = shapes_on(&script)
@@ -595,7 +595,7 @@ async fn a_body_made_anew_for_each_send_is_never_the_same_request() {
 
 #[tokio::test(start_paused = true)]
 async fn a_one_shot_body_fails_at_the_second_page() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(200)
         .read_upload()
@@ -621,7 +621,7 @@ async fn a_one_shot_body_fails_at_the_second_page() {
 
 #[tokio::test(start_paused = true)]
 async fn a_pager_that_moves_the_host_is_another_origin() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(&script, batch(&[1], Some("other")));
     give(&script, batch(&[2], None));
     let mut pages = shapes_on(&script).roaming("first").pages();
@@ -674,7 +674,7 @@ async fn at_url_is_checked_on_its_own_before_the_edits() {
         ),
     ] {
         cells.push(cell(row, "the second page", async move {
-            let script = Script::new();
+            let script = Script::new().lenient();
             script
                 .answer(200)
                 .header("link", link)
@@ -710,7 +710,7 @@ async fn at_url_is_checked_on_its_own_before_the_edits() {
 
 #[tokio::test(start_paused = true)]
 async fn a_call_given_a_url_at_another_origin_fails_at_the_first_page() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(&script, feed_page(&["a"], None));
     let mut pages = feed(&script)
         .linked()
@@ -726,7 +726,7 @@ async fn a_call_given_a_url_at_another_origin_fails_at_the_first_page() {
 
 #[tokio::test(start_paused = true)]
 async fn a_link_to_another_origin_is_a_build_error() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(200)
         .header("link", "<https://elsewhere.example.com/x>; rel=\"next\"")
@@ -750,10 +750,11 @@ async fn a_link_to_another_origin_is_a_build_error() {
 fn a_page_its_items_and_the_futures_of_try_next_are_send() {
     fn send<T: Send>(_: &T) {}
     let shapes = clients::Shapes::new();
-    let mut pages: concord::Pages<Batch, ShapesProblem> = shapes.guarded("pk").pages();
+    let mut pages: concord_api::Pages<Batch, ShapesProblem> = shapes.guarded("pk").pages();
     send(&pages);
     send(&pages.try_next());
-    let mut items: concord::page::Items<Item, ShapesProblem> = shapes.guarded("pk").pages().items();
+    let mut items: concord_api::page::Items<Item, ShapesProblem> =
+        shapes.guarded("pk").pages().items();
     send(&items);
     send(&items.try_next());
     fn sync<T: Sync>(_: &T) {}
@@ -1043,7 +1044,7 @@ async fn by_link_reads_the_link_field_as_rfc_8288_says() {
         ),
     ] {
         cells.push(cell(row, "the next request", async move {
-            let script = Script::new();
+            let script = Script::new().lenient();
             script
                 .answer(200)
                 .header("link", field)
@@ -1095,7 +1096,7 @@ async fn by_next_url_resolves_a_relative_url_against_the_answer() {
         ),
     ] {
         cells.push(cell(row, "the second page", async move {
-            let script = Script::new();
+            let script = Script::new().lenient();
             give(&script, batch(&[1], Some(next)));
             give(&script, batch(&[2], None));
             let mut pages = shapes_on(&script).addressed().pages();
@@ -1248,7 +1249,7 @@ async fn items_give_an_error_in_the_middle_once_and_then_end() {
 
 #[tokio::test(start_paused = true)]
 async fn send_gives_one_page_on_purpose() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(&script, batch(&[1], Some("b")));
     give(&script, batch(&[2], None));
 

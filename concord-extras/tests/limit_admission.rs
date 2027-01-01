@@ -1,10 +1,10 @@
 //! Limit admission under virtual time.
 #![cfg(feature = "limit")]
 
-use concord::http::StatusCode;
-use concord::reqwest::{Method, Request};
-use concord::transport::TryInfo;
-use concord::{Middleware, Next};
+use concord_api::http::StatusCode;
+use concord_api::reqwest::{Method, Request};
+use concord_api::transport::TryInfo;
+use concord_api::{Middleware, Next};
 use concord_extras::limit::{Bucket, Limit, Window};
 use concord_testkit::Script;
 use std::{error::Error, time::Duration};

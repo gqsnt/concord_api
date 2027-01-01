@@ -65,7 +65,7 @@ async fn a_reply_has_its_status_headers_and_body() {
 
 #[tokio::test]
 async fn replies_for_one_route_come_in_order_then_599() {
-    let server = Server::start().await;
+    let server = Server::start().await.lenient();
     server.on("GET", "/tasks").reply(503).body("busy");
     server.on("GET", "/tasks").reply(200).body("ok");
     assert_eq!(server.unused(), 2);
@@ -85,7 +85,7 @@ async fn replies_for_one_route_come_in_order_then_599() {
 
 #[tokio::test]
 async fn a_request_that_no_rule_matches_gets_599_and_is_recorded() {
-    let server = Server::start().await;
+    let server = Server::start().await.lenient();
     server.on("GET", "/tasks").reply(200);
 
     let answer = client()

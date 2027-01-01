@@ -1,5 +1,5 @@
 //! The order in which a `Paging` decides each page, row by row, as the rustdoc of
-//! `concord::page::Paging` numbers it: the gate, what the page states, the move, the short-page
+//! `concord_api::page::Paging` numbers it: the gate, what the page states, the move, the short-page
 //! rule when nothing is stated, the edits. For each row: the requests sent, what `.pages()` and
 //! `.pages().items()` give, and how the walk ends (the kind, the line and the reason of the
 //! error). Then what the caller receives, and a dropped `Pages`.
@@ -7,7 +7,7 @@
 
 mod walk;
 
-use concord::error::Kind;
+use concord_api::error::Kind;
 use std::time::Duration;
 use walk::{
     items, url, Base, End, Event, Input, Inputs, Rule, Spec, DISAGREE, MORE_WITHOUT_NEXT,
@@ -664,7 +664,7 @@ async fn the_items_of_a_page_come_before_the_error_about_the_next() {
 #[tokio::test(start_paused = true)]
 async fn a_dropped_pages_sends_nothing_more() {
     walk::set(&spec(Base::Cursor, &[Rule::MoreA]));
-    let script = concord_testkit::Script::new();
+    let script = concord_testkit::Script::new().lenient();
     script
         .answer(200)
         .header("content-type", "application/json")

@@ -7,10 +7,10 @@ mod types;
 pub use support::*;
 pub use types::*;
 
-use concord::read::Stream;
-use concord::{by_cursor, json, Body, ByteStream, Json, Secret};
+use concord_api::read::Stream;
+use concord_api::{by_cursor, json, Body, ByteStream, Json, Secret};
 
-concord::api! {
+concord_api::api! {
     /// Google Drive API v3: files listed, read, uploaded with their metadata, changed, deleted.
     pub client Drive(token: Secret) {
         base "https://www.googleapis.com";
@@ -56,13 +56,13 @@ concord::api! {
     }
 }
 
-concord::api! {
+concord_api::api! {
     /// Sends bytes to an established Drive resumable upload session.
     pub client DriveSessions {
         base "https://www.googleapis.com";
 
         /// Returns whether Drive completed the upload.
-        PUT chunk(content_range: String, bytes: concord::Body) -> bool {
+        PUT chunk(content_range: String, bytes: concord_api::Body) -> bool {
             headers { "content-range" = content_range; }
             body bytes;
             status { 308 => false, 2xx => true }
@@ -75,7 +75,7 @@ pub async fn send_chunk(
     sessions: &DriveSessions,
     session_url: &str,
     content_range: &str,
-    bytes: concord::Body,
+    bytes: concord_api::Body,
 ) -> drive_sessions::Result<bool> {
-    concord::transfer::at_call(sessions.chunk(content_range, bytes), session_url)?.await
+    concord_api::transfer::at_call(sessions.chunk(content_range, bytes), session_url)?.await
 }

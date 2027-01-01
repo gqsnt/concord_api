@@ -100,8 +100,8 @@ impl Body {
     /// bytes already handed to a transport may already have reached the server.
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// use concord::{Body, bytes::Bytes};
+    /// # use concord_core as concord_api;
+    /// use concord_api::{Body, bytes::Bytes};
     /// let body = Body::repeatable(|| async {
     ///     Ok::<_, std::io::Error>(futures_util::stream::iter([
     ///         Ok(Bytes::from_static(b"immutable snapshot")),

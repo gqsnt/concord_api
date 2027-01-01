@@ -3,10 +3,10 @@
 //! An arm that decodes the body itself fails with the decoder's error, and the call's error
 //! names the location of the fault, as it does under a plain `read Json;`.
 
-use concord::bytes::Bytes;
-use concord::error::{Kept, Kind};
-use concord::page::{Call, Slot};
-use concord::{fake, reply, Answer, Binary, Fail, Json};
+use concord_api::bytes::Bytes;
+use concord_api::error::{Kept, Kind};
+use concord_api::page::{Call, Slot};
+use concord_api::{fake, reply, Answer, Binary, Fail, Json};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -82,7 +82,7 @@ fn envelope<T: DeserializeOwned>(body: Bytes) -> Result<T, Fail<Refusal>> {
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Plain {
         base "https://api.test";
         read Json;
@@ -92,7 +92,7 @@ concord::api! {
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Wrapped {
         base "https://api.test";
         read Binary;
@@ -360,7 +360,8 @@ async fn a_body_that_is_not_json_fails_in_the_first_pass_where_its_syntax_breaks
 }
 
 /// A decoder's error saved from one call, for a later call to return.
-static SAVED: std::sync::Mutex<Vec<concord::read::ReadError>> = std::sync::Mutex::new(Vec::new());
+static SAVED: std::sync::Mutex<Vec<concord_api::read::ReadError>> =
+    std::sync::Mutex::new(Vec::new());
 
 fn save<T: DeserializeOwned>(body: Bytes) -> Result<u32, Fail<Refusal>> {
     if let Err(error) = Json::decode::<T>(&body) {
@@ -374,7 +375,7 @@ fn save<T: DeserializeOwned>(body: Bytes) -> Result<u32, Fail<Refusal>> {
 fn replay<T, P>() -> Result<T, Fail<P>> {
     match SAVED.lock().ok().and_then(|mut saved| saved.pop()) {
         Some(error) => Err(Fail::from_read(error)),
-        None => Err(concord::mismatch("nothing was saved")),
+        None => Err(concord_api::mismatch("nothing was saved")),
     }
 }
 
@@ -389,7 +390,7 @@ struct Count {
     count: u32,
 }
 
-concord::api! {
+concord_api::api! {
     client Saved {
         base "https://api.test";
         read Binary;
@@ -414,11 +415,11 @@ async fn bytes_saved_from_another_call_are_shown_as_decoder_input() {
     let saved = Saved::new().with_transport(fake(move |request| {
         Ok(match request.url().path() {
             "/first" => reply(200, OLD),
-            "/pages" => concord::reply_with(200, &json, "[1]"),
+            "/pages" => concord_api::reply_with(200, &json, "[1]"),
             _ if request.headers().contains_key("x-conflict") => {
-                concord::reply_with(409, &json, "{}")
+                concord_api::reply_with(409, &json, "{}")
             }
-            _ => concord::reply_with(202, &json, "{}"),
+            _ => concord_api::reply_with(202, &json, "{}"),
         })
     }));
     let mut errors = Vec::new();
@@ -430,9 +431,10 @@ async fn bytes_saved_from_another_call_are_shown_as_decoder_input() {
         saved
             .later()
             .edit_request(|request| {
-                request
-                    .headers_mut()
-                    .insert("x-conflict", concord::http::HeaderValue::from_static("1"));
+                request.headers_mut().insert(
+                    "x-conflict",
+                    concord_api::http::HeaderValue::from_static("1"),
+                );
             })
             .await
             .unwrap_err(),
@@ -473,21 +475,21 @@ async fn bytes_saved_from_another_call_are_shown_as_decoder_input() {
 
 #[tokio::test]
 async fn a_saved_content_type_remark_is_not_shown_beside_another_response() {
-    use concord::read::{Incoming, Reader};
+    use concord_api::read::{Incoming, Reader};
     // The loose reader saw `text/html`; the response that the arm runs on says JSON.
-    let html = concord::reply_with(200, &[("content-type", "text/html")], r#"{"count": "x"}"#);
+    let html = concord_api::reply_with(200, &[("content-type", "text/html")], r#"{"count": "x"}"#);
     let failure = <Json as Reader<Count>>::read(&Json, Incoming::new(html))
         .await
         .unwrap_err();
-    let error = concord::__private::arm::<u32, Refusal>(
+    let error = concord_api::__private::arm::<u32, Refusal>(
         Err(Fail::from_read(failure)),
-        concord::http::StatusCode::ACCEPTED,
-        &concord::Headers::from(
-            concord::reply_with(202, &[("content-type", "application/json")], "")
+        concord_api::http::StatusCode::ACCEPTED,
+        &concord_api::Headers::from(
+            concord_api::reply_with(202, &[("content-type", "application/json")], "")
                 .headers()
                 .clone(),
         ),
-        &concord::transport::TryInfo::new("saved.later", 1),
+        &concord_api::transport::TryInfo::new("saved.later", 1),
     )
     .unwrap_err();
     assert_eq!(
@@ -523,8 +525,8 @@ async fn a_cursor_that_is_empty_or_malformed_is_said_of_the_decoder_input() {
 
 #[tokio::test]
 async fn a_saved_strict_or_limit_failure_is_said_of_the_decoder_input() {
-    use concord::read::{Incoming, Reader};
-    let html = concord::reply_with(200, &[("content-type", "text/html")], "{}");
+    use concord_api::read::{Incoming, Reader};
+    let html = concord_api::reply_with(200, &[("content-type", "text/html")], "{}");
     let strict = <Json as Reader<Count>>::read(&Json.strict(), Incoming::new(html))
         .await
         .unwrap_err();
@@ -533,19 +535,19 @@ async fn a_saved_strict_or_limit_failure_is_said_of_the_decoder_input() {
         Ok::<_, std::io::Error>(Bytes::from_static(b"ab")),
         Ok(Bytes::from_static(b"cdefgh")),
     ]);
-    let streamed = reply(200, concord::reqwest::Body::wrap_stream(chunks));
+    let streamed = reply(200, concord_api::reqwest::Body::wrap_stream(chunks));
     let limit = Incoming::new(streamed).bytes(3).await.unwrap_err();
-    let json = concord::Headers::from(
-        concord::reply_with(202, &[("content-type", "application/json")], "")
+    let json = concord_api::Headers::from(
+        concord_api::reply_with(202, &[("content-type", "application/json")], "")
             .headers()
             .clone(),
     );
     let returned = |failure| {
-        concord::__private::arm::<u32, Refusal>(
+        concord_api::__private::arm::<u32, Refusal>(
             Err(Fail::from_read(failure)),
-            concord::http::StatusCode::ACCEPTED,
+            concord_api::http::StatusCode::ACCEPTED,
             &json,
-            &concord::transport::TryInfo::new("saved.later", 1),
+            &concord_api::transport::TryInfo::new("saved.later", 1),
         )
         .unwrap_err()
     };

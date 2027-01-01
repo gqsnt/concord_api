@@ -18,7 +18,7 @@ mod hosts;
 #[path = "recipes/multipart_response.rs"]
 mod multipart_response;
 
-use concord::{
+use concord_api::{
     bytes::Bytes, read::StreamError, transport::TransportError, Base, ByteStream, Retry,
 };
 use concord_testkit::Script;
@@ -146,7 +146,7 @@ async fn aws_frames_keep_the_whole_frame_validate_crcs_and_require_end() {
             "AWS4-HMAC-SHA256 test-signature",
         )
         .with_transport(script.clone());
-        let query = concord::Body::new("<SelectObjectContentRequest><Expression>SELECT * FROM S3Object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectObjectContentRequest>", "application/xml");
+        let query = concord_api::Body::new("<SelectObjectContentRequest><Expression>SELECT * FROM S3Object</Expression><ExpressionType>SQL</ExpressionType><InputSerialization><CSV/></InputSerialization><OutputSerialization><CSV/></OutputSerialization></SelectObjectContentRequest>", "application/xml");
         let mut records = Vec::new();
         aws::read_select(s3.select("rows.csv", query).await.unwrap(), &mut records)
             .await
@@ -188,7 +188,7 @@ async fn binary_frame_limits_are_checked_before_waiting_for_payload() {
     for aws in [false, true] {
         let script = Script::new();
         let prefix = if aws {
-            ((concord::MIB + 1) as u32).to_be_bytes().to_vec()
+            ((concord_api::MIB + 1) as u32).to_be_bytes().to_vec()
         } else {
             vec![1, 0, 0, 0, 0, 1, 0, 1]
         };
@@ -212,7 +212,7 @@ async fn binary_frame_limits_are_checked_before_waiting_for_payload() {
     let script = Script::new();
     script
         .answer(200)
-        .body(docker_wire(1, &vec![b'x'; 64 * concord::KIB]));
+        .body(docker_wire(1, &vec![b'x'; 64 * concord_api::KIB]));
     assert_eq!(
         docker::docker_frames(body(&script).await)
             .try_next()
@@ -220,7 +220,7 @@ async fn binary_frame_limits_are_checked_before_waiting_for_payload() {
             .unwrap()
             .unwrap()
             .len(),
-        64 * concord::KIB + 8
+        64 * concord_api::KIB + 8
     );
     one_send(&script);
 }
@@ -476,9 +476,12 @@ async fn multipart_related_binary_nested_parts_and_truncated_close() {
     let part = outer.next_field().await.unwrap().unwrap();
     let label = part.headers()["content-type"].to_str().unwrap().to_owned();
     let bytes = part.bytes().await.unwrap();
-    let nested =
-        concord::read::Incoming::new(concord::reply_with(200, &[("content-type", &label)], bytes))
-            .stream();
+    let nested = concord_api::read::Incoming::new(concord_api::reply_with(
+        200,
+        &[("content-type", &label)],
+        bytes,
+    ))
+    .stream();
     let mut replies = Vec::new();
     batch::read_batch(nested, &mut replies, 1024).await.unwrap();
     assert_eq!(replies[0].1.status().as_u16(), 201);
@@ -502,7 +505,7 @@ async fn multipart_related_binary_nested_parts_and_truncated_close() {
 
 #[tokio::test(start_paused = true)]
 async fn multipart_whole_stream_and_field_limits_reject_excess_bytes() {
-    for (whole, size) in [(32, 64), (1024 * 1024, 256 * concord::KIB + 1)] {
+    for (whole, size) in [(32, 64), (1024 * 1024, 256 * concord_api::KIB + 1)] {
         let script = Script::new();
         script
             .answer(200)
@@ -570,10 +573,10 @@ async fn gmail_missing_or_duplicate_ids_fail_without_discarding_replies() {
     }
 }
 
-concord::api! {
+concord_api::api! {
     client ElasticsearchWrites {
         base "https://es-one.test";
-        POST add() { path "books/_doc"; body concord::json(serde_json::json!({"title":"rust"})); }
+        POST add() { path "books/_doc"; body concord_api::json(serde_json::json!({"title":"rust"})); }
     }
 }
 
@@ -592,7 +595,7 @@ async fn an_unmarked_elasticsearch_document_write_gets_one_send() {
 
 #[test]
 fn batch_http_keeps_headers_handles_bodyless_responses_and_refuses_transfer_coding() {
-    use concord::http::Method;
+    use concord_api::http::Method;
     let reply = batch::http_response(
         Bytes::from_static(
             b"HTTP/1.1 200 OK\r\nX-Id: one\r\nX-Id: two\r\nContent-Length: 2\r\n\r\n{}",
@@ -706,7 +709,7 @@ async fn failover_has_one_deadline_and_drop_starts_no_later_call() {
 
 #[tokio::test(start_paused = true)]
 async fn another_origin_is_refused_and_authentication_failures_do_not_fail_over() {
-    use concord::page::Call;
+    use concord_api::page::Call;
     let script = Script::new();
     let (algolia, es) = host_clients(&script);
     assert!(algolia[0]
@@ -761,17 +764,17 @@ async fn independent_engine_policies_restart_attempt_numbers_on_another_host() {
     );
 }
 
-concord::api! {
-    client GitHubArrays(authorization: concord::Secret) {
+concord_api::api! {
+    client GitHubArrays(authorization: concord_api::Secret) {
         base "https://api.github.com";
         headers { "authorization" = authorization; "user-agent" = "concord-array-test"; }
-        GET list() -> Vec<serde_json::Value> { path "user/repos"; read concord::Json.limit(128); }
+        GET list() -> Vec<serde_json::Value> { path "user/repos"; read concord_api::Json.limit(128); }
     }
 }
-concord::api! {
+concord_api::api! {
     client DockerArrays {
         base "http://docker.test";
-        GET list() -> Vec<serde_json::Value> { path "containers/json"; read concord::Json.limit(128); }
+        GET list() -> Vec<serde_json::Value> { path "containers/json"; read concord_api::Json.limit(128); }
     }
 }
 
@@ -895,13 +898,13 @@ async fn multipart_body_errors_keep_the_source_and_both_clocks_without_retry() {
 mod upload {
     use super::*;
     type BoxError = Box<dyn std::error::Error + Send + Sync>;
-    concord::api! {
+    concord_api::api! {
         client Files {
             base "https://files.test";
-            PUT upload(name: String, file: concord::Body) { path "files/{name}"; body file; }
+            PUT upload(name: String, file: concord_api::Body) { path "files/{name}"; body file; }
         }
     }
-    use concord::error::Class;
+    use concord_api::error::Class;
     use std::path::Path;
     use std::time::{Duration, Instant};
     use tokio_util::io::ReaderStream; // crate `tokio-util`, feature `io`; `tokio::fs` needs tokio's `fs`
@@ -912,7 +915,7 @@ mod upload {
         let mut calls = 0;
         loop {
             let file = tokio::fs::File::open(path).await?; // the file, opened again
-            let body = concord::Body::stream(ReaderStream::new(file)); // a new stream for each call
+            let body = concord_api::Body::stream(ReaderStream::new(file)); // a new stream for each call
             let left = deadline.saturating_duration_since(Instant::now());
             let error = match files.upload(name, body).with_timeout(left).await {
                 Ok(()) => return Ok(()),

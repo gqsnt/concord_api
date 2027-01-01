@@ -1,5 +1,5 @@
 use super::*;
-use concord::Secret;
+use concord_api::Secret;
 use std::time::Duration;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;

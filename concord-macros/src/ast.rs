@@ -12,6 +12,23 @@ use syn::{Attribute, Expr, ExprPath, Ident, LitStr, Token, Type, Visibility};
 pub(crate) struct Client {
     /// The root declaration.
     pub(crate) node: Node,
+    /// Original signature, statements and parts, without any inline endpoints.
+    pub(crate) defaults: proc_macro2::TokenStream,
+    /// Present only when compiling a separate resource module.
+    pub(crate) extension: Option<Extension>,
+}
+
+impl Client {
+    /// Other modules may be the only users of these inputs and parts.
+    pub(crate) fn shares_defaults(&self) -> bool {
+        !matches!(self.node.visibility, Visibility::Inherited)
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Extension {
+    pub(crate) parent: syn::Path,
+    pub(crate) inherited_parts: usize,
 }
 
 /// A declaration at any level of the tree.
@@ -28,7 +45,9 @@ pub(crate) struct Node {
     pub(crate) kind: NodeKind,
     /// Written attributes, including desugared doc comments.
     pub(crate) attrs: Vec<Attribute>,
-    /// Written visibility; only the client has one.
+    /// Absolute facade override on the client.
+    pub(crate) facade: Option<syn::Path>,
+    /// Written visibility, inherited from the client when omitted.
     pub(crate) visibility: Visibility,
     /// Written name and its original span.
     pub(crate) name: Ident,
@@ -230,6 +249,8 @@ pub(crate) enum Value {
 /// A status block, retaining its delimiters and arm order.
 #[derive(Debug)]
 pub(crate) struct Arms {
+    /// A success not covered by an arm is a mismatch.
+    pub(crate) exhaustive: bool,
     /// At least one arm failed to parse; validation must skip this block.
     pub(crate) parse_failed: bool,
     /// The block's delimiter spans.
@@ -247,6 +268,8 @@ pub(crate) struct Arm {
     pub(crate) edit: Option<Ident>,
     /// The key token, whose spelling is checked by `check` (`diag::status_key`).
     pub(crate) key: proc_macro2::TokenTree,
+    /// A reader specific to this arm's body.
+    pub(crate) reader: Option<Expr>,
     /// The fields, if braces were written.
     pub(crate) fields: Option<Fields>,
     /// No expression for a removal.

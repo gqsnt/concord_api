@@ -3,8 +3,8 @@
 
 use apis::s3::{self, ObjectStore};
 use apis::vault::Vault;
-use concord::sign::{Credentials, SignError};
-use concord::Base;
+use concord_api::sign::{Credentials, SignError};
+use concord_api::Base;
 use concord_testkit::Script;
 
 #[tokio::test(start_paused = true)]
@@ -275,7 +275,7 @@ async fn s3_adapter_keeps_its_signing_clock_across_attempts() {
         vec![origin.clone()],
     )
     .with_transport(script.clone())
-    .with_retry(concord::Retry::standard().tries(2));
+    .with_retry(concord_api::Retry::standard().tries(2));
     store.bucket(origin).head().await.unwrap();
     let requests = script.requests();
     assert_eq!(requests.len(), 2);

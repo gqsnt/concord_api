@@ -1,5 +1,5 @@
-use concord::{page::Slot, Json};
-concord::api! {
+use concord_api::{page::Slot, Json};
+concord_api::api! {
     pub client Api {
         base "https://calls.test/";
         GET other();

@@ -3,8 +3,8 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use apis::s3::ObjectStore;
-use concord::sign::Credentials;
-use concord::Base;
+use concord_api::sign::Credentials;
+use concord_api::Base;
 use concord_testkit::Script;
 
 fn store(script: &Script) -> (ObjectStore, Base) {

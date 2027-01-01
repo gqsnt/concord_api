@@ -3,6 +3,8 @@
 //! No socket: under `#[tokio::test(start_paused = true)]`, time moves only when the test
 //! or the engine sleeps, and every wait in the script is a sleep on Tokio's clock.
 
+use crate::redact;
+use crate::rule::{self, Rules, Seen, Times, When};
 use bytes::Bytes;
 use concord_core::error::Class;
 use concord_core::reqwest;
@@ -12,6 +14,7 @@ use http::{Method, StatusCode};
 use hyper::body::{Body, Frame, SizeHint};
 use std::collections::VecDeque;
 use std::future::Future;
+use std::panic::Location;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
@@ -22,31 +25,76 @@ use tokio::time::{Instant, Sleep};
 /// were scripted, and records each request it receives.
 ///
 /// Clones share the script and the record: give one to the client, and keep one to read.
-/// An attempt that finds nothing scripted gets a `599`, so that the test fails loudly.
+/// An attempt that finds nothing scripted gets a `599`, and a line on stderr that names the
+/// request and the attempts that remain. By default the original handle panics on drop for
+/// every unmatched request and unused attempt. Keep it until the test ends and pass clones
+/// to the client. Use [`Script::lenient`] to opt out.
+///
+/// [`Script::on`] scripts an attempt for a method and a path instead of the next request. Each
+/// request takes the first attempt, in the order they were scripted, that is for it: one
+/// scripted without a route is for any request.
 ///
 /// It is `Send + Sync`, and works on a multi-thread runtime
 /// (`#[tokio::test(flavor = "multi_thread")]`, tasks that share one client): the attempts are
 /// played in the order in which the sends reach it, which concurrent tasks do not fix, and its
 /// waits use real time there, since only a current-thread runtime can pause the clock.
-#[derive(Clone, Default)]
 pub struct Script {
     shared: Arc<Mutex<State>>,
+    /// Checked when this handle is dropped, not a clone of it.
+    strict: bool,
+}
+
+impl Default for Script {
+    fn default() -> Self {
+        Self {
+            shared: Arc::default(),
+            strict: true,
+        }
+    }
+}
+
+impl Clone for Script {
+    /// Shares the script and the record. A clone of a [strict](Script::strict) script checks
+    /// nothing when it is dropped.
+    fn clone(&self) -> Script {
+        Script {
+            shared: Arc::clone(&self.shared),
+            strict: false,
+        }
+    }
+}
+
+impl Drop for Script {
+    fn drop(&mut self) {
+        if self.strict {
+            let fault = self.lock().steps.fault();
+            rule::end_strict(fault);
+        }
+    }
 }
 
 impl std::fmt::Debug for Script {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let state = self.lock();
         f.debug_struct("Script")
-            .field("scripted", &state.steps.len())
+            .field("scripted", &state.steps.unused())
             .field("requests", &state.requests.len())
             .finish()
     }
 }
 
-#[derive(Default)]
 struct State {
-    steps: VecDeque<Step>,
+    steps: Rules<Step>,
     requests: Vec<Request>,
+}
+
+impl Default for State {
+    fn default() -> State {
+        State {
+            steps: Rules::new("scripted attempt", "scripted attempts"),
+            requests: Vec::new(),
+        }
+    }
 }
 
 struct Step {
@@ -57,14 +105,75 @@ struct Step {
 
 enum Outcome {
     Answer(Spec),
-    Fail {
-        after: Duration,
-        error: TransportError,
-    },
+    Fail { after: Duration, cause: Cause },
     Never,
 }
 
-#[derive(Default)]
+type MakeError = dyn Fn() -> TransportError + Send + Sync;
+
+/// A `TransportError` cannot be cloned: an attempt that fails several times makes each.
+enum Cause {
+    Once(Option<TransportError>),
+    Each(Arc<MakeError>),
+}
+
+impl Cause {
+    fn error(self) -> TransportError {
+        match self {
+            Cause::Once(error) => error.unwrap_or_else(|| TransportError::new(Class::Other)),
+            Cause::Each(make) => make(),
+        }
+    }
+}
+
+impl rule::Action for Step {
+    fn again(&self) -> Step {
+        Step {
+            read: self.read,
+            outcome: match &self.outcome {
+                Outcome::Answer(spec) => Outcome::Answer(spec.clone()),
+                Outcome::Fail { after, cause } => Outcome::Fail {
+                    after: *after,
+                    cause: match cause {
+                        // Played once only: `Script::fail` scripts one attempt.
+                        Cause::Once(_) => Cause::Once(None),
+                        Cause::Each(make) => Cause::Each(Arc::clone(make)),
+                    },
+                },
+                Outcome::Never => Outcome::Never,
+            },
+        }
+    }
+
+    fn text(&self) -> String {
+        match &self.outcome {
+            Outcome::Answer(spec) => format!("answer {}", spec.status),
+            Outcome::Fail { .. } => "fail".to_owned(),
+            Outcome::Never => "never answer".to_owned(),
+        }
+    }
+}
+
+/// Which requests an attempt is for, how many, and where the test scripted it.
+#[derive(Clone)]
+struct Place {
+    when: When,
+    times: Times,
+    at: &'static Location<'static>,
+}
+
+impl Place {
+    #[track_caller]
+    fn next() -> Place {
+        Place {
+            when: When::default(),
+            times: Times::Exactly(1),
+            at: Location::caller(),
+        }
+    }
+}
+
+#[derive(Clone, Default)]
 struct Spec {
     after: Duration,
     status: u16,
@@ -74,6 +183,7 @@ struct Spec {
     end: End,
 }
 
+#[derive(Clone)]
 enum Piece {
     Bytes(Bytes),
     Pause(Duration),
@@ -100,8 +210,83 @@ impl Script {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn push(&self, read: Option<Duration>, outcome: Outcome) {
-        self.lock().steps.push_back(Step { read, outcome });
+    /// Adds an attempt that a builder describes, when that builder is dropped. A builder that
+    /// is dropped because its own call panicked describes nothing.
+    fn push(&self, place: &mut Place, read: Option<Duration>, outcome: Outcome) {
+        if std::thread::panicking() {
+            return;
+        }
+        let when = std::mem::take(&mut place.when);
+        self.lock()
+            .steps
+            .push(when, place.times, Step { read, outcome }, place.at);
+    }
+
+    /// Disables verification on drop. Unmatched requests still get a 599 and a report.
+    /// Use this when the test deliberately leaves rules unused or checks a mismatch.
+    #[must_use]
+    pub fn lenient(mut self) -> Self {
+        self.strict = false;
+        self
+    }
+
+    /// Enables verification on drop (the default for a new Script).
+    /// Makes the test fail when this handle is dropped, if a request found nothing scripted,
+    /// or if a scripted attempt was never played.
+    ///
+    /// ```
+    /// use concord_testkit::Script;
+    /// let script = Script::new().strict();
+    /// script.answer(200).body("ok");
+    /// // Give the client a clone: `with_transport(script.clone())`.
+    /// # drop(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(script))));
+    /// ```
+    ///
+    /// The handle that `strict` returns checks, and its clones do not, so that the check is
+    /// made where the test ends and not where a client is dropped. Nothing is checked while the
+    /// thread is already panicking.
+    ///
+    /// # Panics
+    ///
+    /// Dropping the handle panics with the requests and the attempts that are left over.
+    #[must_use = "the handle checks when it is dropped: keep it until the end of the test"]
+    pub fn strict(mut self) -> Script {
+        self.strict = true;
+        self
+    }
+
+    /// Scripts what happens to a request with this method (exact, case-sensitive) and this
+    /// path, whatever comes before it. The path is compared without the query, unless `path`
+    /// contains a `?`: then the path and query are compared exactly as sent.
+    ///
+    /// ```
+    /// # use concord_core as concord_api;
+    /// use concord_api::transport::{Transport, TransportError, TryInfo};
+    /// use concord_testkit::Script;
+    ///
+    /// # #[tokio::main(flavor = "current_thread", start_paused = true)]
+    /// # async fn main() {
+    /// let script = Script::new();
+    /// script.on("GET", "/health").always().answer(204);
+    /// script.on("GET", "/tasks").times(2).fail(TransportError::timeout);
+    /// script.on("GET", "/tasks").with_query("page", "2").answer(200).body("[]");
+    /// # let get = |url: &str| concord_api::reqwest::Request::new(http::Method::GET, url.parse().unwrap());
+    /// # for (url, status) in [("/tasks", 0), ("/health", 204), ("/tasks", 0), ("/tasks?page=2", 200), ("/health", 204)] {
+    /// #     let sent = script.send(get(&format!("http://a.test{url}")), TryInfo::new("t", 1)).await;
+    /// #     assert_eq!(sent.map_or(0, |answer| answer.status().as_u16()), status);
+    /// # }
+    /// # script.assert_exhausted();
+    /// # }
+    /// ```
+    #[track_caller]
+    pub fn on(&self, method: &str, path: &str) -> On<'_> {
+        On {
+            script: self,
+            place: Place {
+                when: When::route(method, path),
+                ..Place::next()
+            },
+        }
     }
 
     /// Scripts a response with this status for the next attempt. It is added when the
@@ -110,23 +295,14 @@ impl Script {
     /// # Panics
     ///
     /// Panics when `status` is not between 100 and 999.
+    #[track_caller]
     pub fn answer(&self, status: u16) -> Answer<'_> {
-        assert!(
-            StatusCode::from_u16(status).is_ok(),
-            "concord-testkit: {status} is not a status code (100 to 999)"
-        );
-        Answer {
-            script: self,
-            read: None,
-            spec: Spec {
-                status,
-                ..Spec::default()
-            },
-        }
+        Answer::new(self, Place::next(), status)
     }
 
     /// Scripts a 200 response with a plain-text UTF-8 content type and the given body.
     /// The response is added when the [`Answer`] is dropped.
+    #[track_caller]
     pub fn ok_text(&self, body: impl Into<Bytes>) -> Answer<'_> {
         self.answer(200)
             .header("content-type", "text/plain; charset=utf-8")
@@ -135,6 +311,7 @@ impl Script {
 
     /// Scripts a 200 response with a JSON content type and the given body.
     /// The response is added when the [`Answer`] is dropped.
+    #[track_caller]
     pub fn ok_json(&self, body: impl Into<Bytes>) -> Answer<'_> {
         self.answer(200)
             .header("content-type", "application/json")
@@ -143,12 +320,14 @@ impl Script {
 
     /// Scripts a 204 response with no body.
     /// The response is added when the [`Answer`] is dropped.
+    #[track_caller]
     pub fn no_content(&self) -> Answer<'_> {
         self.answer(204)
     }
 
     /// Scripts a 201 response with a JSON content type and the given body.
     /// The response is added when the [`Answer`] is dropped.
+    #[track_caller]
     pub fn created_json(&self, body: impl Into<Bytes>) -> Answer<'_> {
         self.answer(201)
             .header("content-type", "application/json")
@@ -157,21 +336,25 @@ impl Script {
 
     /// Scripts a failure with `error` for the next attempt. It is added when the [`Failure`]
     /// is dropped.
+    #[track_caller]
     pub fn fail(&self, error: TransportError) -> Failure<'_> {
         Failure {
             script: self,
+            place: Place::next(),
             read: None,
             after: Duration::ZERO,
-            error: Some(error),
+            cause: Cause::Once(Some(error)),
         }
     }
 
     /// Scripts an attempt that never gets a response. It keeps the request, with its upload
     /// unread, until the attempt is dropped; [`Never::read_upload`] reads it. It is added when
     /// the [`Never`] is dropped, at the end of the statement.
+    #[track_caller]
     pub fn never(&self) -> Never<'_> {
         Never {
             script: self,
+            place: Place::next(),
             read: None,
         }
     }
@@ -187,26 +370,37 @@ impl Script {
         self.lock().requests.len()
     }
 
-    /// Returns how many scripted attempts have not been played.
+    /// Returns how many scripted attempts have not been played. One scripted for several
+    /// requests ([`On::times`]) counts until its last, and one scripted for any number of them
+    /// ([`On::always`]) counts until its first.
     pub fn unused(&self) -> usize {
-        self.lock().steps.len()
+        self.lock().steps.unused()
     }
 
     /// Asserts that all scripted attempts have been played.
     ///
     /// # Panics
-    /// Panics with the number of unused attempts if any remain.
+    /// Panics with the attempts that remain, and the line that scripted each.
     #[track_caller]
     pub fn assert_exhausted(&self) {
-        let unused = self.unused();
+        let unused = self.lock().steps.unused_text();
         assert!(
-            unused == 0,
-            "concord-testkit: {unused} unused scripted attempts"
+            unused.is_none(),
+            "concord-testkit: {}",
+            unused.unwrap_or_default()
         );
     }
 
-    /// Record the request and take the next step; the index of the record.
+    /// Record the request and take the step for it, or print why there is none; the index of
+    /// the record.
     fn take(&self, request: &reqwest::Request, info: TryInfo) -> (usize, Option<Step>) {
+        let what = format!(
+            "{} {} (attempt {} of {})",
+            request.method(),
+            shown_url(request.url()),
+            info.number(),
+            info.endpoint()
+        );
         let request = Request {
             method: request.method().clone(),
             url: request.url().clone(),
@@ -215,6 +409,7 @@ impl Script {
                 .body()
                 .and_then(|body| body.as_bytes())
                 .map(Bytes::copy_from_slice),
+            streamed: request.body().is_some_and(|body| body.as_bytes().is_none()),
             upload: Upload::default(),
             // The endpoint and the number only: a record that keeps the attempt's own
             // `TryInfo` after the send would stop the call's error from stating that nothing
@@ -222,9 +417,19 @@ impl Script {
             info: TryInfo::new(info.endpoint(), info.number()),
             at: Instant::now(),
         };
-        let mut state = self.lock();
-        state.requests.push(request);
-        (state.requests.len() - 1, state.steps.pop_front())
+        let (index, chosen) = {
+            let mut state = self.lock();
+            let chosen = state.steps.choose(&request.seen(), &what);
+            state.requests.push(request);
+            (state.requests.len() - 1, chosen)
+        };
+        match chosen {
+            Ok(step) => (index, Some(step)),
+            Err(report) => {
+                rule::print(&report);
+                (index, None)
+            }
+        }
     }
 
     fn update_upload(&self, index: usize, change: impl FnOnce(&mut Upload)) {
@@ -314,9 +519,9 @@ impl Transport for Script {
                 let _kept = request;
                 std::future::pending().await
             }
-            Outcome::Fail { after, error } => {
+            Outcome::Fail { after, cause } => {
                 wait(after).await;
-                Err(error)
+                Err(cause.error())
             }
             Outcome::Answer(spec) => {
                 wait(spec.after).await;
@@ -366,10 +571,103 @@ fn respond(
     reqwest::Response::from(response)
 }
 
+/// The requests that an attempt is scripted for ([`Script::on`]). Say what happens to them
+/// last: [`On::answer`], [`On::fail`] or [`On::never`].
+///
+/// Every condition must hold. A header is compared by its whole value, and a query parameter
+/// after decoding; one that is sent several times needs one value that is equal.
+#[must_use = "nothing is scripted until `.answer(status)`, `.fail(…)` or `.never()`"]
+pub struct On<'a> {
+    script: &'a Script,
+    place: Place,
+}
+
+impl std::fmt::Debug for On<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("On")
+            .field("times", &self.place.times)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> On<'a> {
+    /// Takes this many requests, instead of one.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `times` is 0.
+    #[track_caller]
+    pub fn times(mut self, times: u32) -> Self {
+        self.place.times = Times::exactly(times);
+        self
+    }
+
+    /// Takes every such request, so that nothing scripted later for the same ones is played.
+    pub fn always(mut self) -> Self {
+        self.place.times = Times::Always;
+        self
+    }
+
+    /// Takes only a request with this header, the name compared case-insensitively.
+    pub fn with_header(mut self, name: &str, value: &str) -> Self {
+        self.place.when.header(name, value);
+        self
+    }
+
+    /// Takes only a request with this query parameter, both given without encoding.
+    pub fn with_query(mut self, name: &str, value: &str) -> Self {
+        self.place.when.query(name, value);
+        self
+    }
+
+    /// Takes only a request whose body, in memory, is this JSON value. Spaces and the order of
+    /// the members do not count.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `value` cannot be written as JSON.
+    #[track_caller]
+    pub fn with_json(mut self, value: impl serde::Serialize) -> Self {
+        self.place.when.json(value);
+        self
+    }
+
+    /// Scripts a response with this status, as [`Script::answer`] does.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `status` is not between 100 and 999.
+    pub fn answer(self, status: u16) -> Answer<'a> {
+        Answer::new(self.script, self.place, status)
+    }
+
+    /// Scripts a failure, as [`Script::fail`] does. `error` is called for each request that
+    /// fails: `.fail(TransportError::timeout)`.
+    pub fn fail(self, error: impl Fn() -> TransportError + Send + Sync + 'static) -> Failure<'a> {
+        Failure {
+            script: self.script,
+            place: self.place,
+            read: None,
+            after: Duration::ZERO,
+            cause: Cause::Each(Arc::new(error)),
+        }
+    }
+
+    /// Scripts an attempt that never gets a response, as [`Script::never`] does.
+    pub fn never(self) -> Never<'a> {
+        Never {
+            script: self.script,
+            place: self.place,
+            read: None,
+        }
+    }
+}
+
 /// A response being scripted. It is added to the script when dropped, at the end of the
 /// statement.
 pub struct Answer<'a> {
     script: &'a Script,
+    place: Place,
     read: Option<Duration>,
     spec: Spec,
 }
@@ -385,7 +683,27 @@ impl std::fmt::Debug for Answer<'_> {
 impl Drop for Answer<'_> {
     fn drop(&mut self) {
         let spec = std::mem::take(&mut self.spec);
-        self.script.push(self.read, Outcome::Answer(spec));
+        self.script
+            .push(&mut self.place, self.read, Outcome::Answer(spec));
+    }
+}
+
+impl<'a> Answer<'a> {
+    #[track_caller]
+    fn new(script: &'a Script, place: Place, status: u16) -> Answer<'a> {
+        assert!(
+            StatusCode::from_u16(status).is_ok(),
+            "concord-testkit: {status} is not a status code (100 to 999)"
+        );
+        Answer {
+            script,
+            place,
+            read: None,
+            spec: Spec {
+                status,
+                ..Spec::default()
+            },
+        }
     }
 }
 
@@ -418,7 +736,7 @@ impl Answer<'_> {
     /// # Panics
     ///
     /// Panics when the name or the value is not valid in a header, or when a `content-length`
-    /// is not a number.
+    /// is not a number. The message names the header and never its value.
     // This test helper documents invalid fixture headers as programmer errors.
     #[allow(clippy::panic)]
     pub fn header(mut self, name: &str, value: &str) -> Self {
@@ -431,12 +749,12 @@ impl Answer<'_> {
                 Ok(length) if value.bytes().all(|byte| byte.is_ascii_digit()) => {
                     self.declare_length(length)
                 }
-                _ => panic!("concord-testkit: content-length {value:?} is not a number"),
+                _ => panic!("concord-testkit: the value of `content-length` is not a number"),
             };
         }
         let value = match HeaderValue::from_str(value) {
             Ok(value) => value,
-            Err(_) => panic!("concord-testkit: {value:?} is not a header value"),
+            Err(_) => panic!("concord-testkit: the value of `{name}` is not valid in a header"),
         };
         self.spec.headers.append(name, value);
         self
@@ -482,31 +800,34 @@ impl Answer<'_> {
 /// statement.
 pub struct Failure<'a> {
     script: &'a Script,
+    place: Place,
     read: Option<Duration>,
     after: Duration,
-    error: Option<TransportError>,
+    cause: Cause,
 }
 
 impl std::fmt::Debug for Failure<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Failure")
-            .field("after", &self.after)
-            .field("error", &self.error)
-            .finish()
+        let mut text = f.debug_struct("Failure");
+        text.field("after", &self.after);
+        if let Cause::Once(error) = &self.cause {
+            text.field("error", error);
+        }
+        text.finish()
     }
 }
 
 impl Drop for Failure<'_> {
     fn drop(&mut self) {
-        if let Some(error) = self.error.take() {
-            self.script.push(
-                self.read,
-                Outcome::Fail {
-                    after: self.after,
-                    error,
-                },
-            );
-        }
+        let cause = std::mem::replace(&mut self.cause, Cause::Once(None));
+        self.script.push(
+            &mut self.place,
+            self.read,
+            Outcome::Fail {
+                after: self.after,
+                cause,
+            },
+        );
     }
 }
 
@@ -535,6 +856,7 @@ impl Failure<'_> {
 /// the script when dropped, at the end of the statement.
 pub struct Never<'a> {
     script: &'a Script,
+    place: Place,
     read: Option<Duration>,
 }
 
@@ -546,7 +868,7 @@ impl std::fmt::Debug for Never<'_> {
 
 impl Drop for Never<'_> {
     fn drop(&mut self) {
-        self.script.push(self.read, Outcome::Never);
+        self.script.push(&mut self.place, self.read, Outcome::Never);
     }
 }
 
@@ -566,13 +888,18 @@ impl Never<'_> {
 
 /// A request as a [`Script`] received it.
 ///
-/// `Debug` prints the URL as its text.
+/// `Debug` prints the URL as its text, without the values that usually carry credentials: those
+/// of headers and query parameters with names such as `authorization`, `cookie`, `x-api-key`
+/// or `access_token`, of headers marked sensitive, and the user information of the URL. Of a
+/// body it prints the size. [`Request::full_debug`] prints everything.
 #[derive(Clone)]
 pub struct Request {
     method: Method,
     url: reqwest::Url,
     headers: HeaderMap,
     body: Option<Bytes>,
+    /// The body is a stream: `body` is `None` although there is one.
+    streamed: bool,
     upload: Upload,
     info: TryInfo,
     at: Instant,
@@ -580,11 +907,22 @@ pub struct Request {
 
 impl std::fmt::Debug for Request {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let headers = self.headers.iter().map(|(name, value)| {
+            let shown = if value.is_sensitive() {
+                redact::HIDDEN.as_bytes()
+            } else {
+                value.as_bytes()
+            };
+            (name.as_str(), shown)
+        });
         f.debug_struct("Request")
             .field("method", &self.method)
-            .field("url", &self.url.as_str())
-            .field("headers", &self.headers)
-            .field("body", &self.body)
+            .field("url", &shown_url(&self.url))
+            .field("headers", &redact::fields(headers))
+            .field(
+                "body",
+                &self.body.as_ref().map(|body| redact::Size(body.len())),
+            )
             .field("upload", &self.upload)
             .field("info", &self.info)
             .field("at", &self.at)
@@ -592,7 +930,85 @@ impl std::fmt::Debug for Request {
     }
 }
 
+/// A URL as reports and `Debug` show it.
+fn shown_url(url: &reqwest::Url) -> String {
+    if url.username().is_empty() && url.password().is_none() {
+        return redact::target(url.as_str());
+    }
+    let mut url = url.clone();
+    // Neither fails on a URL that has user information.
+    let _ = url.set_username("");
+    let _ = url.set_password(None);
+    redact::target(url.as_str())
+}
+
+/// Everything that a [`Request`] recorded, credentials included ([`Request::full_debug`]).
+struct Full<'a>(&'a Request);
+
+impl std::fmt::Debug for Full<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let request = self.0;
+        // As bytes: a `HeaderValue` that is marked sensitive prints no value.
+        let headers: Vec<_> = request
+            .headers
+            .iter()
+            .map(|(name, value)| (name.as_str(), Bytes::copy_from_slice(value.as_bytes())))
+            .collect();
+        f.debug_struct("Request")
+            .field("method", &request.method)
+            .field("url", &request.url.as_str())
+            .field("headers", &headers)
+            .field("body", &request.body)
+            .field("uploaded", &Bytes::copy_from_slice(request.upload.bytes()))
+            .field("upload", &request.upload)
+            .field("info", &request.info)
+            .field("at", &request.at)
+            .finish()
+    }
+}
+
 impl Request {
+    fn seen(&self) -> Seen<'_> {
+        let url = self.url.as_str();
+        // The path and query as they go on the wire: after the authority, before the fragment.
+        let target = url
+            .split_once("://")
+            .and_then(|(_, rest)| rest.find('/').and_then(|at| rest.get(at..)))
+            .unwrap_or(url);
+        Seen {
+            method: self.method.as_str(),
+            target: target.split_once('#').map_or(target, |(target, _)| target),
+            headers: self
+                .headers
+                .iter()
+                .map(|(name, value)| (name.as_str(), value.as_bytes()))
+                .collect(),
+            body: match (&self.body, self.streamed) {
+                (Some(body), _) => Some(body),
+                (None, false) => Some(b""),
+                (None, true) => None,
+            },
+        }
+    }
+
+    /// Prints everything that was recorded, **credentials included**: the values of all
+    /// headers, the whole URL and the body. Use it while you look for a mistake, with made-up
+    /// credentials, and keep it out of a test that runs elsewhere.
+    ///
+    /// ```no_run
+    /// # let script = concord_testkit::Script::new();
+    /// println!("{:#?}", script.requests()[0].full_debug());
+    /// ```
+    pub fn full_debug(&self) -> impl std::fmt::Debug + '_ {
+        Full(self)
+    }
+
+    /// Reads the body as JSON: the one in memory, or else what was read of a stream
+    /// ([`Request::upload`]).
+    pub fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, serde_json::Error> {
+        serde_json::from_slice(self.body().unwrap_or(self.upload.bytes()))
+    }
+
     /// Borrows the HTTP method recorded when the request reached the transport.
     pub fn method(&self) -> &Method {
         &self.method
@@ -657,12 +1073,22 @@ impl Request {
     }
 }
 
-/// What a [`Script`] read of the body of a request.
-#[derive(Clone, Debug, Default)]
+/// What a [`Script`] read of the body of a request. `Debug` prints how much, not the bytes.
+#[derive(Clone, Default)]
 pub struct Upload {
     bytes: Vec<u8>,
     pieces: usize,
     state: UploadState,
+}
+
+impl std::fmt::Debug for Upload {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Upload")
+            .field("bytes", &redact::Size(self.bytes.len()))
+            .field("pieces", &self.pieces)
+            .field("state", &self.state)
+            .finish()
+    }
 }
 
 impl Upload {

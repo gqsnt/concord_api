@@ -1,11 +1,11 @@
 //! In-flight limits under virtual time.
 #![cfg(feature = "limit")]
 
-use concord::error::Class;
-use concord::http::StatusCode;
-use concord::reqwest::{Method, Request};
-use concord::transport::{TransportError, TryInfo};
-use concord::{Middleware, Next};
+use concord_api::error::Class;
+use concord_api::http::StatusCode;
+use concord_api::reqwest::{Method, Request};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{Middleware, Next};
 use concord_extras::limit::Limit;
 use concord_testkit::Script;
 use std::{error::Error, time::Duration};

@@ -4,11 +4,11 @@
 mod common;
 
 use common::engine::{secs, success};
-use concord::error::Kind;
-use concord::read::{
+use concord_api::error::Kind;
+use concord_api::read::{
     JsonLine, JsonLines, RecordError, RecordFail, RecordStream, Sse, SseEvent, Step,
 };
-use concord::Retry;
+use concord_api::Retry;
 use concord_testkit::Script;
 use futures_core::Stream;
 use serde::Deserialize;
@@ -84,10 +84,10 @@ fn line(line: JsonLine) -> Result<Step<u32>, RecordFail<Problem>> {
     wire(line.json()?)
 }
 
-concord::api! {
+concord_api::api! {
     client Feed {
         base "https://feed.example.test";
-        problem Problem read concord::Json;
+        problem Problem read concord_api::Json;
 
         GET sse_body() -> RecordStream<u32, feed::Error> { path "s"; read Sse::new(4096).try_map(sse).until_end_of_body(); }
         GET sse_last() -> RecordStream<u32, feed::Error> { path "s"; read Sse::new(4096).try_map(sse).until_last_record(); }
@@ -161,7 +161,7 @@ fn feed(script: &Script) -> Feed {
 
 /// A client whose calls share one place in flight.
 fn limited(script: &Script) -> Feed {
-    feed(script).with_middleware(concord::limit::Limit::new().max_in_flight(1))
+    feed(script).with_middleware(concord_api::limit::Limit::new().max_in_flight(1))
 }
 
 /// The next answer of the script: `200` with `x-trace: t1`, in these pieces.
@@ -945,8 +945,8 @@ async fn a_body_one_byte_short_of_its_length_is_the_cores_transport_error() {
         // reader can see that the body ended one byte short.
         let body = reader.records(&[ITEM_1, ITEM_2]);
         let length = (body.len() + 1).to_string();
-        let short = concord::fake(move |_| {
-            Ok(concord::reply_with(
+        let short = concord_api::fake(move |_| {
+            Ok(concord_api::reply_with(
                 200,
                 &[("content-length", length.as_str()), ("x-trace", "t1")],
                 body.clone(),
@@ -1171,28 +1171,28 @@ async fn event_blocks_that_dispatch_nothing_count_in_the_position() {
 // A reader of the author's own ---------------------------------------------------------------
 
 /// The body of a response, handed to the author's own framer as records.
-pub struct OwnRecords(concord::read::RecordBody<Problem>);
+pub struct OwnRecords(concord_api::read::RecordBody<Problem>);
 
-impl concord::error::CarriesProblem for OwnRecords {
+impl concord_api::error::CarriesProblem for OwnRecords {
     type Problem = Problem;
 }
 
 /// A reader of the author's own, which frames nothing: the test makes the errors itself.
 pub struct OwnReader;
 
-impl concord::Reader<OwnRecords> for OwnReader {
+impl concord_api::Reader<OwnRecords> for OwnReader {
     async fn read(
         &self,
-        body: concord::read::Incoming,
-    ) -> Result<OwnRecords, concord::read::ReadError> {
+        body: concord_api::read::Incoming,
+    ) -> Result<OwnRecords, concord_api::read::ReadError> {
         Ok(OwnRecords(body.stream().into_records()))
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Own {
         base "https://own.example.test";
-        problem Problem read concord::Json;
+        problem Problem read concord_api::Json;
 
         GET records() -> OwnRecords { path "o"; read OwnReader; }
     }
@@ -1200,7 +1200,7 @@ concord::api! {
 
 #[tokio::test(start_paused = true)]
 async fn a_reader_of_the_authors_own_keeps_a_place_only_for_a_record_that_does_not_decode() {
-    use concord::read::RecordFault;
+    use concord_api::read::RecordFault;
     let cases = [
         (
             RecordFault::too_large(),

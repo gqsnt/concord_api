@@ -2,9 +2,11 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use concord::error::Kind;
-use concord::page::{by_offset_total, Call, InputId, IntoItems, Pager, Paging, Slot};
-use concord::{by_cursor, by_link, by_next_url, by_offset, by_offset_limit, by_page, Answer, Fail};
+use concord_api::error::Kind;
+use concord_api::page::{by_offset_total, Call, InputId, IntoItems, Pager, Paging, Slot};
+use concord_api::{
+    by_cursor, by_link, by_next_url, by_offset, by_offset_limit, by_page, Answer, Fail,
+};
 use concord_testkit::Script;
 use proptest::{
     prelude::*,
@@ -428,7 +430,7 @@ fn assemble(base: Move, rules: &[Rule]) -> Paging<Request> {
         ),
         Move::Reject => Paging::from_fn(
             |_: Request, _: &Answer<Sheet>| -> Result<Option<Request>, Fail<()>> {
-                Err(concord::mismatch("the page is incomplete"))
+                Err(concord_api::mismatch("the page is incomplete"))
             },
         ),
     };
@@ -469,13 +471,13 @@ type Decide = dyn FnMut(&Answer<Sheet>) -> Result<Option<Request>, Fail<()>> + S
 #[derive(Clone)]
 struct Job(Arc<Mutex<Box<Decide>>>);
 
-concord::api! {
+concord_api::api! {
     client Store {
         base "https://store.test";
         GET scan(job: Job, start?: i16, count?: i16, gate?: i16, wide?: u64, edits?: String) -> Sheet {
             path "scan";
             query { start; count; gate; wide; edits; }
-            read concord::Json;
+            read concord_api::Json;
             paginate move |call, answer| {
                 let next = (job.get(&call).unwrap().0.lock().unwrap())(answer)?;
                 Ok(next.map(|next| {

@@ -1,8 +1,8 @@
-error[E0277]: expected `Fn(probe::Call<List>, &Answer<Page>)` signature, found `Paging<probe::Call<List>>`
+error[E0277]: expected `Fn(probe::Call<List, concord_api::call::Paged>, &Answer<Page>)` signature, found `Paging<probe::Call<List, concord_api::call::Paged>>`
   --> tests/ui/rustc/paginate/ascribed_shipped.rs:35:129
    |
-35 | ...Answer<Page>)->Option<C> + Send> = Box::new(concord::by_cursor(after, tok)); p }; }
-   |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Fn(probe::Call<List>, &Answer<Page>)` signature, found `Paging<probe::Call<List>>`
+35 | ...swer<Page>)->Option<C> + Send> = Box::new(concord_api::by_cursor(after, tok)); p }; }
+   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Fn(probe::Call<List, concord_api::call::Paged>, &Answer<Page>)` signature, found `Paging<probe::Call<List, concord_api::call::Paged>>`
    |
-   = help: the trait `for<'a> Fn(probe::Call<List>, &'a Answer<Page>)` is not implemented for `Paging<probe::Call<List>>`
-   = note: required for the cast from `Box<Paging<probe::Call<List>>>` to `Box<dyn for<'a> Fn(probe::Call<List>, &'a Answer<Page>) -> std::option::Option<probe::Call<List>> + Send>`
+   = help: the trait `for<'a> Fn(probe::Call<List, concord_api::call::Paged>, &'a Answer<Page>)` is not implemented for `Paging<probe::Call<List, concord_api::call::Paged>>`
+   = note: required for the cast from `Box<Paging<probe::Call<List, concord_api::call::Paged>>>` to `Box<dyn for<'a> Fn(probe::Call<List, concord_api::call::Paged>, &'a Answer<Page>) -> std::option::Option<probe::Call<List, concord_api::call::Paged>> + Send>`

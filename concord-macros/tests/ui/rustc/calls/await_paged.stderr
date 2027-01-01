@@ -1,26 +1,23 @@
-error[E0277]: `api::Call<List>` is not a future
+error[E0277]: a paged call cannot be awaited directly
   --> tests/ui/rustc/calls/await_paged.rs:16:31
    |
 16 |     let _ = Api::new().list().await;
-   |                               ^^^^^ `api::Call<List>` is not a future
+   |                               ^^^^^ this endpoint declares `paginate`
    |
-help: the trait `IntoFuture` is not implemented for `api::Call<List>`
+   = help: the trait `concord_api::call::AwaitWithoutPaginate` is not implemented for `concord_api::call::Paged`
+   = note: use `.send().await` for one page, or `.pages()` for all pages
+help: the trait `IntoFuture` is implemented for `api::Call<E, concord_api::call::NoPaginate>`
   --> tests/ui/rustc/calls/await_paged.rs:4:16
    |
  4 |     pub client Api {
    |                ^^^
-   = note: api::Call<List> must be a future or must implement `IntoFuture` to be awaited
-help: the trait `IntoFuture` is conditionally implemented for `api::Call<E>`
-  --> tests/ui/rustc/calls/await_paged.rs:3:1
+   = note: required for `concord_api::call::Paged` to implement `concord_api::call::DirectAwait`
+note: required for `api::Call<List, concord_api::call::Paged>` to implement `Future`
+  --> tests/ui/rustc/calls/await_paged.rs:4:16
    |
- 3 | / concord::api! {
- 4 | |     pub client Api {
- 5 | |         base "https://calls.test/";
- 6 | |         POST create();
-...  |
-14 | | }
-   | |_^ unsatisfied requirement introduced here: `<List as Endpoint>::Paging: concord::call::AwaitWithoutPaginate`
-   = note: this error originates in the macro `concord::api` (in Nightly builds, run with -Z macro-backtrace for more info)
+ 4 |     pub client Api {
+   |                ^^^
+   = note: required for `api::Call<List, concord_api::call::Paged>` to implement `IntoFuture`
 help: remove the `.await`
    |
 16 -     let _ = Api::new().list().await;

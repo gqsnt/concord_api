@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     pub client Github(user_agent: String, quota: QuotaLog, token?: Secret) {
         base "https://api.github.com";
         headers {
@@ -168,7 +168,7 @@ concord::api! {
                 /// Files, including symlinks resolved to files; bytes need not be UTF-8.
                 GET raw(..at_ref) -> Bytes {
                     headers { override "accept" = "application/vnd.github.raw+json"; }
-                    read Binary.limit(100 * concord::MIB);
+                    read Binary.limit(100 * concord_api::MIB);
                 }
                 /// content is base64; sha is required when replacing an existing file.
                 PUT create_or_update(change: PutContent) -> ContentWrite {
@@ -191,7 +191,7 @@ concord::api! {
                     GET assets(..page) -> Vec<Asset> { path "assets"; }
                     /// Body carries its media type; size also permits a known-length stream.
                     POST asset(
-                        name: String, file: concord::Body, size: u64, label?: String
+                        name: String, file: concord_api::Body, size: u64, label?: String
                     ) -> Asset {
                         base "https://uploads.github.com";
                         path "assets";

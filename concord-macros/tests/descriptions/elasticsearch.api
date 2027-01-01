@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     pub client Elasticsearch(url: Base, bulk_url: Base, authorization: Secret) {
         base url;
         headers { "authorization" = authorization; }

@@ -2,8 +2,8 @@
 //!
 //! `cargo run -p examples --example uploads` (no network)
 
-use concord::transport::TransportError;
-use concord::{Body, Json, Retry, Secret};
+use concord_api::transport::TransportError;
+use concord_api::{Body, Json, Retry, Secret};
 use concord_testkit::Script;
 use serde::Deserialize;
 use std::{io, path::PathBuf};
@@ -14,10 +14,13 @@ struct Asset {
     browser_download_url: String,
 }
 
-concord::api! {
+concord_api::api! {
     client Github(token: Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {token}"; }
+        headers {
+            "user-agent" = "concord-example";
+            "authorization" = "Bearer {token}";
+        }
         read Json;
 
         /// GitHub takes the files of a release on a host of its own.

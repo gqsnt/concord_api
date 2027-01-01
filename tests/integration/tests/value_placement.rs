@@ -5,9 +5,9 @@
 mod common;
 
 use common::*;
-use concord::__private::{AdaptValue as _, Draft, Piece, Value, ValueRef};
-use concord::body::Entries;
-use concord::Secret;
+use concord_api::__private::{AdaptValue as _, Draft, Piece, Value, ValueRef};
+use concord_api::body::Entries;
+use concord_api::Secret;
 use serde::Serialize;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -70,7 +70,7 @@ fn check(built: Built, want: &Want, column: &Column) -> Result<(), String> {
             Ok(())
         }
         (Want::Shape, Err((kind, text))) => {
-            if kind != concord::error::Kind::Build {
+            if kind != concord_api::error::Kind::Build {
                 return Err(format!("a {kind:?} error, not a Build error"));
             }
             let expected = cannot_be_written(column.name, column.place, ENDPOINT);
@@ -79,7 +79,7 @@ fn check(built: Built, want: &Want, column: &Column) -> Result<(), String> {
                 .ok_or(format!("the text is {text:?}, not {expected:?}"))
         }
         (Want::Text(expected), Err((kind, text))) => {
-            if kind != concord::error::Kind::Build {
+            if kind != concord_api::error::Kind::Build {
                 return Err(format!("a {kind:?} error, not a Build error"));
             }
             (text == *expected)
@@ -509,14 +509,14 @@ fn body_cell(
     form_want: FormWant,
 ) {
     cell(failures, name, "an entry of a body, through json", || {
-        let body = concord::json(entries).map_err(|error| format!("json refused: {error}"))?;
+        let body = concord_api::json(entries).map_err(|error| format!("json refused: {error}"))?;
         let actual = String::from_utf8_lossy(body.as_bytes().unwrap_or_default()).into_owned();
         (actual == json_want)
             .then_some(())
             .ok_or(format!("json wrote {actual}, not {json_want}"))
     });
     cell(failures, name, "an entry of a body, through form", || {
-        let written = concord::form(entries);
+        let written = concord_api::form(entries);
         match (form_want, written) {
             (FormWant::Pairs(expected), Ok(body)) => {
                 let actual =

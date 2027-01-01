@@ -1,6 +1,6 @@
 // A client, a handle and a call are `Unpin` even when every input they hold is not,
 // and so are the values a call returns: an input added later never takes `Unpin` away.
-use concord::{by_offset, Json};
+use concord_api::{by_offset, Json};
 use std::marker::PhantomPinned;
 
 #[derive(Clone)]
@@ -24,7 +24,7 @@ fn maybe(sticky: &Option<Sticky>) -> Option<u32> {
     sticky.as_ref().map(mark)
 }
 
-concord::api! {
+concord_api::api! {
     pub client Sample(held: Sticky, spare?: Sticky) {
         base "https://example.invalid";
         read Json;

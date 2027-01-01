@@ -8,10 +8,10 @@ mod types;
 pub use support::*;
 pub use types::*;
 
-use concord::bytes::Bytes;
-use concord::{by_link, form, json, Binary, Body, Json, Secret};
+use concord_api::bytes::Bytes;
+use concord_api::{by_link, form, json, Binary, Body, Json, Secret};
 
-concord::api! {
+concord_api::api! {
     /// The GitHub REST API: users, repositories, issues, pull requests, contents, releases, search.
     pub client Github(user_agent: String, quota: QuotaLog, token?: Secret) {
         base "https://api.github.com";
@@ -181,7 +181,7 @@ concord::api! {
                 /// The bytes of a file, as they are: not always UTF-8.
                 GET raw(..at_ref) -> Bytes {
                     headers { override "accept" = "application/vnd.github.raw+json"; }
-                    read Binary.limit(100 * concord::MIB);
+                    read Binary.limit(100 * concord_api::MIB);
                 }
                 /// `content` is base64; `sha` is required to replace a file that exists.
                 PUT create_or_update(change: PutContent) -> ContentWrite {
@@ -236,7 +236,7 @@ concord::api! {
 
 use serde::Deserialize;
 
-concord::api! {
+concord_api::api! {
     /// GitHub's token endpoint, where a GitHub App renews the token of one of its users.
     pub client GithubLogin {
         base "https://github.com";

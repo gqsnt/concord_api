@@ -7,10 +7,10 @@ mod types;
 pub use support::*;
 pub use types::*;
 
-use concord::{by_cursor, form, json, Binary, Json, Secret};
+use concord_api::{by_cursor, form, json, Binary, Json, Secret};
 use std::time::Duration;
 
-concord::api! {
+concord_api::api! {
     /// The Slack Web API: conversations, messages, reactions, users, files and views.
     pub client Slack(token: Secret) {
         base "https://slack.com/api";
@@ -106,13 +106,13 @@ concord::api! {
     }
 }
 
-use concord::Body;
+use concord_api::Body;
 
-concord::api! {
+concord_api::api! {
     /// The host that receives the bytes of an upload, at the `upload_url` that Slack returns.
     pub client SlackUploads {
         base "https://files.slack.com";        // `upload_url` is `https://files.slack.com/upload/v1/…`
-        /// The middle step of an upload. Call it with `concord::transfer::at`.
+        /// The middle step of an upload. Call it with `concord_api::transfer::at`.
         POST upload(bytes: Body) { body bytes; }
     }
 }

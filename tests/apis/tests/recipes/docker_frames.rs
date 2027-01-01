@@ -1,4 +1,4 @@
-use concord::{bytes::Bytes, ByteStream};
+use concord_api::{bytes::Bytes, ByteStream};
 use futures_util::TryStreamExt;
 use std::io;
 use tokio_util::{
@@ -6,13 +6,13 @@ use tokio_util::{
     io::StreamReader,
 };
 
-concord::api! {
-    pub client Docker(origin: concord::Base) {
+concord_api::api! {
+    pub client Docker(origin: concord_api::Base) {
         base origin;
-        GET logs(container: String) -> concord::ByteStream {
+        GET logs(container: String) -> concord_api::ByteStream {
             path "containers/{container}/logs";
             query { "stdout" = true; "stderr" = true; "follow" = true; }
-            read concord::read::Stream;
+            read concord_api::read::Stream;
         }
     }
 }
@@ -26,7 +26,7 @@ pub fn docker_frames(
         .length_field_type::<u32>()
         .length_adjustment(8)
         .num_skip(0)
-        .max_frame_length(64 * concord::KIB)
+        .max_frame_length(64 * concord_api::KIB)
         .new_codec();
     FramedRead::new(StreamReader::new(body), codec)
 }

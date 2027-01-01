@@ -7,11 +7,11 @@
 use crate::server::{Server, Wire};
 use axum::routing::get;
 use axum::Router;
-use concord::bytes::Bytes;
-use concord::Binary;
+use concord_api::bytes::Bytes;
+use concord_api::Binary;
 use tower_http::compression::CompressionLayer;
 
-concord::api! {
+concord_api::api! {
     client Packed {
         base "http://packed.test";
         read Binary;
@@ -69,7 +69,7 @@ async fn decoding_on(wire: Wire) {
 
     // The limit counts the decoded bytes: 64 KiB is over 1 KiB, however few bytes came.
     let error = packed.bounded().await.unwrap_err();
-    assert_eq!(error.kind(), concord::error::Kind::Mismatch);
+    assert_eq!(error.kind(), concord_api::error::Kind::Mismatch);
     assert_eq!(error.status().map(|status| status.as_u16()), Some(200));
 }
 

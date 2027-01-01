@@ -28,6 +28,7 @@ pub(crate) enum BuildFailure {
     Base,
     ReplacementBase,
     NextUrl,
+    UserInformation,
     TransferUrl,
     Host(&'static str),
     Path(&'static str),
@@ -63,6 +64,9 @@ pub(crate) enum MismatchFailure {
     },
     NoArm,
     NextPage,
+    // The pager asked for a request that an earlier page, not the last one, already made.
+    PageCycle,
+    TooManyPages(u32),
     Arm,
     // What an arm or a pager decoded itself (`Fail::from_read`): said of the decoder's input,
     // never of the body, which Concord does not verify the input to be.
@@ -95,7 +99,9 @@ pub(crate) enum RecordFaultKind {
 pub(crate) enum Clock {
     Idle,
     DescriptionIdle,
+    Attempt,
     Total,
+    Pages,
 }
 
 #[derive(Clone, Copy)]
@@ -103,6 +109,7 @@ enum Connection {
     Refused,
     Reset,
     Dns,
+    Lost,
     Other,
 }
 
@@ -125,6 +132,9 @@ impl Note {
                 BuildFailure::UrlLength => f.write_str("the URL is too long to be sent"),
                 BuildFailure::NextUrl => {
                     f.write_str("the URL passed to at_url could not be parsed")
+                }
+                BuildFailure::UserInformation => {
+                    f.write_str("the URL passed to at_url holds a user name or a password")
                 }
                 BuildFailure::TransferUrl => f.write_str("the transfer URL could not be used"),
                 BuildFailure::Base => f.write_str("the base is not a usable URL"),
@@ -178,9 +188,16 @@ impl Note {
                 Connection::Refused => "connection refused",
                 Connection::Reset => "connection failed",
                 Connection::Dns => "the host name could not be resolved",
+                Connection::Lost => "connection lost before a response",
                 Connection::Other => "no connection",
             }),
-            Self::Transport(Class::Timeout, _) => f.write_str("the transport reported a timeout"),
+            Self::Transport(Class::Timeout, _) => {
+                f.write_str("the transport reported a timeout")?;
+                if let Some(status) = status {
+                    write!(f, " after status {}", status.as_u16())?;
+                }
+                Ok(())
+            }
             Self::Transport(Class::Body, _) => {
                 if let Some(status) = status {
                     write!(
@@ -216,7 +233,9 @@ impl Note {
                         f.write_str("no body data for ")?;
                     }
                     Clock::Idle | Clock::DescriptionIdle => f.write_str("no response for ")?,
+                    Clock::Attempt => f.write_str("the attempt took longer than ")?,
                     Clock::Total => f.write_str("the call took longer than ")?,
+                    Clock::Pages => f.write_str("the pages took longer than ")?,
                 }
                 seconds(f, *duration)?;
                 f.write_str(" s")?;
@@ -228,7 +247,9 @@ impl Note {
                 f.write_str(match clock {
                     Clock::Idle => " (with_idle_timeout changes it)",
                     Clock::DescriptionIdle => " (with_idle_timeout on the call changes it)",
+                    Clock::Attempt => " (with_attempt_timeout)",
                     Clock::Total => " (with_timeout)",
+                    Clock::Pages => " (with_total_timeout)",
                 })
             }
             Self::Refused => Ok(()),
@@ -264,6 +285,12 @@ impl Note {
                 }
                 MismatchFailure::NoArm => f.write_str("no arm matches this status"),
                 MismatchFailure::NextPage => f.write_str("the next page cannot be requested"),
+                MismatchFailure::PageCycle => {
+                    f.write_str("the next page is one that was already requested")
+                }
+                MismatchFailure::TooManyPages(max) => {
+                    write!(f, "the list goes on after {max} pages (with_max_pages)")
+                }
                 MismatchFailure::Arm => f.write_str("the status arm rejected the response"),
                 MismatchFailure::InputContentType => {
                     f.write_str("the decoder rejected the content type of its input")
@@ -372,6 +399,10 @@ struct Inner<E> {
     decoder_input: bool,
     // No byte of the call's request was written: see `request_not_sent`.
     not_sent: bool,
+    // The status of the last earlier attempt that had one, when this one has none.
+    previous_status: Option<http::StatusCode>,
+    // Why the body of a refusal is not the API's own problem.
+    problem_error: Option<Source>,
 }
 
 /// The kind of an error: what went wrong, in four cases.
@@ -437,6 +468,8 @@ impl<E> Error<E> {
                 from_byte_stream: false,
                 decoder_input: false,
                 not_sent: false,
+                previous_status: None,
+                problem_error: None,
             }),
         }
     }
@@ -507,6 +540,7 @@ impl<E> Error<E> {
                 crate::answer::BodyTimeout::IdleFromDescription(duration) => {
                     (Clock::DescriptionIdle, duration)
                 }
+                crate::answer::BodyTimeout::Attempt(duration) => (Clock::Attempt, duration),
                 crate::answer::BodyTimeout::Total(duration) => (Clock::Total, duration),
             };
             return Self::clock(endpoint, tries, clock, duration);
@@ -515,11 +549,15 @@ impl<E> Error<E> {
         let connection_kind = failure.connection_kind();
         let request_failure = failure.request_failure();
         let not_sent = failure.states_not_sent();
+        let lost = failure.lost();
         let (class, source) = failure.into_parts();
         let connection = match connection_kind {
             Some(std::io::ErrorKind::ConnectionRefused) => Connection::Refused,
             Some(_) => Connection::Reset,
-            None => connection(source.as_deref().map(|source| source as _)),
+            None => match connection(source.as_deref().map(|source| source as _)) {
+                Connection::Other if lost => Connection::Lost,
+                connection => connection,
+            },
         };
         let mut error = Self::new(
             Kind::Transport,
@@ -546,8 +584,8 @@ impl<E> Error<E> {
     }
 
     /// A failure while reading a wanted body, retaining the answer's head.
-    /// the known head makes this Body regardless of the source's I/O kind.
-    /// Concord's own body clocks use `clock` instead.
+    /// the known head makes this Body regardless of the source's I/O kind, except a timeout
+    /// that the transport reports. Concord's own body clocks use `clock` instead.
     pub(crate) fn transport_after_head(
         endpoint: &'static str,
         tries: u32,
@@ -555,16 +593,42 @@ impl<E> Error<E> {
         headers: Headers,
         failure: TransportError,
     ) -> Self {
-        let (_, source) = failure.into_parts();
+        let (class, source) = failure.into_parts();
+        let class = match class {
+            Class::Timeout => Class::Timeout,
+            _ => Class::Body,
+        };
         let mut error = Self::new(
             Kind::Transport,
             endpoint,
             tries,
-            Note::Transport(Class::Body, Connection::Other),
+            Note::Transport(class, Connection::Other),
         )
         .with_response(status, headers);
         error.inner.source = source;
         error
+    }
+
+    /// Keep the status of an earlier attempt, for an error that has none of its own.
+    pub(crate) fn with_previous_status(mut self, status: Option<http::StatusCode>) -> Self {
+        if self.inner.status.is_none() {
+            self.inner.previous_status = status;
+        }
+        self
+    }
+
+    /// Why the problem reader rejected the body of this refusal: a value-free cause, and the
+    /// decoder's own message for `details`.
+    pub(crate) fn with_problem_error(
+        mut self,
+        failure: MismatchFailure,
+        details: Option<String>,
+    ) -> Self {
+        self.inner.problem_error = Some(Box::new(ReaderCause(Note::Mismatch(failure))));
+        match details {
+            Some(details) => self.with_reader_details(details),
+            None => self,
+        }
     }
 
     /// One of Concord's own clocks expired, rather than a transport-reported timeout.
@@ -687,6 +751,14 @@ impl<E> Error<E> {
         self.inner.status
     }
 
+    /// Returns the status of the last earlier attempt that received a response, when the
+    /// attempt that ended the call received none: a `503`, then a timeout.
+    ///
+    /// `None` when [`status`](Error::status) is present, and when no attempt had a response.
+    pub fn previous_status(&self) -> Option<http::StatusCode> {
+        self.inner.previous_status
+    }
+
     /// Returns whether the response had this status: `e.is_status(404)`.
     pub fn is_status(&self, status: u16) -> bool {
         self.status().is_some_and(|s| s == status)
@@ -740,6 +812,16 @@ impl<E> Error<E> {
         self.inner.problem.as_ref()
     }
 
+    /// Returns why [`problem`](Error::problem) is absent, when the whole body of a refusal
+    /// arrived and the client's problem reader rejected it: the page of a proxy instead of the
+    /// API's own problem, for example, or a problem type that does not fit the API.
+    ///
+    /// Its text names a place in your type at most, never a value of the body. The decoder's
+    /// own message is in [`details`](Error::details).
+    pub fn problem_error(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.inner.problem_error.as_deref().map(|error| error as _)
+    }
+
     /// Takes the API's own problem out of the error, or returns the error unchanged if it holds none.
     pub fn into_problem(mut self) -> Result<E, Error<E>> {
         match self.inner.problem.take() {
@@ -776,6 +858,8 @@ impl<E> Error<E> {
             from_byte_stream,
             decoder_input,
             not_sent,
+            previous_status,
+            problem_error,
         } = *self.inner;
         Error {
             inner: Box::new(Inner {
@@ -795,6 +879,8 @@ impl<E> Error<E> {
                 from_byte_stream,
                 decoder_input,
                 not_sent,
+                previous_status,
+                problem_error,
             }),
         }
     }
@@ -850,10 +936,14 @@ impl<E> Error<E> {
     /// page may have written anything. A failure states it when:
     ///
     /// - the request was [`Blocked`](Class::Blocked) before it was sent;
+    /// - [`Http`](crate::Http), the default transport, could not make a connection for it: the
+    ///   host name did not resolve, the connection was refused, the TLS handshake failed or the
+    ///   connect timeout expired;
     /// - your own transport or middleware stated it with
     ///   [`TransportError::not_sent`](crate::transport::TransportError::not_sent).
     ///
-    /// Errors returned by [`Http`](crate::Http) or a `reqwest::Client` leave delivery unknown.
+    /// Every other error of [`Http`](crate::Http), and every error of a `reqwest::Client`,
+    /// leaves delivery unknown.
     /// A timeout of the call or response, a send dropped before it returned, and a second
     /// send through the same chain after a response also make this `false`, whatever
     /// `TryInfo` a middleware passed with that send. So does a `TryInfo` that is still held
@@ -883,6 +973,13 @@ impl<E> Error<E> {
     /// you choose: the line of `{e}`, the reason, the headers, the problem or the start of the
     /// body, and at most 1 KiB of a reader’s decoder message, followed by a truncation marker if
     /// needed.
+    ///
+    /// The values of headers that carry credentials are hidden: `Set-Cookie`, `Cookie`,
+    /// `Authorization`, `Proxy-Authorization`, a value marked sensitive, and names that end in
+    /// words such as `-token`, `-secret`, `-signature` or `api-key`. So is the query of a
+    /// `Location`, where a signed URL keeps its signature. Read one on purpose with
+    /// [`headers`](Error::headers). The body is shown as it arrived: keep this text out of logs
+    /// when an API returns secrets in a body.
     pub fn details(&self) -> Details<'_, E>
     where
         E: fmt::Debug,
@@ -911,6 +1008,9 @@ impl<E> fmt::Display for Error<E> {
         write!(f, ", in {}", self.endpoint())?;
         if self.tries() > 1 {
             write!(f, ", after {} attempts", self.tries())?;
+        }
+        if let Some(status) = self.previous_status() {
+            write!(f, " (an earlier one got status {})", status.as_u16())?;
         }
         Ok(())
     }
@@ -954,6 +1054,46 @@ impl<E> fmt::Debug for Details<'_, E> {
     }
 }
 
+/// Whether the value of a header with this name is a credential, by its name alone.
+fn carries_a_credential(name: &http::HeaderName) -> bool {
+    use http::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE};
+    // Header names are lowercase.
+    [AUTHORIZATION, PROXY_AUTHORIZATION, COOKIE, SET_COOKIE].contains(name)
+        || matches!(
+            name.as_str(),
+            "set-cookie2" | "cookie2" | "token" | "secret"
+        )
+        || [
+            "-authorization",
+            "-token",
+            "-secret",
+            "-password",
+            "-signature",
+            "-credential",
+            "api-key",
+            "apikey",
+            "-access-key",
+            "-session-id",
+        ]
+        .iter()
+        .any(|end| name.as_str().ends_with(end))
+}
+
+/// The part of a `Location` before its query, when it has one: the query of a signed URL is a
+/// credential.
+fn without_query<'a>(
+    name: &http::HeaderName,
+    value: &'a http::HeaderValue,
+) -> Option<std::borrow::Cow<'a, str>> {
+    use http::header::{CONTENT_LOCATION, LOCATION};
+    if ![LOCATION, CONTENT_LOCATION].contains(name) {
+        return None;
+    }
+    let bytes = value.as_bytes();
+    let query = bytes.iter().position(|byte| *byte == b'?')?;
+    bytes.get(..query).map(String::from_utf8_lossy)
+}
+
 impl<E: fmt::Debug> fmt::Display for Details<'_, E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let error = self.error;
@@ -964,12 +1104,21 @@ impl<E: fmt::Debug> fmt::Display for Details<'_, E> {
         if let Some(headers) = error.headers() {
             f.write_str("\nheaders:")?;
             for (name, value) in headers.as_map() {
-                write!(
-                    f,
-                    "\n  {name}: {}",
-                    String::from_utf8_lossy(value.as_bytes())
-                )?;
+                if value.is_sensitive() || carries_a_credential(name) {
+                    write!(f, "\n  {name}: (hidden)")?;
+                } else if let Some(url) = without_query(name, value) {
+                    write!(f, "\n  {name}: {url}?(hidden)")?;
+                } else {
+                    write!(
+                        f,
+                        "\n  {name}: {}",
+                        String::from_utf8_lossy(value.as_bytes())
+                    )?;
+                }
             }
+        }
+        if let Some(cause) = error.problem_error() {
+            write!(f, "\nproblem: not read ({cause})")?;
         }
         if let Some(problem) = error.problem() {
             write!(f, "\nproblem: {problem:?}")?;
@@ -1019,7 +1168,7 @@ impl<E: Send + Sync + 'static> From<Error<E>> for std::io::Error {
 /// given, with the location of the fault.
 ///
 /// `Fail::from(problem)` in a pager becomes a Refused error with that problem;
-/// `concord::mismatch(…)` becomes a Mismatch. Both are returned by the `try_next()`
+/// `concord_api::mismatch(…)` becomes a Mismatch. Both are returned by the `try_next()`
 /// after the page that arrived.
 pub struct Fail<P> {
     cause: Cause<P>,
@@ -1065,7 +1214,7 @@ impl<P> Fail<P> {
     /// It is for bytes that a decoder was given, such as the body or a part of it, and not
     /// for a header. A header that is present and does not parse is a
     /// [`mismatch`] with a fixed reason,
-    /// `concord::mismatch("an x-amz-delete-marker header that is not true or false")`: the
+    /// `concord_api::mismatch("an x-amz-delete-marker header that is not true or false")`: the
     /// error then prints `the status arm rejected the response` (in a pager, `the next page
     /// cannot be requested`) and `reason()` returns that text. Given a `ReadError` made from
     /// empty bytes, this function prints `the decoder's input is empty` instead, and
@@ -1112,16 +1261,16 @@ impl<P> Fail<P> {
     /// write `.map_err(Fail::from_read)`.
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// use concord::read::{Place, ReadError};
-    /// use concord::Fail;
+    /// # use concord_core as concord_api;
+    /// use concord_api::read::{Place, ReadError};
+    /// use concord_api::Fail;
     ///
-    /// fn check(body: concord::bytes::Bytes) -> Result<u32, Fail<()>> {
+    /// fn check(body: concord_api::bytes::Bytes) -> Result<u32, Fail<()>> {
     ///     // a decoder of your own, which knows where the fault is
     ///     Err(ReadError::not_the_type(body).at(Place::root().field("count")))
     ///         .map_err(Fail::from_read)
     /// }
-    /// # assert!(check(concord::bytes::Bytes::from_static(b"{}")).is_err());
+    /// # assert!(check(concord_api::bytes::Bytes::from_static(b"{}")).is_err());
     /// ```
     pub fn from_read(error: crate::read::ReadError) -> Fail<P> {
         Fail {
@@ -1170,7 +1319,7 @@ impl<P> Fail<P> {
 ///
 /// The generated code checks the declared type of every endpoint: when it implements this
 /// trait, its `Problem` must be the problem type of the client that declares the endpoint, or
-/// the description does not compile. `concord::read::RecordStream<T, concord::Error<P>>`
+/// the description does not compile. `concord_api::read::RecordStream<T, concord_api::Error<P>>`
 /// implements it with `P`. A stream type of your own whose items fail with the client's error
 /// implements it too, and takes part in the same check.
 ///
@@ -1186,12 +1335,12 @@ impl<P> Fail<P> {
 /// check, or refuses a correct endpoint.
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::error::CarriesProblem;
+/// # use concord_core as concord_api;
+/// use concord_api::error::CarriesProblem;
 ///
-/// /// A stream of the author's own, whose items fail with `concord::Error<P>`.
+/// /// A stream of the author's own, whose items fail with `concord_api::Error<P>`.
 /// pub struct Changes<P> {
-///     error: Option<concord::Error<P>>,
+///     error: Option<concord_api::Error<P>>,
 /// }
 ///
 /// impl<P> CarriesProblem for Changes<P> {
@@ -1837,9 +1986,57 @@ mod tests {
     }
 
     #[test]
+    fn details_hide_the_values_of_credential_headers() {
+        let mut map = http::HeaderMap::new();
+        for name in [
+            "set-cookie",
+            "cookie",
+            "authorization",
+            "proxy-authorization",
+            "x-amz-security-token",
+            "x-api-key",
+            "x-webhook-secret",
+            "x-hub-signature",
+        ] {
+            map.append(name, "PRIVATE_SENTINEL".parse().unwrap());
+        }
+        map.append("set-cookie", "PRIVATE_SENTINEL".parse().unwrap());
+        for name in [
+            "content-type",
+            "anthropic-ratelimit-tokens-remaining",
+            "www-authenticate",
+            "location",
+        ] {
+            map.insert(name, "shown".parse().unwrap());
+        }
+        let error: Error =
+            Error::refused("tasks.get", 1, StatusCode::UNAUTHORIZED, map.into(), None);
+        let details = error.details().to_string();
+        assert!(!details.contains("PRIVATE_SENTINEL"), "{details}");
+        assert_eq!(details.matches(": (hidden)").count(), 9, "{details}");
+        assert_eq!(details.matches(": shown").count(), 4, "{details}");
+        // The accessor still gives the value, on purpose.
+        assert_eq!(
+            error.headers().unwrap().get("cookie"),
+            Some("PRIVATE_SENTINEL")
+        );
+    }
+
+    #[test]
     fn details_are_opt_in_and_include_values_and_source_chain() {
+        // This header is not a credential. `header_values` marks its value sensitive: hidden.
+        let mut plain = http::HeaderMap::new();
+        plain.insert("x-request-id", "PRIVATE_SENTINEL".parse().unwrap());
+        let hidden: Error = super::mismatch("PRIVATE_REASON").into_error(
+            "tasks.list",
+            1,
+            StatusCode::OK,
+            header_values(),
+            true,
+        );
+        assert!(!hidden.details().to_string().contains("PRIVATE_SENTINEL"));
         let error: Error = super::mismatch("PRIVATE_REASON")
-            .into_error("tasks.list", 1, StatusCode::OK, header_values(), true)
+            .into_error("tasks.list", 1, StatusCode::OK, plain.into(), true)
             .with_body(b"PRIVATE_BODY\xff", Kept::Interrupted)
             .with_reader_details("PRIVATE_DECODER".into());
         assert_eq!(format!("{:?}", error.details()), "Details { .. }");

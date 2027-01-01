@@ -1,13 +1,13 @@
-use concord::json;
+use concord_api::json;
 pub mod three {
     use super::*;
-    concord::api! {
+    concord_api::api! {
         pub client Three {
             base "https://t.example";
             POST go(milestone?: Option<u64>) { query { milestone; } body json { milestone; } }
         }
     }
-    fn show(r: concord::reqwest::Request) -> (String, String) {
+    fn show(r: concord_api::reqwest::Request) -> (String, String) {
         (r.url().query().unwrap_or("").to_string(), String::from_utf8(r.body().unwrap().as_bytes().unwrap().to_vec()).unwrap())
     }
     pub fn check() {

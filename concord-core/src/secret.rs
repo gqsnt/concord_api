@@ -18,8 +18,8 @@ use std::sync::Arc;
 /// A secret or an optional secret can be placed in a request; a list of secrets cannot.
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::Secret;
+/// # use concord_core as concord_api;
+/// use concord_api::Secret;
 ///
 /// let key = Secret::new("first-key");
 /// let held_by_a_client = key.clone();

@@ -16,7 +16,7 @@ mod rotating;
 #[tokio::test]
 async fn github_renews_a_users_token_and_saves_the_new_pair_first() {
     use apis::github::{Github, GithubLogin, QuotaLog};
-    use concord::auth::{CredentialStore, RotationError, Stored, TokenPair};
+    use concord_api::auth::{CredentialStore, RotationError, Stored, TokenPair};
     use rotating::{as_user, work_as_user, FileStore};
 
     let directory = std::env::temp_dir().join(format!("concord-github-{}", std::process::id()));
@@ -117,7 +117,7 @@ async fn github_renews_a_users_token_and_saves_the_new_pair_first() {
 #[tokio::test(start_paused = true)]
 async fn drive_uploads_metadata_and_content_in_one_related_body() {
     use apis::drive::{Drive, NewFile};
-    use concord::Body;
+    use concord_api::Body;
     let script = Script::new();
     script
         .answer(200)
@@ -164,11 +164,11 @@ async fn drive_uploads_metadata_and_content_in_one_related_body() {
 #[tokio::test(start_paused = true)]
 async fn elasticsearch_sends_the_bulk_lines_compressed_with_gzip() {
     use apis::elasticsearch::Elasticsearch;
-    use concord::Body;
+    use concord_api::Body;
     let script = Script::new();
     script.answer(204);
     let api = Elasticsearch::new(
-        "https://search.test".parse::<concord::Base>().unwrap(),
+        "https://search.test".parse::<concord_api::Base>().unwrap(),
         "PRIVATE_API_KEY",
     )
     .with_transport(script.clone());
@@ -189,7 +189,7 @@ async fn elasticsearch_sends_the_bulk_lines_compressed_with_gzip() {
         "{\"index\":{\"_id\":\"42\"}}\n{\"title\":\"Dune\"}\n",
         "application/x-ndjson",
     );
-    let compressed = concord::gzip(lines).unwrap();
+    let compressed = concord_api::gzip(lines).unwrap();
     assert_eq!(request.body().unwrap(), compressed.as_bytes().unwrap());
     assert_eq!(&request.body().unwrap()[..2], [0x1f, 0x8b]);
 }

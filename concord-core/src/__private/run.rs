@@ -13,17 +13,22 @@ const LONGEST_SLEEP: Duration = Duration::from_millis(68_719_476_734);
 use super::client::IdleSource;
 use super::{Core, Idempotent, Options};
 use crate::answer::{Answer, BodyClock, BodyTimeout, Headers, KnownKind, KnownOutcome};
-use crate::error::{Clock, Error, Kept, Kind, MismatchFailure};
-use crate::retry::{again, Decision, Outcome, Retry};
+use crate::error::{Class, Clock, Error, Kept, Kind, MismatchFailure};
+use crate::retry::{again_after, Decision, Outcome, Retry};
 use crate::transport::{Sends, TryInfo};
 
 /// The clocks of one call, shared by its tries, readers and handed-over stream.
 #[derive(Clone)]
 pub struct Run {
     endpoint: &'static str,
+    template: Option<&'static str>,
     total: Option<(Instant, Duration)>,
+    attempt: Option<Duration>,
+    // The end of the attempt that this value belongs to, when it comes before the call's.
+    attempt_end: Option<(Instant, Duration)>,
     idle: Duration,
     idle_source: IdleSource,
+    redirects: Option<u32>,
     known: Arc<Mutex<Option<Evidence>>>,
 }
 
@@ -48,6 +53,10 @@ impl Run {
     pub fn start<P>(core: &Core<P>, options: &Options<P>, endpoint: &'static str) -> Run {
         Run {
             endpoint,
+            template: None,
+            attempt: options.attempt_timeout(core),
+            attempt_end: None,
+            redirects: options.redirects(core),
             total: options
                 .timeout(core)
                 .and_then(|length| Instant::now().checked_add(length).map(|end| (end, length))),
@@ -55,6 +64,22 @@ impl Run {
             idle_source: options.idle_source(core),
             known: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// The path as the description writes it, with the names of its inputs.
+    #[must_use]
+    pub fn with_template(mut self, template: &'static str) -> Run {
+        self.template = Some(template);
+        self
+    }
+
+    pub(crate) fn template(&self) -> Option<&'static str> {
+        self.template
+    }
+
+    /// The most redirects that the chain follows; `None` leaves the choice to the transport.
+    pub(crate) fn redirects(&self) -> Option<u32> {
+        self.redirects
     }
 
     pub(super) fn finish_options<P>(&mut self, core: &Core<P>, options: &Options<P>) {
@@ -69,6 +94,26 @@ impl Run {
 
     pub(crate) fn expired(&self) -> bool {
         self.total.is_some_and(|(end, _)| Instant::now() >= end)
+    }
+
+    /// The clock that forbids another send of this attempt: the call's, or its own.
+    pub(crate) fn over(&self) -> Option<BodyTimeout> {
+        if self.expired() {
+            return Some(self.total_timeout());
+        }
+        self.attempt_end
+            .filter(|(end, _)| Instant::now() >= *end)
+            .map(|(_, length)| BodyTimeout::Attempt(length))
+    }
+
+    /// The same call, for an attempt that starts now.
+    fn at_attempt(&self) -> Run {
+        let mut run = self.clone();
+        run.attempt_end = self
+            .attempt
+            .and_then(|length| Instant::now().checked_add(length).map(|end| (end, length)))
+            .filter(|(end, _)| self.total.is_none_or(|(total, _)| *end < total));
+        run
     }
 
     pub(crate) fn total_timeout(&self) -> BodyTimeout {
@@ -108,7 +153,14 @@ impl Run {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 
-    fn timeout_error<P>(&self, n: u32) -> Error<P> {
+    fn total_ended(&self) -> Ended {
+        Ended {
+            clock: Clock::Total,
+            length: self.total.map(|(_, length)| length).unwrap_or_default(),
+        }
+    }
+
+    fn timeout_error<P>(&self, n: u32, ended: Ended) -> Error<P> {
         let known = self
             .known
             .lock()
@@ -129,46 +181,65 @@ impl Run {
             };
             return error.with_body(&known.body, known.kept);
         }
-        Error::clock(
-            self.endpoint,
-            n,
-            Clock::Total,
-            self.total.map(|(_, length)| length).unwrap_or_default(),
-        )
+        Error::clock(self.endpoint, n, ended.clock, ended.length)
+    }
+
+    /// One attempt, under its own clock and the whole call's. When both end together, the
+    /// clock covering more of the call wins.
+    async fn bounded_attempt<F: Future>(&self, work: F) -> Result<F::Output, Ended> {
+        match self.attempt_end {
+            Some((end, length)) => until(Some(end), work).await.map_err(|()| Ended {
+                clock: Clock::Attempt,
+                length,
+            }),
+            None => self.bounded(work).await.map_err(|()| self.total_ended()),
+        }
+    }
+
+    /// When a read of the body that starts to wait now must end, and by which clock.
+    pub(super) fn next_end(&self) -> (Option<Instant>, BodyTimeout) {
+        match (self.total, Instant::now().checked_add(self.idle)) {
+            (Some((end, length)), Some(idle_end)) if end <= idle_end => {
+                (Some(end), BodyTimeout::Total(length))
+            }
+            (_, Some(end)) => (Some(end), self.idle_timeout()),
+            (Some((end, length)), None) => (Some(end), BodyTimeout::Total(length)),
+            (None, None) => (None, self.idle_timeout()),
+        }
     }
 
     async fn bounded<F: Future>(&self, work: F) -> Result<F::Output, ()> {
-        let Some((end, _)) = self.total else {
-            return Ok(work.await);
-        };
-        let work = std::pin::pin!(work);
-        let timer = std::pin::pin!(tokio::time::sleep_until(end));
-        let (mut work, mut timer) = (work, timer);
-        std::future::poll_fn(|cx| {
-            if let Poll::Ready(value) = work.as_mut().poll(cx) {
-                return Poll::Ready(Ok(value));
-            }
-            timer.as_mut().poll(cx).map(|()| Err(()))
-        })
-        .await
+        until(self.total.map(|(end, _)| end), work).await
     }
+}
+
+/// Which clock ended an attempt, and its length.
+struct Ended {
+    clock: Clock,
+    length: Duration,
+}
+
+/// The work, or `Err` when this instant comes while it waits.
+async fn until<F: Future>(end: Option<Instant>, work: F) -> Result<F::Output, ()> {
+    let Some(end) = end else {
+        return Ok(work.await);
+    };
+    let work = std::pin::pin!(work);
+    let timer = std::pin::pin!(tokio::time::sleep_until(end));
+    let (mut work, mut timer) = (work, timer);
+    std::future::poll_fn(|cx| {
+        if let Poll::Ready(value) = work.as_mut().poll(cx) {
+            return Poll::Ready(Ok(value));
+        }
+        timer.as_mut().poll(cx).map(|()| Err(()))
+    })
+    .await
 }
 
 impl BodyClock for Run {
     fn wait(&self) -> Pin<Box<dyn Future<Output = BodyTimeout> + Send>> {
-        let idle = self.idle;
-        let idle_timeout = self.idle_timeout();
-        let idle_end = Instant::now().checked_add(idle);
-        let total = self.total;
+        let (end, timeout) = self.next_end();
         Box::pin(async move {
-            let (end, timeout) = match (total, idle_end) {
-                (Some((end, length)), Some(idle_end)) if end <= idle_end => {
-                    (Some(end), BodyTimeout::Total(length))
-                }
-                (_, Some(end)) => (Some(end), idle_timeout),
-                (Some((end, length)), None) => (Some(end), BodyTimeout::Total(length)),
-                (None, None) => (None, idle_timeout),
-            };
             if let Some(end) = end {
                 tokio::time::sleep_until(end).await;
             } else {
@@ -283,7 +354,13 @@ where
         options,
         idempotent,
         request,
-        |response: reqwest::Response, _| async move {
+        |response: reqwest::Response, info| async move {
+            // The body outlives the attempt: it takes the clocks, not the record of its sends.
+            let response = match info.run() {
+                Some(run) => super::raw::clocked(response, run.clone(), info.number()),
+                None => response,
+            };
+            drop(info);
             if response.status().as_u16() < 400 {
                 Attempt::Done(response)
             } else {
@@ -382,6 +459,15 @@ where
     .await
 }
 
+/// What the attempts of a call saw, kept beside their result for the end of the call.
+#[derive(Default)]
+struct Seen {
+    attempts: u32,
+    // Of the last attempt.
+    status: Option<http::StatusCode>,
+}
+
+/// The call as its caller sees it: every attempt and every wait, in one span, then its end.
 async fn exchange_loop<P, T, F, Fut, R>(
     run: Run,
     core: &Core<P>,
@@ -398,6 +484,110 @@ where
     Fut: Future<Output = Attempt<T, P>> + Send,
     R: BuildHasher + Send + Sync,
 {
+    use tracing::Instrument;
+    let started = Instant::now();
+    let method = request.method().clone();
+    let (endpoint, template) = (run.endpoint, run.template);
+    // Names and numbers of the program only: never a URL, a header or a body.
+    let span = tracing::debug_span!(
+        target: "concord",
+        "call",
+        endpoint,
+        method = method.as_str(),
+        url.template = template,
+        status = tracing::field::Empty,
+        attempts = tracing::field::Empty,
+        error.kind = tracing::field::Empty,
+        error.class = tracing::field::Empty,
+    );
+    let mut seen = Seen::default();
+    let result = attempts(
+        run,
+        core,
+        options,
+        idempotent,
+        request,
+        read,
+        random_state,
+        &mut seen,
+    )
+    .instrument(span.clone())
+    .await;
+    let error = result.as_ref().err();
+    let end = crate::middleware::CallEnd {
+        endpoint,
+        template,
+        method: &method,
+        status: error.map_or(seen.status, Error::status),
+        kind: error.map(Error::kind),
+        class: error.and_then(Error::class),
+        attempts: seen.attempts,
+        elapsed: started.elapsed(),
+    };
+    let status = end.status.map(|status| status.as_u16());
+    let kind = end.kind.map(kind_name);
+    let class = end.class.map(class_name);
+    span.record("status", status);
+    span.record("attempts", end.attempts);
+    span.record("error.kind", kind);
+    span.record("error.class", class);
+    span.in_scope(|| {
+        tracing::debug!(
+            name: "call_end",
+            target: "concord",
+            endpoint,
+            method = method.as_str(),
+            url.template = template,
+            status,
+            attempts = end.attempts,
+            error.kind = kind,
+            error.class = class,
+            elapsed_ms = end.elapsed.as_millis(),
+            "call ended"
+        );
+    });
+    core.call_ended(&end);
+    result
+}
+
+fn kind_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Build => "build",
+        Kind::Transport => "transport",
+        Kind::Refused => "refused",
+        Kind::Mismatch => "mismatch",
+    }
+}
+
+fn class_name(class: Class) -> &'static str {
+    match class {
+        Class::Connect => "connect",
+        Class::Timeout => "timeout",
+        Class::Body => "body",
+        Class::Blocked => "blocked",
+        Class::Other => "other",
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn attempts<P, T, F, Fut, R>(
+    run: Run,
+    core: &Core<P>,
+    options: &Options<P>,
+    idempotent: Idempotent,
+    request: super::call::PreparedRequest,
+    read: F,
+    random_state: R,
+    seen: &mut Seen,
+) -> Result<T, Error<P>>
+where
+    P: Send + Sync,
+    T: Send,
+    F: Fn(reqwest::Response, TryInfo) -> Fut + Send + Sync,
+    Fut: Future<Output = Attempt<T, P>> + Send,
+    R: BuildHasher + Send + Sync,
+{
+    use tracing::Instrument;
     let method = request.method().clone();
     let copy = request.request.try_clone();
     let repeat = request.repeat;
@@ -408,6 +598,8 @@ where
     let mut n = 0u32;
     // No attempt so far can have written a byte of the request.
     let mut unsent = true;
+    // The statuses of the attempts so far, for the retry rules and the final error.
+    let mut earlier = Vec::new();
     loop {
         let this = if let Some(request) = request.take() {
             Some(request)
@@ -426,20 +618,32 @@ where
             copy.as_ref().and_then(reqwest::Request::try_clone)
         };
         let Some(this) = this else {
-            return Err(run.timeout_error(n));
+            return Err(run.timeout_error(n, run.total_ended()));
         };
         let url = this.url().clone();
         let next = core.sending_next(run.endpoint)?;
         n = n.saturating_add(1);
+        seen.attempts = n;
+        seen.status = None;
+        let status = &mut seen.status;
+        let span = tracing::debug_span!(
+            target: "concord",
+            "attempt",
+            endpoint = run.endpoint,
+            attempt = n,
+            status = tracing::field::Empty,
+            error.kind = tracing::field::Empty,
+        );
         run.clear();
         // The record of this attempt's sends: the engine owns it, `next` borrows it, and the
         // attempt's `TryInfo` holds a clone.
-        let record = Arc::new(Sends::default());
+        let own = run.at_attempt();
+        let record = Arc::new(Sends::of_attempt(own.clone()));
         let next = crate::Next {
             sends: Some(&record),
             ..next
         };
-        let info = TryInfo::for_run(run.clone(), n, record.clone());
+        let info = TryInfo::for_run(own.clone(), n, record.clone()).__for_method(&method);
         let result = if let Some(observed) = &control {
             let mut info = info;
             info.repeatable_body = true;
@@ -452,6 +656,7 @@ where
                 }
                 match response {
                     Ok(response) => {
+                        *status = Some(response.status());
                         read(crate::transport::__response_at(response, url), info).await
                     }
                     Err(failure) => Attempt::Failed(Error::transport(run.endpoint, n, failure)),
@@ -471,10 +676,11 @@ where
                 }
                 result
             });
-            let mut result = match run.bounded(checked).await {
-                Ok(result) => result,
-                Err(()) => Attempt::Failed(run.timeout_error(n)),
-            };
+            let mut result = own
+                .bounded_attempt(checked)
+                .instrument(span.clone())
+                .await
+                .unwrap_or_else(|ended| Attempt::Failed(run.timeout_error(n, ended)));
             if let Some(failure) = std::future::poll_fn(|cx| observed.poll_close(cx)).await {
                 result = Attempt::Failed(Error::transport(run.endpoint, n, failure));
             }
@@ -482,20 +688,18 @@ where
             result
         } else {
             // Ordinary attempts retain the original ownership and polling path.
-            match run
-                .bounded(async {
-                    match next.send(this, info.clone()).await {
-                        Ok(response) => {
-                            read(crate::transport::__response_at(response, url), info).await
-                        }
-                        Err(failure) => Attempt::Failed(Error::transport(run.endpoint, n, failure)),
+            own.bounded_attempt(async {
+                match next.send(this, info.clone()).await {
+                    Ok(response) => {
+                        *status = Some(response.status());
+                        read(crate::transport::__response_at(response, url), info).await
                     }
-                })
-                .await
-            {
-                Ok(result) => result,
-                Err(()) => Attempt::Failed(run.timeout_error(n)),
-            }
+                    Err(failure) => Attempt::Failed(Error::transport(run.endpoint, n, failure)),
+                }
+            })
+            .instrument(span.clone())
+            .await
+            .unwrap_or_else(|ended| Attempt::Failed(run.timeout_error(n, ended)))
         };
         // A failure states that nothing was sent only if no send of this attempt, and no
         // earlier attempt, may have written anything. The attempt is over: the borrow of
@@ -515,6 +719,17 @@ where
                 result
             }
         };
+        let result = match result {
+            Attempt::Failed(error) => {
+                Attempt::Failed(error.with_previous_status(earlier.last().copied()))
+            }
+            result => result,
+        };
+        span.record("status", seen.status.map(|status| status.as_u16()));
+        if let Attempt::Failed(error) = &result {
+            span.record("error.kind", kind_name(error.kind()));
+        }
+        drop(span);
         let Some(outcome) = result.outcome() else {
             return result.finish(Decision {
                 wait: None,
@@ -523,9 +738,12 @@ where
             });
         };
         // Rules may consume time; sample the wait deadline only after they run.
-        let decision = again(
+        // A clock may have ended the attempt after its head: a server did give that status.
+        let status = outcome.status.or(seen.status);
+        let decision = again_after(
             policy,
             outcome,
+            &earlier,
             n,
             &method,
             idempotent,
@@ -560,6 +778,7 @@ where
             return result.finish(decision);
         }
         drop(result);
+        earlier.extend(status);
         run.clear();
     }
 }
@@ -1167,7 +1386,26 @@ mod tests {
             .await
             .unwrap();
             let events = std::mem::take(&mut *logs.0.lock().unwrap());
-            assert_eq!(events.len(), 1, "{events:?}");
+            assert_eq!(events.len(), 2, "{events:?}");
+            let end = &events[1];
+            assert_eq!(end.name, "call_end");
+            assert_eq!(end.target, "concord");
+            assert_eq!(end.level, tracing::Level::DEBUG);
+            // The call has no error, and this Run no template: absent values are no fields.
+            assert_eq!(
+                end.fields.keys().map(String::as_str).collect::<Vec<_>>(),
+                [
+                    "attempts",
+                    "elapsed_ms",
+                    "endpoint",
+                    "message",
+                    "method",
+                    "status"
+                ]
+            );
+            assert_eq!(end.fields["attempts"].1, Some(2));
+            assert_eq!(end.fields["status"].1, Some(200));
+            assert!(!format!("{end:?}").contains("PRIVATE"));
             let event = &events[0];
             assert_eq!(event.name, "retry");
             assert_eq!(event.target, "concord");
@@ -1284,10 +1522,11 @@ mod tests {
                 assert_eq!(sends.load(Ordering::SeqCst), expected);
                 if expected == 2 {
                     // A one-second rule dominates first-try jitter. The logging
-                    // delay is deterministic on the paused clock.
-                    assert_eq!(start.elapsed(), Duration::from_secs(1));
+                    // delay is deterministic on the paused clock. The sink also takes its
+                    // time for the event at the end of the call, after the outcome.
+                    assert_eq!(start.elapsed(), Duration::from_secs(1) + delay);
                 } else {
-                    assert_eq!(start.elapsed(), delay);
+                    assert_eq!(start.elapsed(), delay * 2);
                 }
             }
         }

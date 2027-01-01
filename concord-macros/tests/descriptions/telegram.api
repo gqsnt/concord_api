@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     pub client Telegram(token: Secret) {
         base "https://api.telegram.org/bot{token}";
         read Json;
@@ -72,7 +72,7 @@ concord::api! {
         }
 
         /// Same host, different URL prefix; this success is bytes, not an envelope.
-        GET download_file(file_path: String) -> concord::ByteStream {
+        GET download_file(file_path: String) -> concord_api::ByteStream {
             base "https://api.telegram.org/file/bot{client.token}";
             path "{*file_path}";
             read Stream;

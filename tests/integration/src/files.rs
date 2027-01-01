@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
 /// A client for documents, file contents, and file search.
 ///
 /// # Example
@@ -42,7 +42,7 @@ pub client Files(
     GET download(
         /// The identifier of the file to download.
         id: FileId,
-    ) -> concord::ByteStream {
+    ) -> concord_api::ByteStream {
         path "files/{id}";
         read Stream;
         idle_timeout std::time::Duration::from_secs(120);
@@ -52,7 +52,7 @@ pub client Files(
         /// The name under which to store the file.
         name: String,
         /// The file contents and their content type.
-        file: concord::Body,
+        file: concord_api::Body,
     ) {
         base "https://uploads.example.com";
         headers { override "authorization" = "Bearer {client.key}"; }

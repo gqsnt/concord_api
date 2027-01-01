@@ -2,8 +2,8 @@
 
 #![cfg(feature = "json")]
 
-use concord::error::{Class, Kind};
-use concord::read::{Incoming, Reader, RecordStream, Sse, SseEvent};
+use concord_api::error::{Class, Kind};
+use concord_api::read::{Incoming, Reader, RecordStream, Sse, SseEvent};
 use concord_extras::read::{JsonLines, RecordError};
 use concord_testkit::Script;
 use futures_core::Stream;
@@ -22,14 +22,14 @@ struct Row {
     text: String,
 }
 
-concord::api! {
+concord_api::api! {
     client RecordsApi {
         base "https://records.test";
         GET json() -> RecordStream<Row> { path "json"; read JsonLines::new(64); }
         GET events() -> RecordStream<SseEvent> { path "sse"; read Sse::new(128); }
         GET events_ten() -> RecordStream<SseEvent> { path "sse"; read Sse::new(10); }
         GET events_one() -> RecordStream<SseEvent> { path "sse"; read Sse::new(1); }
-        GET bytes() -> concord::ByteStream { path "bytes"; read concord::read::Stream; }
+        GET bytes() -> concord_api::ByteStream { path "bytes"; read concord_api::read::Stream; }
     }
 }
 
@@ -192,7 +192,7 @@ async fn records_keep_transport_failure_and_head() {
             wrapped
                 .source()
                 .unwrap()
-                .downcast_ref::<concord::read::StreamError>()
+                .downcast_ref::<concord_api::read::StreamError>()
                 .unwrap(),
             e
         ));
@@ -209,7 +209,7 @@ async fn records_keep_transport_failure_and_head() {
         assert_eq!(e.tries(), 1);
         assert!(e.is_status(200));
         assert_eq!(e.headers().unwrap().get("x-request-id"), Some("r1"));
-        assert_eq!(records.status(), concord::http::StatusCode::OK);
+        assert_eq!(records.status(), concord_api::http::StatusCode::OK);
         assert_eq!(records.headers().get("x-request-id"), Some("r1"));
         assert_eq!(
             start.elapsed(),
@@ -297,7 +297,7 @@ async fn records_timeouts_follow_byte_stream_buffered_work() {
 #[tokio::test(start_paused = true)]
 async fn records_never_resend_after_handoff() {
     let script = Script::new();
-    script.fail(concord::transport::TransportError::connect());
+    script.fail(concord_api::transport::TransportError::connect());
     let error = match RecordsApi::new()
         .with_transport(script.clone())
         .json()
@@ -309,12 +309,12 @@ async fn records_never_resend_after_handoff() {
     assert_eq!(error.class(), Some(Class::Connect));
     assert_eq!(error.tries(), 1);
     assert_one_send(&script);
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).body(format!("{ONE}\n")).cut();
     script.answer(200).body(format!("{ONE}\n"));
     let mut records = RecordsApi::new()
         .with_transport(script.clone())
-        .with_retry(concord::Retry::standard())
+        .with_retry(concord_api::Retry::standard())
         .json()
         .await
         .unwrap();
@@ -418,7 +418,7 @@ async fn sse_whole_event_bound_counts_ignored_fields() {
 async fn records_keep_safe_causes_and_optional_positions() {
     let bad = b"data: \xff\n\n";
     let mut events = Sse::new(128)
-        .read(Incoming::new(concord::reply(200, bad.to_vec())))
+        .read(Incoming::new(concord_api::reply(200, bad.to_vec())))
         .await
         .unwrap();
     let error = events.try_next().await.unwrap_err();
@@ -440,7 +440,7 @@ async fn records_keep_safe_causes_and_optional_positions() {
 
     let invalid = "{\"n\":\"private-decoder-value\",\"text\":\"private-text\"}";
     let mut records: RecordStream<Row> = JsonLines::new(128)
-        .read(Incoming::new(concord::reply(
+        .read(Incoming::new(concord_api::reply(
             200,
             format!("{ONE}\n{invalid}\n"),
         )))
@@ -490,13 +490,13 @@ async fn records_never_print_values() {
     ] {
         let script = Script::new();
         script.answer(206).header("x-private", secret).body(wire);
-        let response = concord::Transport::send(
+        let response = concord_api::Transport::send(
             &script,
-            concord::reqwest::Request::new(
-                concord::http::Method::GET,
+            concord_api::reqwest::Request::new(
+                concord_api::http::Method::GET,
                 "https://records.test/".parse().unwrap(),
             ),
-            concord::transport::TryInfo::new("records.safe", 1),
+            concord_api::transport::TryInfo::new("records.safe", 1),
         )
         .await
         .unwrap();
@@ -511,7 +511,10 @@ async fn records_never_print_values() {
             assert!(!format!("{error}: {error:?}").contains(secret));
             cause = error.source();
         }
-        assert_eq!(records.status(), concord::http::StatusCode::PARTIAL_CONTENT);
+        assert_eq!(
+            records.status(),
+            concord_api::http::StatusCode::PARTIAL_CONTENT
+        );
         assert_eq!(records.headers().get("x-private"), Some(secret));
         assert!(!format!("{records:?}").contains(secret));
         assert!(records.next().await.is_none());
@@ -523,7 +526,7 @@ async fn records_never_print_values() {
 async fn zero_and_exact_bounds_include_cr_and_normalized_delimiters() {
     for (wire, limit, succeeds) in [("1\n", 1, true), ("1\r\n", 1, false), ("1\r\n", 2, true)] {
         let mut records: RecordStream<u32> = JsonLines::new(limit)
-            .read(Incoming::new(concord::reply(200, wire)))
+            .read(Incoming::new(concord_api::reply(200, wire)))
             .await
             .unwrap();
         if succeeds {
@@ -538,7 +541,7 @@ async fn zero_and_exact_bounds_include_cr_and_normalized_delimiters() {
     }
     for wire in ["", "\n", "1"] {
         let mut records: RecordStream<u32> = JsonLines::new(0)
-            .read(Incoming::new(concord::reply(200, wire)))
+            .read(Incoming::new(concord_api::reply(200, wire)))
             .await
             .unwrap();
         match wire {
@@ -560,7 +563,7 @@ async fn zero_and_exact_bounds_include_cr_and_normalized_delimiters() {
     for delimiter in ["\n", "\r", "\r\n"] {
         for limit in [5, 6] {
             let mut events = Sse::new(limit)
-                .read(Incoming::new(concord::reply(
+                .read(Incoming::new(concord_api::reply(
                     200,
                     format!("data:{delimiter}{delimiter}"),
                 )))
@@ -579,7 +582,7 @@ async fn zero_and_exact_bounds_include_cr_and_normalized_delimiters() {
     }
     for wire in ["", "\n\r\n", ":", "data:\n\n"] {
         let mut events = Sse::new(0)
-            .read(Incoming::new(concord::reply(200, wire)))
+            .read(Incoming::new(concord_api::reply(200, wire)))
             .await
             .unwrap();
         if wire.is_empty() || wire.starts_with('\n') {
@@ -626,7 +629,7 @@ async fn sse_bounds_fragmented_unfinished_lines_and_unknown_fields() {
 #[tokio::test(start_paused = true)]
 async fn sse_retry_is_duration_and_provider_data_is_uninterpreted() {
     let mut events = Sse::new(512)
-        .read(Incoming::new(concord::reply(
+        .read(Incoming::new(concord_api::reply(
             200,
             "retry: 0\nid: first\n\ndata: [DONE]\n\n\
          retry: -1\nretry: +1\nretry: 1.5\nretry:  3\nretry:\n\
@@ -677,7 +680,7 @@ async fn single_byte_chunks_and_unterminated_sse_blocks() {
         "\u{feff}",
     ] {
         let mut events = Sse::new(128)
-            .read(Incoming::new(concord::reply(200, wire)))
+            .read(Incoming::new(concord_api::reply(200, wire)))
             .await
             .unwrap();
         assert!(events.try_next().await.unwrap().is_none());
@@ -877,31 +880,35 @@ async fn records_stream_poll_timer_and_total_deadline_match_bytes() {
 struct BodyLease(std::sync::Arc<tokio::sync::Semaphore>);
 
 struct LeasedStream {
-    body:
-        Pin<Box<dyn Stream<Item = Result<concord::bytes::Bytes, concord::reqwest::Error>> + Send>>,
+    body: Pin<
+        Box<
+            dyn Stream<Item = Result<concord_api::bytes::Bytes, concord_api::reqwest::Error>>
+                + Send,
+        >,
+    >,
     _permit: tokio::sync::OwnedSemaphorePermit,
 }
 
 impl Stream for LeasedStream {
-    type Item = Result<concord::bytes::Bytes, concord::reqwest::Error>;
+    type Item = Result<concord_api::bytes::Bytes, concord_api::reqwest::Error>;
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         self.get_mut().body.as_mut().poll_next(cx)
     }
 }
 
-impl concord::Middleware for BodyLease {
+impl concord_api::Middleware for BodyLease {
     async fn handle(
         &self,
-        request: concord::reqwest::Request,
-        info: concord::transport::TryInfo,
-        next: concord::Next<'_>,
-    ) -> Result<concord::reqwest::Response, concord::transport::TransportError> {
+        request: concord_api::reqwest::Request,
+        info: concord_api::transport::TryInfo,
+        next: concord_api::Next<'_>,
+    ) -> Result<concord_api::reqwest::Response, concord_api::transport::TransportError> {
         let permit = self
             .0
             .clone()
             .acquire_owned()
             .await
-            .map_err(|_| concord::transport::TransportError::blocked())?;
+            .map_err(|_| concord_api::transport::TransportError::blocked())?;
         let response = next.send(request, info).await?;
         let status = response.status();
         let headers = response.headers().clone();
@@ -909,7 +916,8 @@ impl concord::Middleware for BodyLease {
             body: Box::pin(response.bytes_stream()),
             _permit: permit,
         };
-        let mut response = concord::http::Response::new(concord::reqwest::Body::wrap_stream(body));
+        let mut response =
+            concord_api::http::Response::new(concord_api::reqwest::Body::wrap_stream(body));
         *response.status_mut() = status;
         *response.headers_mut() = headers;
         Ok(response.into())
@@ -1046,7 +1054,7 @@ async fn stream_errors_are_terminal_with_record_positions() {
         ]
         .concat();
         let mut records: RecordStream<Row> = JsonLines::new(64)
-            .read(Incoming::new(concord::reply(200, wire)))
+            .read(Incoming::new(concord_api::reply(200, wire)))
             .await
             .unwrap();
         assert_eq!(records.try_next().await.unwrap().unwrap().n, 1);
@@ -1067,7 +1075,7 @@ async fn stream_errors_are_terminal_with_record_positions() {
 #[tokio::test(start_paused = true)]
 async fn sse_never_reconnects_or_prints_body_failure_values() {
     for timeout in [false, true] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         let answer = script
             .answer(206)
             .header("x-private", "private-header")
@@ -1080,7 +1088,7 @@ async fn sse_never_reconnects_or_prints_body_failure_values() {
         script.answer(200).body("data: extra\n\n");
         let mut events = RecordsApi::new()
             .with_transport(script.clone())
-            .with_retry(concord::Retry::standard())
+            .with_retry(concord_api::Retry::standard())
             .events()
             .with_idle_timeout(seconds(2))
             .await
@@ -1111,7 +1119,10 @@ async fn sse_never_reconnects_or_prints_body_failure_values() {
             cause = error.source();
         }
         assert!(events.try_next().await.unwrap().is_none());
-        assert_eq!(events.status(), concord::http::StatusCode::PARTIAL_CONTENT);
+        assert_eq!(
+            events.status(),
+            concord_api::http::StatusCode::PARTIAL_CONTENT
+        );
         assert_eq!(events.headers().get("x-private"), Some("private-header"));
         assert_one_send(&script);
         assert_eq!(script.unused(), 1);
@@ -1134,13 +1145,13 @@ async fn sse_initial_bom_precedes_framing_and_does_not_use_the_bound() {
                 .answer(200)
                 .body(wire.as_bytes()[..split].to_vec())
                 .body(wire.as_bytes()[split..].to_vec());
-            let response = concord::Transport::send(
+            let response = concord_api::Transport::send(
                 &script,
-                concord::reqwest::Request::new(
-                    concord::http::Method::GET,
+                concord_api::reqwest::Request::new(
+                    concord_api::http::Method::GET,
                     "https://records.test/".parse().unwrap(),
                 ),
-                concord::transport::TryInfo::new("records.bom", 1),
+                concord_api::transport::TryInfo::new("records.bom", 1),
             )
             .await
             .unwrap();
@@ -1166,7 +1177,7 @@ async fn empty_json_lines_decode_at_every_bound_including_zero() {
     for limit in [0, 1, 64] {
         for wire in ["\n", "\r\n"] {
             let mut records: RecordStream<u32> = JsonLines::new(limit)
-                .read(Incoming::new(concord::reply(200, wire)))
+                .read(Incoming::new(concord_api::reply(200, wire)))
                 .await
                 .unwrap();
             let error = records.try_next().await.unwrap_err();
@@ -1188,7 +1199,7 @@ async fn empty_json_lines_decode_at_every_bound_including_zero() {
     }
     for wire in ["\r", "\rx\n", " \n", "\r\r\n"] {
         let mut records: RecordStream<u32> = JsonLines::new(0)
-            .read(Incoming::new(concord::reply(200, wire)))
+            .read(Incoming::new(concord_api::reply(200, wire)))
             .await
             .unwrap();
         assert!(matches!(
@@ -1203,7 +1214,7 @@ async fn empty_json_lines_decode_at_every_bound_including_zero() {
 async fn sse_only_skips_a_complete_bom_at_the_start() {
     for wire in [b"\xef".as_slice(), b"\xef\xbb", b"\xefx\n", b"\xef\xbbx\n"] {
         let mut events = Sse::new(32)
-            .read(Incoming::new(concord::reply(200, wire.to_vec())))
+            .read(Incoming::new(concord_api::reply(200, wire.to_vec())))
             .await
             .unwrap();
         let RecordError::Utf8 { record, source, .. } = events.try_next().await.unwrap_err() else {
@@ -1216,7 +1227,7 @@ async fn sse_only_skips_a_complete_bom_at_the_start() {
     // The second BOM is ordinary text, including its three bytes in the bound.
     for limit in [8, 9] {
         let mut events = Sse::new(limit)
-            .read(Incoming::new(concord::reply(
+            .read(Incoming::new(concord_api::reply(
                 200,
                 "\u{feff}\u{feff}data:\n\n",
             )))
@@ -1232,7 +1243,10 @@ async fn sse_only_skips_a_complete_bom_at_the_start() {
         }
     }
     let mut events = Sse::new(32)
-        .read(Incoming::new(concord::reply(200, "data: \u{feff}kept\n\n")))
+        .read(Incoming::new(concord_api::reply(
+            200,
+            "data: \u{feff}kept\n\n",
+        )))
         .await
         .unwrap();
     assert_eq!(
@@ -1240,7 +1254,7 @@ async fn sse_only_skips_a_complete_bom_at_the_start() {
         "\u{feff}kept"
     );
     let mut records: RecordStream<u32> = JsonLines::new(32)
-        .read(Incoming::new(concord::reply(200, "\u{feff}1\n")))
+        .read(Incoming::new(concord_api::reply(200, "\u{feff}1\n")))
         .await
         .unwrap();
     assert!(matches!(
@@ -1263,13 +1277,13 @@ async fn canceled_pulls_keep_bom_prefix_and_empty_crlf_state() {
                 .body(wire.as_bytes()[..split].to_vec())
                 .pause(seconds(1))
                 .body(wire.as_bytes()[split..].to_vec());
-            let response = concord::Transport::send(
+            let response = concord_api::Transport::send(
                 &script,
-                concord::reqwest::Request::new(
-                    concord::http::Method::GET,
+                concord_api::reqwest::Request::new(
+                    concord_api::http::Method::GET,
                     "https://records.test/".parse().unwrap(),
                 ),
-                concord::transport::TryInfo::new("records.bom", 1),
+                concord_api::transport::TryInfo::new("records.bom", 1),
             )
             .await
             .unwrap();
@@ -1288,13 +1302,13 @@ async fn canceled_pulls_keep_bom_prefix_and_empty_crlf_state() {
         }
         let script = Script::new();
         script.answer(200).body("\r").pause(seconds(1)).body("\n");
-        let response = concord::Transport::send(
+        let response = concord_api::Transport::send(
             &script,
-            concord::reqwest::Request::new(
-                concord::http::Method::GET,
+            concord_api::reqwest::Request::new(
+                concord_api::http::Method::GET,
                 "https://records.test/".parse().unwrap(),
             ),
-            concord::transport::TryInfo::new("records.empty", 1),
+            concord_api::transport::TryInfo::new("records.empty", 1),
         )
         .await
         .unwrap();
@@ -1341,7 +1355,7 @@ impl std::task::Wake for CountWake {
 // without hanging the test process. The prefix is much larger than one poll's
 // chunk budget, and each individual body poll completes promptly.
 fn ready_prefix(
-    chunk: concord::bytes::Bytes,
+    chunk: concord_api::bytes::Bytes,
     polls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 ) -> Incoming {
     let stream = futures_util::stream::poll_fn(move |_| {
@@ -1352,8 +1366,8 @@ fn ready_prefix(
             Poll::Pending
         }
     });
-    let body = concord::reqwest::Body::wrap_stream(stream);
-    Incoming::new(concord::http::Response::new(body).into())
+    let body = concord_api::reqwest::Body::wrap_stream(stream);
+    Incoming::new(concord_api::http::Response::new(body).into())
 }
 
 #[tokio::test(start_paused = true)]
@@ -1362,7 +1376,7 @@ async fn ready_chunks_yield() {
         let polls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let mut events = Sse::new(2)
             .read(ready_prefix(
-                concord::bytes::Bytes::copy_from_slice(chunk),
+                concord_api::bytes::Bytes::copy_from_slice(chunk),
                 polls.clone(),
             ))
             .await
@@ -1385,8 +1399,8 @@ async fn ready_chunks_yield() {
     let chunks = format!("data: {data}\n\n")
         .into_bytes()
         .into_iter()
-        .map(|byte| Ok::<_, std::convert::Infallible>(concord::bytes::Bytes::from(vec![byte])));
-    let response = concord::http::Response::new(concord::reqwest::Body::wrap_stream(
+        .map(|byte| Ok::<_, std::convert::Infallible>(concord_api::bytes::Bytes::from(vec![byte])));
+    let response = concord_api::http::Response::new(concord_api::reqwest::Body::wrap_stream(
         futures_util::stream::iter(chunks),
     ));
     let mut events = Sse::new(512)
@@ -1405,7 +1419,10 @@ async fn json_chunks_yield() {
     // Empty chunks can spin the JSON Lines framer without using any byte bound.
     let polls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let mut records: RecordStream<u32> = JsonLines::new(16)
-        .read(ready_prefix(concord::bytes::Bytes::new(), polls.clone()))
+        .read(ready_prefix(
+            concord_api::bytes::Bytes::new(),
+            polls.clone(),
+        ))
         .await
         .unwrap();
     let wakes = std::sync::Arc::new(CountWake::default());
@@ -1427,8 +1444,8 @@ async fn json_chunks_yield() {
     let chunks = format!("\"{data}\"\n")
         .into_bytes()
         .into_iter()
-        .map(|byte| Ok::<_, std::convert::Infallible>(concord::bytes::Bytes::from(vec![byte])));
-    let response = concord::http::Response::new(concord::reqwest::Body::wrap_stream(
+        .map(|byte| Ok::<_, std::convert::Infallible>(concord_api::bytes::Bytes::from(vec![byte])));
+    let response = concord_api::http::Response::new(concord_api::reqwest::Body::wrap_stream(
         futures_util::stream::iter(chunks),
     ));
     let mut records: RecordStream<String> = JsonLines::new(512)
@@ -1457,7 +1474,7 @@ async fn ready_bytes_yield() {
         (format!("data: {data}\n\n"), data.as_str()),
     ] {
         let mut events = Sse::new(100_000)
-            .read(Incoming::new(concord::reply(200, wire)))
+            .read(Incoming::new(concord_api::reply(200, wire)))
             .await
             .unwrap();
         let wakes = std::sync::Arc::new(CountWake::default());
@@ -1478,7 +1495,7 @@ async fn ready_bytes_yield() {
 #[tokio::test(start_paused = true)]
 async fn json_bytes_yield() {
     let mut records: RecordStream<u32> = JsonLines::new(100_000)
-        .read(Incoming::new(concord::reply(
+        .read(Incoming::new(concord_api::reply(
             200,
             format!("{}1\n", " ".repeat(65_536)),
         )))
@@ -1499,7 +1516,10 @@ async fn json_bytes_yield() {
 
     let data = "é".repeat(33_000);
     let mut records: RecordStream<String> = JsonLines::new(100_000)
-        .read(Incoming::new(concord::reply(200, format!("\"{data}\"\n"))))
+        .read(Incoming::new(concord_api::reply(
+            200,
+            format!("\"{data}\"\n"),
+        )))
         .await
         .unwrap();
     let mut pull = Box::pin(records.try_next());

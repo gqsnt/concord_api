@@ -1,6 +1,6 @@
 error: expected a statement, `part`, `scope`, or HTTP method
        help: configure the timeout with `with_timeout` on the client or the call
- --> tests/ui/fail/suggestions/settings_timeout.rs:1:70
+ --> tests/ui/fail/suggestions/settings_timeout.rs:1:74
   |
-1 | concord::api! { client C { base "https://settings.test"; GET get() { timeout 5s; } } }
-  |                                                                      ^^^^^^^
+1 | concord_api::api! { client C { base "https://settings.test"; GET get() { timeout 5s; } } }
+  |                                                                          ^^^^^^^

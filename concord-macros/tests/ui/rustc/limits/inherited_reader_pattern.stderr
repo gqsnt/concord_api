@@ -4,7 +4,7 @@ error[E0308]: mismatched types
  3 |     pub struct zone;
    |     --------------- unit struct defined here
 ...
-11 |         read (|zone: &u8| concord::Json)(key);
+11 |         read (|zone: &u8| concord_api::Json)(key);
    |                ^^^^  --- expected due to this
    |                |
    |                expected `u8`, found `zone`
@@ -12,5 +12,5 @@ error[E0308]: mismatched types
    |
 help: introduce a new binding instead
    |
-11 |         read (|other_zone: &u8| concord::Json)(key);
+11 |         read (|other_zone: &u8| concord_api::Json)(key);
    |                ++++++

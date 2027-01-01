@@ -4,7 +4,7 @@ mod common;
 
 use clients::{Filter, Item, ShapesProblem};
 use common::engine::*;
-use concord::error::{Class, Kind};
+use concord_api::error::{Class, Kind};
 use concord_testkit::Script;
 
 fn titled(title: &str) -> Item {
@@ -23,7 +23,7 @@ fn filter() -> Filter {
 
 /// The line of an error, its kind checked.
 #[track_caller]
-fn line<T>(result: Result<T, concord::Error<ShapesProblem>>, kind: Kind) -> String {
+fn line<T>(result: Result<T, concord_api::Error<ShapesProblem>>, kind: Kind) -> String {
     let error = failure(result);
     assert_eq!(error.kind(), kind, "{error}");
     error.to_string()

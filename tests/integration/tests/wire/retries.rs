@@ -4,19 +4,19 @@
 
 use crate::server::{on_paused_clock, Frozen, Probe, Server, Wire};
 use crate::{scripted, Answer};
-use concord::error::{Class, Kind};
-use concord::Text;
+use concord_api::error::{Class, Kind};
+use concord_api::Text;
 use std::future::IntoFuture;
 use std::time::Duration;
 
-concord::api! {
+concord_api::api! {
     client Shop {
         base "http://shop.test";
         read Text;
         GET item(name: String) -> String { path "items/{name}"; }
         POST order(name: String) -> String {
             path "items/{name}";
-            body concord::Body::new(name.clone(), "text/plain");
+            body concord_api::Body::new(name.clone(), "text/plain");
         }
     }
 }

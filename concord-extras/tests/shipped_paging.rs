@@ -1,4 +1,4 @@
-//! The six shipped pagers, now values of `concord::page::Paging`, each on the pages the
+//! The six shipped pagers, now values of `concord_api::page::Paging`, each on the pages the
 //! contract names (an empty page, an unset input, the largest offset, an unreadable `Link`, a
 //! next URL at another origin, the request just sent); `by_offset_total`; `Paging::into_fn`,
 //! `Paging::from_fn` and `Paging::from_pager`, a pager of the author's that keeps state or
@@ -7,9 +7,9 @@
 
 mod walk;
 
-use concord::error::Kind;
-use concord::page::{by_offset_total, Call, IntoItems, Pager, Paging, Slot};
-use concord::{
+use concord_api::error::Kind;
+use concord_api::page::{by_offset_total, Call, IntoItems, Pager, Paging, Slot};
+use concord_api::{
     by_cursor, by_link, by_next_url, by_offset, by_offset_limit, by_page, mismatch, Answer, Fail,
     Json,
 };
@@ -115,7 +115,7 @@ pub fn refusing<C: Call>() -> Paging<C> {
     )
 }
 
-concord::api! {
+concord_api::api! {
     /// One endpoint for each pager.
     pub client Shelf {
         base "https://shelf.test";
@@ -318,7 +318,7 @@ enum End {
 
 /// Every page of `.pages()`, then how it ended; after an error, the next pull gives the end and
 /// sends nothing.
-async fn every<T, E>(mut pages: concord::Pages<T, E>, script: &Script) -> (Vec<T>, End)
+async fn every<T, E>(mut pages: concord_api::Pages<T, E>, script: &Script) -> (Vec<T>, End)
 where
     T: Send,
     E: Send,
@@ -390,7 +390,7 @@ fn list(items: &[u64]) -> serde_json::Value {
 
 #[tokio::test]
 async fn by_offset_starts_unset_moves_by_the_items_and_ends_on_an_empty_page() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(&script, list(&[1, 2, 3]), None);
     give(&script, list(&[4]), None);
     give(&script, list(&[]), None);
@@ -433,7 +433,7 @@ async fn by_offset_counts_an_unset_offset_as_zero_whatever_the_default_of_its_ty
 
 #[tokio::test]
 async fn by_offset_limit_ends_on_a_page_shorter_than_the_count() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(&script, list(&[1, 2]), None);
     give(&script, list(&[3]), None);
     give(&script, list(&[4]), None);
@@ -497,7 +497,7 @@ async fn by_offset_limit_counts_an_unset_offset_as_zero_whatever_the_default_of_
 
 #[tokio::test]
 async fn a_statement_has_authority_over_the_count_of_by_offset_limit() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(
         &script,
         serde_json::json!({ "items": [1], "more": true }),
@@ -595,7 +595,7 @@ async fn by_cursor_follows_a_cursor_past_an_empty_page_and_ends_without_one() {
 
 #[tokio::test]
 async fn by_cursor_that_gives_the_cursor_just_sent_is_a_mismatch() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(
         &script,
         serde_json::json!({ "items": [1], "next": "c1" }),
@@ -773,7 +773,7 @@ async fn by_offset_total_ends_when_the_total_is_reached_passed_or_below_the_offs
 
 #[tokio::test]
 async fn by_offset_total_reads_a_total_that_changes_between_pages() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(&script, totalled(&[1, 2], 10), None);
     give(&script, totalled(&[3, 4], 4), None);
     give(&script, totalled(&[5], 10), None);
@@ -832,7 +832,7 @@ async fn by_offset_total_with_an_empty_page_below_the_total_is_a_mismatch() {
 
 #[tokio::test]
 async fn a_gate_reads_the_call_that_fetched_each_page_after_its_edits() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(
         &script,
         serde_json::json!({ "items": [1], "next": "c1" }),
@@ -965,7 +965,7 @@ async fn an_outer_no_more_around_a_converted_pager_skips_its_statements() {
 
 #[tokio::test]
 async fn an_outer_short_page_rule_ends_a_list_that_a_converted_pager_says_goes_on() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     give(
         &script,
         serde_json::json!({ "items": [1], "more": true, "next": "c1" }),
@@ -981,7 +981,7 @@ async fn an_outer_short_page_rule_ends_a_list_that_a_converted_pager_says_goes_o
 #[tokio::test]
 async fn a_pager_of_the_authors_keeps_its_state_for_one_walk() {
     for twice in 0..2 {
-        let script = Script::new();
+        let script = Script::new().lenient();
         give(
             &script,
             serde_json::json!({ "items": [1], "next": "c1" }),

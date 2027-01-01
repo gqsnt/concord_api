@@ -1,4 +1,4 @@
-concord::api! {
+concord_api::api! {
     pub client Slack(token: Secret) {
         base "https://slack.com/api";
         headers { "authorization" = "Bearer {token}"; }
@@ -85,7 +85,7 @@ concord::api! {
                 base upload_base;
                 headers { remove "authorization"; }
                 body file;
-                status { override 200 => (), 2xx => Err(concord::mismatch("byte upload did not return HTTP 200"))? }
+                status { override 200 => (), 2xx => Err(concord_api::mismatch("byte upload did not return HTTP 200"))? }
             }
         }
         POST views_open(view: Modal, trigger_id?: String, interactivity_pointer?: String) -> OpenedView {

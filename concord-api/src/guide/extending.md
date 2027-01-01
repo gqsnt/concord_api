@@ -16,14 +16,14 @@ same public traits, so its source in `concord-extras` doubles as a set of worked
 # A writer
 
 ```rust
-use concord::Body;
+use concord_api::Body;
 
 fn csv(rows: &[(u32, String)]) -> Body {
     let text: String = rows.iter().map(|(id, name)| format!("{id},{name}\n")).collect();
     Body::new(text, "text/csv")
 }
 
-concord::api! {
+concord_api::api! {
     pub client Reports {
         base "https://reports.example.com";
         POST import(rows: Vec<(u32, String)>) { path "import"; body csv(rows); }
@@ -38,7 +38,7 @@ concord::api! {
 the right errors; a decoder's message goes into the details, because it may quote the body.
 
 ```rust
-use concord::read::{Incoming, ReadError, Reader};
+use concord_api::read::{Incoming, ReadError, Reader};
 
 /// `read Lines;` for an endpoint that returns `Vec<String>`.
 #[derive(Clone, Copy)]
@@ -46,7 +46,7 @@ pub struct Lines;
 
 impl Reader<Vec<String>> for Lines {
     async fn read(&self, body: Incoming) -> Result<Vec<String>, ReadError> {
-        let bytes = body.bytes(concord::MIB).await?;
+        let bytes = body.bytes(concord_api::MIB).await?;
         match std::str::from_utf8(&bytes) {
             Ok(text) => Ok(text.lines().map(str::to_owned).collect()),
             Err(error) => Err(ReadError::not_the_type(bytes).with_details(error.to_string())),
@@ -54,9 +54,10 @@ impl Reader<Vec<String>> for Lines {
     }
 }
 
-concord::api! {
+concord_api::api! {
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Lines;
         GET ignore_file(name: String) -> Vec<String> {
             path "gitignore/templates/{name}";
@@ -73,9 +74,9 @@ A layer sees every attempt and every page. This one keeps what GitHub says is le
 limit, where the caller can read it:
 
 ```rust
-use concord::reqwest::{Request, Response};
-use concord::transport::{TransportError, TryInfo};
-use concord::{fake, reply_with, Middleware, Next};
+use concord_api::reqwest::{Request, Response};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{fake, reply_with, Middleware, Next};
 use std::sync::{atomic::{AtomicU64, Ordering}, Arc};
 
 #[derive(Clone, Default)]
@@ -94,7 +95,7 @@ impl Middleware for Remaining {
     }
 }
 
-# concord::api! { pub client Github { base "https://api.github.com"; GET ping() { path "zen"; } } }
+# concord_api::api! { pub client Github { base "https://api.github.com"; headers { "user-agent" = "my-app"; } GET ping() { path "zen"; } } }
 # #[tokio::main(flavor = "current_thread")]
 # async fn main() -> github::Result<()> {
 let remaining = Remaining::default();
@@ -112,9 +113,9 @@ without calling `next`. With the feature `tower`, a `tower` service can be the t
 # One request
 
 ```rust
-# concord::api! { pub client Github { base "https://api.github.com"; GET ping() { path "zen"; } } }
+# concord_api::api! { pub client Github { base "https://api.github.com"; headers { "user-agent" = "my-app"; } GET ping() { path "zen"; } } }
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use concord::http::HeaderValue;
+use concord_api::http::HeaderValue;
 
 let call = Github::new().ping().edit_request(|request| {
     request.headers_mut().insert("x-request-id", HeaderValue::from_static("debug-1"));
@@ -132,9 +133,10 @@ still get the typed result, take `call.request()?` and hand the response to
 A generated type belongs to your crate, so it can have more methods:
 
 ```rust
-# use concord::Json;
+# use concord_api::Json;
 # #[derive(serde::Deserialize)] pub struct Issue { pub number: u64 }
-# concord::api! { pub client Github { base "https://api.github.com"; read Json;
+# concord_api::api! { pub client Github { base "https://api.github.com"; read Json;
+#     headers { "user-agent" = "my-app"; }
 #     scope repo(owner: String, name: String) { path "repos/{owner}/{name}";
 #         GET issues(labels?: Vec<String>, per_page?: u32) -> Vec<Issue> {
 #             path "issues"; query { "labels" = labels.as_ref().map(|v| v.join(",")); per_page; } } } } }
@@ -154,9 +156,9 @@ that host as a second client, and let [`transfer::at_call`](crate::transfer::at_
 its calls at the URL:
 
 ```rust
-use concord::{transfer, Base, Body};
+use concord_api::{transfer, Base, Body};
 
-concord::api! {
+concord_api::api! {
     pub client Storage(origin: Base) {
         base origin;
         PUT put(file: Body) { body file; }

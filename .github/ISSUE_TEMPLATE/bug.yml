@@ -6,14 +6,14 @@ body:
     id: version
     attributes:
       label: Concord and Rust versions
-      placeholder: "concord-api 1.0.0, rustc 1.101.0"
+      placeholder: "concord-api 1.1.0, rustc 1.101.0"
     validations:
       required: true
   - type: textarea
     id: reproducer
     attributes:
       label: Minimal reproducer
-      description: A small `concord::api!` block or test using `concord::fake` or `concord_testkit::Script`.
+      description: A small `concord_api::api!` block or test using `concord_api::fake` or `concord_testkit::Script`.
       render: rust
     validations:
       required: true

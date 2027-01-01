@@ -207,10 +207,13 @@ fn reservations() -> Vec<Reservation> {
                 .map(|p| p.id)
                 .collect(),
             matches: Match::Names(name::KEYWORDS.to_vec()),
-            accept: &[("endpoint_input", "kind"), ("scope_in_client", "matches")],
+            accept: &[
+                ("endpoint_input", "kind"),
+                ("endpoint_input", "r#type"),
+                ("scope_in_client", "matches"),
+            ],
             refuse: &[
                 ("endpoint_input", "type"),
-                ("endpoint_input", "r#type"),
                 ("scope_in_client", "match"),
                 ("part", "self"),
                 ("part_option", "loop"),
@@ -329,6 +332,7 @@ type Examples = (
 const NAME_EXAMPLES: Examples = (
     &[
         ("endpoint_input", "by_puuid"),
+        ("endpoint_input", "r#ok"),
         ("scope_in_client", "v2"),
         ("endpoint_in_scope", "get_sha256sum"),
         ("part", "lol_filter"),
@@ -336,7 +340,6 @@ const NAME_EXAMPLES: Examples = (
     &[
         ("endpoint_input", "a__b"),
         ("endpoint_input", "tail_"),
-        ("endpoint_input", "r#ok"),
         ("endpoint_input", "_x"),
         ("scope_in_client", "Get"),
         ("endpoint_in_client", "getMany"),

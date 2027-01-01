@@ -1,8 +1,8 @@
 //! Fallible edits share the same decision as infallible edits.
 #![allow(clippy::unwrap_used)]
 
-use concord::error::Kind;
-use concord::{by_cursor, mismatch, Fail, Json, Retry};
+use concord_api::error::Kind;
+use concord_api::{by_cursor, mismatch, Fail, Json, Retry};
 use concord_testkit::Script;
 use serde::Deserialize;
 
@@ -16,7 +16,7 @@ fn reject_bad_number(bytes: &[u8]) -> Result<(), Fail<Problem>> {
     Ok(())
 }
 
-concord::api! {
+concord_api::api! {
     client Lists {
         base "https://lists.test";
         read Json;
@@ -27,14 +27,14 @@ concord::api! {
             paginate by_cursor(page, |_| Some(2))
                 .map_next(|next, _| next.page(3u32))
                 .try_map_next(move |next, _| {
-                    if concord::page::Slot::get(&page, &next) == Some(&3) {
+                    if concord_api::page::Slot::get(&page, &next) == Some(&3) {
                         Ok(next.page(4u32))
                     } else {
                         Err(mismatch("edit ran out of order"))
                     }
                 })
                 .map_next(move |next, _| {
-                    let at = concord::page::Slot::get(&page, &next).copied().unwrap_or_default();
+                    let at = concord_api::page::Slot::get(&page, &next).copied().unwrap_or_default();
                     next.page(at + 1)
                 })
                 .has_more(|items| !items.is_empty());
@@ -147,7 +147,7 @@ async fn a_failed_edit_never_runs_the_following_edit() {
 
     static LATER_EDIT_RAN: AtomicBool = AtomicBool::new(false);
 
-    concord::api! {
+    concord_api::api! {
         client EditProbe {
             base "https://lists.test";
             read Json;

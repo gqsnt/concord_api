@@ -18,9 +18,9 @@ use axum::response::Response;
 use axum::serve::{IncomingStream, Listener};
 use axum::Router;
 use bytes::Bytes;
-use concord::http::{HeaderMap, Method, Version};
-use concord::transport::{TransportError, TryInfo};
-use concord::{reqwest, Middleware};
+use concord_api::http::{HeaderMap, Method, Version};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{reqwest, Middleware};
 use futures_core::Stream;
 use std::future::Future;
 use std::io;
@@ -38,7 +38,7 @@ use tokio::time::Instant;
 /// The version of HTTP that a client speaks to the server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wire {
-    /// HTTP/1.1: `concord::Http` as it is, with no proxy.
+    /// HTTP/1.1: `concord_api::Http` as it is, with no proxy.
     One,
     /// HTTP/2 without TLS, by prior knowledge: `Http::with(|b| b.http2_prior_knowledge())`.
     Two,
@@ -46,8 +46,8 @@ pub enum Wire {
 
 impl Wire {
     /// Concord's own client for this version. `no_proxy()` keeps a proxy of the environment out
-    /// of a test on loopback; every other setting is `concord::Http`'s own.
-    pub fn http(self) -> concord::Http {
+    /// of a test on loopback; every other setting is `concord_api::Http`'s own.
+    pub fn http(self) -> concord_api::Http {
         self.http_with(|builder| builder)
     }
 
@@ -55,8 +55,8 @@ impl Wire {
     pub fn http_with(
         self,
         more: impl FnOnce(reqwest::ClientBuilder) -> reqwest::ClientBuilder,
-    ) -> concord::Http {
-        concord::Http::with(move |builder| {
+    ) -> concord_api::Http {
+        concord_api::Http::with(move |builder| {
             let builder = more(builder.no_proxy());
             match self {
                 Wire::One => builder.http1_only(),
@@ -649,7 +649,7 @@ impl Middleware for Probe {
         &self,
         request: reqwest::Request,
         info: TryInfo,
-        next: concord::Next<'_>,
+        next: concord_api::Next<'_>,
     ) -> Result<reqwest::Response, TransportError> {
         self.note(|seen| seen.sent.push(Instant::now()));
         let back = next.send(request, info).await;
@@ -736,10 +736,10 @@ impl Middleware for Tap {
         &self,
         request: reqwest::Request,
         info: TryInfo,
-        next: concord::Next<'_>,
+        next: concord_api::Next<'_>,
     ) -> Result<reqwest::Response, TransportError> {
         let response = next.send(request, info).await?;
-        let mut head = concord::http::Response::new(());
+        let mut head = concord_api::http::Response::new(());
         *head.status_mut() = response.status();
         *head.version_mut() = response.version();
         *head.headers_mut() = response.headers().clone();
@@ -749,7 +749,7 @@ impl Middleware for Tap {
         };
         let (head, ()) = head.into_parts();
         Ok(reqwest::Response::from(
-            concord::http::Response::from_parts(head, reqwest::Body::wrap_stream(counted)),
+            concord_api::http::Response::from_parts(head, reqwest::Body::wrap_stream(counted)),
         ))
     }
 }

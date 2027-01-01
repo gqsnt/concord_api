@@ -3,21 +3,28 @@ Keys, tokens, signatures, and keeping them where they belong.
 A credential is a value, placed like any other. What makes it a credential is its type:
 
 ```rust
-use concord::{basic, fake, reply, Json, Secret};
+use concord_api::{basic, Json, Secret};
+# #[derive(serde::Deserialize)] pub struct User { pub login: String }
+# #[derive(serde::Deserialize)] pub struct Authorization { pub id: u64 }
 
-concord::api! {
+concord_api::api! {
     pub client Github(token: Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {token}"; }
+        headers {
+            "user-agent" = "my-app";
+            "authorization" = "Bearer {token}";
+        }
         read Json;
 
-        GET user() -> u64 { path "user"; }
+        GET user() -> User { path "user"; }
 
         /// Uses the app's own credentials instead of the user's token.
-        POST check_token(client_id: String, client_secret: Secret, access_token: Secret) -> u64 {
+        POST check_token(client_id: String, client_secret: Secret, access_token: Secret)
+            -> Authorization
+        {
             path "applications/{client_id}/token";
             headers { override "authorization" = basic(client_id, client_secret); }
-            body concord::json { access_token; }
+            body concord_api::json { access_token; }
         }
     }
 }
@@ -40,8 +47,13 @@ A secret stays with the `base` it was written under. When a branch goes to anoth
 description does not compile until that branch writes the entry again or removes it. There is an
 example under [a second host](crate::guide::describing#a-second-host).
 
-What you print yourself is yours to guard: a raw `reqwest` request, `error.details()`, and
-the requests that the test kit records all show real values.
+What you print yourself is yours to guard. A raw `reqwest` request shows its URL and its headers.
+`error.details()` hides the headers that usually carry credentials, such as `set-cookie`, and shows
+the body.
+
+[`bearer`](crate::bearer), [`basic`](crate::basic) and [`api_key`](crate::api_key) write the usual
+header values. For a user name that comes from outside, [`try_basic`](crate::try_basic) refuses
+what HTTP Basic cannot carry, such as a colon.
 
 # A token that expires
 
@@ -50,18 +62,24 @@ token on every request. You supply the function that fetches one; calls that nee
 moment share a single renewal. A GitHub App renews its installation token this way:
 
 ```rust
-use concord::auth::{after_401, AccessToken, Renewed};
-use concord::{Base, Json, Retry, Secret};
+use concord_api::auth::{after_401, AccessToken, Renewed};
+use concord_api::{Base, Json, Retry, Secret};
 use std::time::Duration;
 
 #[derive(serde::Deserialize)]
 pub struct Installation { token: String }
 
-concord::api! {
+#[derive(serde::Deserialize)]
+pub struct Repositories { pub total_count: u64 }
+
+concord_api::api! {
     /// Signed in as the app itself.
     pub client App(jwt: Secret) {
         base "https://api.github.com";
-        headers { "authorization" = "Bearer {jwt}"; }
+        headers {
+            "user-agent" = "my-app";
+            "authorization" = "Bearer {jwt}";
+        }
         read Json;
         POST installation_token(id: u64) -> Installation {
             path "app/installations/{id}/access_tokens";
@@ -69,12 +87,13 @@ concord::api! {
     }
 }
 
-concord::api! {
+concord_api::api! {
     /// Acting on the repositories where the app is installed.
     pub client Github {
         base "https://api.github.com";
+        headers { "user-agent" = "my-app"; }
         read Json;
-        GET rate_limit() -> u64 { path "rate_limit"; }
+        GET repositories() -> Repositories { path "installation/repositories"; }
     }
 }
 
@@ -98,25 +117,49 @@ let github = Github::new()
 
 The token goes only to the origin you name. `Renewed` never sends a request again by itself:
 [`after_401`](crate::auth::after_401) asks for the next attempt, under the usual
-[rules for retries](crate::guide::resilience).
+[rules for retries](crate::guide::resilience), once per call and whichever attempt got the `401`.
+Those rules keep a `POST` from being repeated. When the API checks the token before it does
+anything, [`replay_after_401`](crate::auth::replay_after_401) says so and covers a `POST` too:
+
+```rust
+use concord_api::{auth::replay_after_401, Retry};
+let retry = replay_after_401(Retry::<()>::standard());
+# let _ = retry;
+```
+
+Within `early_by`, the token that is still valid goes on being sent, and its renewal runs beside
+those requests. Only an expired token makes a call wait. A renewal that a call waits for ends with
+the last call that waits, so calls with a timeout shorter than the renewal would never see it
+finish. If yours are that short, run [`renewed.driver()`](crate::auth::Renewed::driver) in a
+task of your own: it finishes what a call began.
 
 When a server replaces the *refresh* token at each use, a lost response can lock you out. The
 feature `rotating` has [`Rotating`](crate::auth::Rotating), which saves each new pair in a store
-of yours before either token is used.
+of yours before either token is used. An identity server that cannot be reached costs nothing: a
+request that was never sent leaves the refresh token as it was, when the exchange maps its error
+with [`RenewalError::from_call`](crate::auth::RenewalError::from_call). After any other failure
+the token may have been used, and the account needs a new authorization, unless your provider
+documents that a replaced token stays valid for a while:
+[`reuse_within`](crate::auth::Rotating::reuse_within) allows that.
+
+The recipes have a whole client for each case: [client
+credentials](crate::guide::recipes#oauth2-with-client-credentials), and [a refresh token that
+changes](crate::guide::recipes#oauth2-with-a-refresh-token-that-changes).
 
 # Signatures
 
-A signature is computed from the finished request, so it is middleware as well, declared last in
-the description. For AWS there is [`SigV4`](crate::sign::SigV4), with the feature `sign`. For a
+A signature is computed from the finished request, so it is middleware as well, declared last in the
+description. With the feature `sign`, there is [`SigV4`](crate::sign::SigV4) for AWS. For a
 provider's own scheme, implement [`Middleware`](crate::Middleware) and use
-[`sign::body_bytes`](crate::sign::body_bytes) and [`sign::check_origin`](crate::sign::check_origin):
+[`sign::body_bytes`](crate::sign::body_bytes) and
+[`sign::check_origin`](crate::sign::check_origin):
 
 ```rust
-use concord::http::HeaderValue;
-use concord::reqwest::{Request, Response};
-use concord::sign::{body_bytes, SignError};
-use concord::transport::{TransportError, TryInfo};
-use concord::{Middleware, Next, Secret};
+use concord_api::http::HeaderValue;
+use concord_api::reqwest::{Request, Response};
+use concord_api::sign::{body_bytes, SignError};
+use concord_api::transport::{TransportError, TryInfo};
+use concord_api::{Middleware, Next, Secret};
 
 #[derive(Clone)]
 pub struct Signed(Secret);
@@ -140,11 +183,11 @@ impl Middleware for Signed {
     }
 }
 
-concord::api! {
+concord_api::api! {
     pub client Hooks(key: Secret) {
         base "https://hooks.example.com";
         middleware Signed(key.clone());
-        POST deliver(event: String) { body concord::json { event; } }
+        POST deliver(event: String) { body concord_api::json { event; } }
     }
 }
 # fn hmac_hex(_key: &str, body: &[u8]) -> String { body.len().to_string() }

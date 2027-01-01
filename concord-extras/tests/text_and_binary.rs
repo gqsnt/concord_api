@@ -1,13 +1,13 @@
 //! The whole-body text and binary readers.
 
-use concord::{bytes::Bytes, error::Kind};
+use concord_api::{bytes::Bytes, error::Kind};
 use concord_extras::read::{Binary, Text};
 use concord_testkit::Script;
 use std::error::Error;
 
 const LIMIT: usize = 4;
 
-concord::api! {
+concord_api::api! {
     client Readers {
         base "https://readers.test";
         GET text() -> String { read Text; }

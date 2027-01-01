@@ -1,5 +1,5 @@
 error: expression is too long: exceeds the parser limit of 256 operators
- --> tests/ui/rustc/expressions/flat_too_long.rs:1:2422
+ --> tests/ui/rustc/expressions/flat_too_long.rs:1:2426
   |
 1 | ... + 1usize + 1usize + 1usize + 1usize + 1usize + 1usize + 1usize + 1usize + 1usize + 1usize + 1usize + 1usize + 1usize + 1usize + 1...
   |                                                                    ^

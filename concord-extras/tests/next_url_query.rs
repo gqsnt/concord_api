@@ -3,8 +3,8 @@
 //! the request just sent. A call given a URL with `at_url` goes out the same way.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use concord::page::IntoItems;
-use concord::{by_link, by_next_url, fake, reply_with, Json, Secret};
+use concord_api::page::IntoItems;
+use concord_api::{by_link, by_next_url, fake, reply_with, Json, Secret};
 use serde::Deserialize;
 use std::sync::{Arc, Mutex};
 
@@ -27,7 +27,7 @@ impl IntoItems for Users {
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Graph {
         base "https://api.test";
         read Json;
@@ -82,7 +82,9 @@ fn server(next: &'static str) -> (Graph, Arc<Mutex<Vec<String>>>) {
     (Graph::new().with_transport(transport), sent)
 }
 
-async fn walk(mut items: concord::page::Items<String>) -> Result<Vec<String>, concord::Error> {
+async fn walk(
+    mut items: concord_api::page::Items<String>,
+) -> Result<Vec<String>, concord_api::Error> {
     let mut all = Vec::new();
     while let Some(item) = items.try_next().await? {
         all.push(item);
@@ -168,7 +170,7 @@ async fn an_empty_query_with_a_secret_key_is_not_the_request_just_sent() {
         let error = walk(pages.items()).await.unwrap_err();
         assert_eq!(
             error.kind(),
-            concord::error::Kind::Mismatch,
+            concord_api::error::Kind::Mismatch,
             "linked: {linked}"
         );
         assert_eq!(sent.lock().unwrap().len(), 1, "linked: {linked}");
@@ -178,7 +180,7 @@ async fn an_empty_query_with_a_secret_key_is_not_the_request_just_sent() {
 /// A URL that has only a path gets the secret written again too, in pages and outside them.
 #[tokio::test(start_paused = true)]
 async fn a_url_with_only_a_path_gets_the_secret_key_again() {
-    use concord::page::Call;
+    use concord_api::page::Call;
     let (graph, sent) = server("/slice");
     walk(graph.keyed().token("v").pages().items())
         .await
@@ -211,7 +213,7 @@ async fn a_next_url_without_a_query_or_with_a_fragment_is_sent_as_given() {
 /// given, without its fragment. A call without `at_url` has no query.
 #[tokio::test(start_paused = true)]
 async fn a_call_given_a_url_sends_its_query_as_given() {
-    use concord::page::Call;
+    use concord_api::page::Call;
     for (url, expected) in [
         ("/slice", "https://api.test/slice"),
         ("/slice?", "https://api.test/slice?"),
@@ -253,7 +255,7 @@ async fn a_host_moving_edit_with_a_next_url_checks_the_origin_the_call_builds() 
             }
             None => {
                 let error = pages.try_next().await.unwrap_err();
-                assert_eq!(error.kind(), concord::error::Kind::Build, "{next}");
+                assert_eq!(error.kind(), concord_api::error::Kind::Build, "{next}");
                 assert_eq!(sent.lock().unwrap().len(), 1);
             }
         }

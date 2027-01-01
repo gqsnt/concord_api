@@ -23,9 +23,9 @@ use concord_core::transport::{Transport, TransportError, TryInfo};
 /// A small service can also return a response built in memory:
 ///
 /// ```
-/// # mod concord { pub use concord_core::{reply, reqwest, transport}; pub use concord_extras::tower; }
-/// use concord::{reqwest, transport::{Transport, TransportError, TryInfo}};
-/// use concord::tower::Tower;
+/// # mod concord_api { pub use concord_core::{reply, reqwest, transport}; pub use concord_extras::tower; }
+/// use concord_api::{reqwest, transport::{Transport, TransportError, TryInfo}};
+/// use concord_api::tower::Tower;
 /// use std::{future::{ready, Ready}, task::{Context, Poll}};
 /// struct Hello;
 /// impl tower_service::Service<reqwest::Request> for Hello {
@@ -36,7 +36,7 @@ use concord_core::transport::{Transport, TransportError, TryInfo};
 ///         Poll::Ready(Ok(()))
 ///     }
 ///     fn call(&mut self, _: reqwest::Request) -> Self::Future {
-///         ready(Ok(concord::reply(200, "hello")))
+///         ready(Ok(concord_api::reply(200, "hello")))
 ///     }
 /// }
 /// # tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(async {

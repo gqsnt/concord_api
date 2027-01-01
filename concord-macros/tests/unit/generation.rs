@@ -55,8 +55,8 @@ pub(super) fn slot_key(block: &syn::ItemImpl) -> String {
 
 #[test]
 fn sound_siblings_compile_after_one_endpoint_is_refused() {
-    let source = r#"concord::api! { pub client Three {
-        base "https://three.test"; read concord::Json;
+    let source = r#"concord_api::api! { pub client Three {
+        base "https://three.test"; read concord_api::Json;
         GET first() -> u32;
         GET refused() { path "{missing}"; }
         GET last() -> u32;
@@ -130,7 +130,7 @@ fn slots_use_the_client_without_exporting_a_key() {
             block
                 .trait_
                 .as_ref()
-                .is_some_and(|(_, path, _)| compact(path).starts_with("::concord::page::Slot<"))
+                .is_some_and(|(_, path, _)| compact(path).starts_with("::concord_api::page::Slot<"))
         })
         .collect();
     assert_eq!(slots.len(), 1, "one specialization for the one paged input");
@@ -138,22 +138,22 @@ fn slots_use_the_client_without_exporting_a_key() {
     assert!(module.is_empty());
     assert_eq!(
         slot_key(slot),
-        "paging::Call<::concord::__private::ClientKey>"
+        "paging::Call<::concord_api::__private::ClientKey>"
     );
 }
 
 #[test]
 fn simple_readers_and_bodies_skip_owner_views() {
     let file: syn::File = syn::parse2(crate::expand(
-        r#"pub client Sample(reader: concord::Json) {
+        r#"pub client Sample(reader: concord_api::Json) {
             base "https://sample.test";
             scope zone(key: u16) {
                 POST stock(payload: u16) -> u16 {
-                    body concord::json(payload);
-                    read concord::Json;
+                    body concord_api::json(payload);
+                    read concord_api::Json;
                 }
                 POST custom() -> u16 {
-                    body concord::json(zone.key);
+                    body concord_api::json(zone.key);
                     read r#client.reader;
                 }
             }
@@ -181,7 +181,7 @@ fn simple_readers_and_bodies_skip_owner_views() {
             });
             let body = compact(&method.unwrap().block);
             assert_eq!(
-                body.matches("::concord::__private::OwnerView<").count(),
+                body.matches("::concord_api::__private::OwnerView<").count(),
                 expected,
                 "{endpoint}::{name}"
             );
@@ -197,7 +197,7 @@ fn missing_problem_reader_is_an_internal_error_without_a_format_fallback() {
     flat.endpoints[0].problem_reader = None;
     let output = crate::write::client(client, &flat).to_string();
     assert!(output.contains("internal Concord macro error"), "{output}");
-    assert!(!output.contains("concord :: Json"));
+    assert!(!output.contains("concord_api :: Json"));
 }
 
 #[test]
@@ -248,7 +248,7 @@ fn no_empty_impl_is_written() {
     }) else {
         panic!("missing seal module")
     };
-    assert!(matches!(seal.vis, syn::Visibility::Inherited));
+    assert_eq!(compact(&seal.vis), "pub(crate)");
     assert!(seal
         .content
         .as_ref()
@@ -266,7 +266,7 @@ fn no_empty_impl_is_written() {
     let mut endpoint_types = BTreeSet::from([
         "Get".to_owned(),
         "nested::Post".to_owned(),
-        "::concord::__private::ClientKey".to_owned(),
+        "::concord_api::__private::ClientKey".to_owned(),
     ]);
     // `Unpin` is a marker: its implementations are empty by nature, one for the call and
     // one for the client and each handle. Each is matched whole: its module, its
@@ -561,7 +561,7 @@ fn every_call_delegates_once_without_copying_common_methods() {
                     assert_eq!(calls(&pages.block, "by_offset"), 1);
                 }
             }
-            Some("::concord::__private::Call") => {
+            Some("::concord_api::__private::Call") => {
                 let prepare = methods.iter().find(|f| f.sig.ident == "prepare").unwrap();
                 assert_eq!(calls(&prepare.block, "__prepare_inner"), 1);
             }

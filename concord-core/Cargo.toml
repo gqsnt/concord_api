@@ -28,23 +28,30 @@ bytes.workspace = true
 http.workspace = true
 # Typed HTTP parser/user-body failures; already used by reqwest.
 hyper = { version = "1", default-features = false }
+# Its typed error names a failure of the connector, before any request was handed over;
+# already used by reqwest.
+hyper-util = { version = "0.1", default-features = false, features = ["client-legacy"] }
 tracing = { version = "0.1.39", default-features = false, features = ["std"] }
 erased-serde = "0.4"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 futures-core.workspace = true
-tokio = { version = "1", default-features = false, features = ["time"] }
+tokio = { version = "1", default-features = false, features = ["rt", "time"] }
 
 [features]
 # Nothing by default: a crate that only extends Concord must not choose the application's
-# TLS stack or proxy settings. The facade `concord` holds the defaults.
+# TLS stack or proxy settings. The facade `concord_api` holds the defaults.
 default = []
 # The TLS stack is the application's choice.
 rustls = ["reqwest/rustls"]
+native-tls = ["reqwest/native-tls"]
 http2 = ["reqwest/http2"]
 # The proxy settings of the system (macOS, Windows), as `reqwest` reads them by default.
 system-proxy = ["reqwest/system-proxy"]
 gzip = ["reqwest/gzip"]
 deflate = ["reqwest/deflate"]
+brotli = ["reqwest/brotli"]
+zstd = ["reqwest/zstd"]
+cookies = ["reqwest/cookies"]
 socks = ["reqwest/socks"]
 
 [dev-dependencies]

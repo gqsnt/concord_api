@@ -3,9 +3,9 @@
 // Test fixtures intentionally fail on unexpected outcomes.
 #![allow(clippy::unwrap_used)]
 
-use concord::error::Kind;
-use concord::page::IntoItems;
-use concord::{by_offset_limit, by_page, Json};
+use concord_api::error::Kind;
+use concord_api::page::IntoItems;
+use concord_api::{by_offset_limit, by_page, Json};
 use concord_testkit::Script;
 use serde::Deserialize;
 
@@ -25,7 +25,7 @@ impl IntoItems for Page {
     }
 }
 
-concord::api! {
+concord_api::api! {
     client Lists {
         base "https://lists.test";
         read Json;
@@ -86,7 +86,7 @@ async fn a_short_page_at_the_largest_offset_ends_unless_the_page_says_more() {
 /// An empty page that says more follow is never the end.
 #[tokio::test(start_paused = true)]
 async fn an_empty_page_that_announces_another_is_a_mismatch() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(200).body(r#"{"items":[]}"#);
     script.answer(200).body(r#"{"items":[1]}"#);
     let mut pages = Lists::new()
@@ -102,12 +102,12 @@ async fn an_empty_page_that_announces_another_is_a_mismatch() {
 }
 
 /// A limit of any new public trait with an implementation for closures: with a glob import of
-/// `concord::page::*`, `Pager::next_call` is found on a box of a closure before the author's own
+/// `concord_api::page::*`, `Pager::next_call` is found on a box of a closure before the author's own
 /// method of that name, which Rust reaches only through the box. This pins it, so a change notices.
 mod a_glob_import {
     use super::Page;
-    use concord::page::*;
-    use concord::{Answer, Fail, Json};
+    use concord_api::page::*;
+    use concord_api::{Answer, Fail, Json};
 
     type Callback = dyn FnMut(lists::Call<lists::Tokens>, &Answer<Page>) -> Option<lists::Call<lists::Tokens>>
         + Send;
@@ -133,7 +133,7 @@ mod a_glob_import {
         }
     }
 
-    concord::api! {
+    concord_api::api! {
         client Lists {
             base "https://lists.test";
             read Json;
@@ -150,7 +150,7 @@ mod a_glob_import {
 
     #[tokio::test(start_paused = true)]
     async fn a_glob_import_makes_a_boxed_closure_call_concords_next_call_not_the_authors() {
-        let script = concord_testkit::Script::new();
+        let script = concord_testkit::Script::new().lenient();
         script.answer(200).body(r#"{"items":[1]}"#);
         script.answer(200).body(r#"{"items":[2]}"#);
         let mut pages = Lists::new().with_transport(script.clone()).tokens().pages();
@@ -168,9 +168,9 @@ mod a_glob_import {
 /// short page does not hide it; an offset type needs no `Default`.
 mod offsets {
     use super::Page;
-    use concord::error::Kind;
-    use concord::page::by_offset_total;
-    use concord::{by_offset, by_offset_limit, Json};
+    use concord_api::error::Kind;
+    use concord_api::page::by_offset_total;
+    use concord_api::{by_offset, by_offset_limit, Json};
     use concord_testkit::Script;
     use serde::Serialize;
 
@@ -182,7 +182,7 @@ mod offsets {
         /// How many the list holds.
         pub total: u64,
     }
-    impl concord::page::IntoItems for Counted {
+    impl concord_api::page::IntoItems for Counted {
         type Item = u32;
         fn into_items(self) -> Vec<u32> {
             self.items
@@ -207,7 +207,7 @@ mod offsets {
         }
     }
 
-    concord::api! {
+    concord_api::api! {
         client Offsets {
             base "https://offsets.test";
             read Json;
@@ -274,8 +274,8 @@ mod offsets {
 
     /// The error after the first page, which must arrive.
     async fn second<T: Send + std::fmt::Debug, P: Send>(
-        mut pages: concord::Pages<T, P>,
-    ) -> concord::Error<P> {
+        mut pages: concord_api::Pages<T, P>,
+    ) -> concord_api::Error<P> {
         assert!(pages.try_next().await.unwrap().is_some());
         pages.try_next().await.unwrap_err()
     }
@@ -334,7 +334,7 @@ mod offsets {
 /// parameters inferred, and runs. The block's own tail is never reached.
 #[allow(unreachable_code)]
 mod a_macro_in_the_expression {
-    use concord::Json;
+    use concord_api::Json;
     use concord_testkit::Script;
 
     /// A page that says whether more follow.
@@ -357,7 +357,7 @@ mod a_macro_in_the_expression {
         };
     }
 
-    concord::api! {
+    concord_api::api! {
         client Macros {
             base "https://macros.test";
             read Json;

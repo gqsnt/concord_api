@@ -78,11 +78,11 @@ pub fn octets(data: impl Into<bytes::Bytes>) -> Body {
 /// inside an arbitrary struct:
 ///
 /// ```compile_fail
-/// # mod concord { pub use concord_core::Secret; pub use concord_extras::body::json; }
+/// # mod concord_api { pub use concord_core::Secret; pub use concord_extras::body::json; }
 /// #[derive(serde::Serialize)]
-/// struct Login { client_secret: concord::Secret }
-/// let _ = concord::json(Login {
-///     client_secret: concord::Secret::new("key"),
+/// struct Login { client_secret: concord_api::Secret }
+/// let _ = concord_api::json(Login {
+///     client_secret: concord_api::Secret::new("key"),
 /// });
 /// ```
 ///

@@ -3,7 +3,7 @@
 
 use apis::elasticsearch::{Elasticsearch, Pit};
 use apis::stripe::Stripe;
-use concord::error::Kind;
+use concord_api::error::Kind;
 use concord_testkit::Script;
 use serde_json::json;
 
@@ -25,7 +25,7 @@ async fn stripe_search_with_more_and_no_next_page_is_a_mismatch() {
 
 fn es(script: &Script) -> Elasticsearch {
     Elasticsearch::new(
-        "https://es.test".parse::<concord::Base>().unwrap(),
+        "https://es.test".parse::<concord_api::Base>().unwrap(),
         "ApiKey k",
     )
     .with_transport(script.clone())
@@ -59,8 +59,6 @@ async fn elasticsearch_a_point_in_time_that_does_not_move_is_a_mismatch() {
     ] {
         let script = Script::new();
         script.answer(200).body(hits("p2", sort.clone()));
-        script.answer(200).body(hits("p3", sort.clone()));
-        script.answer(200).body(hits("p4", sort.clone()));
         let pit = Pit {
             id: "p1".into(),
             keep_alive: "5m".into(),

@@ -67,7 +67,7 @@ async fn elasticsearch_uses_bounded_json_lines_without_changing_action_records()
     let script = Script::new();
     script.answer(204);
     let api = Elasticsearch::new(
-        "https://search.test".parse::<concord::Base>().unwrap(),
+        "https://search.test".parse::<concord_api::Base>().unwrap(),
         "PRIVATE_API_KEY",
     )
     .with_transport(script.clone());
@@ -90,15 +90,15 @@ async fn elasticsearch_uses_bounded_json_lines_without_changing_action_records()
         Some("application/x-ndjson")
     );
     let too_large = api
-        .bulk(vec![serde_json::json!("x".repeat(10 * concord::MIB))])
+        .bulk(vec![serde_json::json!("x".repeat(10 * concord_api::MIB))])
         .send_raw()
         .await
         .unwrap_err();
-    assert_eq!(too_large.kind(), concord::error::Kind::Build);
+    assert_eq!(too_large.kind(), concord_api::error::Kind::Build);
     assert_eq!(too_large.tries(), 0);
     assert!(matches!(
-        concord::JsonLinesError::find(&too_large),
-        Some(concord::JsonLinesError::TooLarge)
+        concord_api::JsonLinesError::find(&too_large),
+        Some(concord_api::JsonLinesError::TooLarge)
     ));
     assert_eq!(script.requests().len(), 1);
 }
@@ -111,7 +111,7 @@ async fn uuid_is_stable_across_attempts_and_fresh_for_a_second_call() {
     script.answer(204);
     let api = key::Payments::new()
         .with_transport(script.clone())
-        .with_retry(concord::Retry::standard());
+        .with_retry(concord_api::Retry::standard());
     api.create(100).await.unwrap();
     api.create(100).await.unwrap();
     let requests = script.requests();
@@ -152,14 +152,14 @@ async fn redirect_uses_a_second_credential_free_description_after_an_allowlist()
         .to_str()
         .unwrap()
         .to_owned();
-    let url = concord::reqwest::Url::parse(&location).unwrap();
+    let url = concord_api::reqwest::Url::parse(&location).unwrap();
     assert_eq!(url.scheme(), "https");
     assert_eq!(url.port_or_known_default(), Some(443));
     assert!(url.host_str().unwrap().ends_with(".downloads.example.com"));
-    let origin: concord::Base = url.origin().ascii_serialization().parse().unwrap();
+    let origin: concord_api::Base = url.origin().ascii_serialization().parse().unwrap();
     drop(response);
     let downloads = redirect::Downloads::new(origin).with_transport(script.clone());
-    let mut body = concord::transfer::at(downloads.fetch(), &location)
+    let mut body = concord_api::transfer::at(downloads.fetch(), &location)
         .unwrap()
         .await
         .unwrap();
@@ -180,11 +180,11 @@ async fn redirect_uses_a_second_credential_free_description_after_an_allowlist()
     );
     assert_eq!(requests[1].header("authorization"), None);
     assert_eq!(requests[1].url().as_str(), location);
-    let error = concord::transfer::at(downloads.fetch(), "https://internal.test/file")
+    let error = concord_api::transfer::at(downloads.fetch(), "https://internal.test/file")
         .unwrap()
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), concord::error::Kind::Build);
+    assert_eq!(error.kind(), concord_api::error::Kind::Build);
     assert_eq!(error.tries(), 0);
     assert_eq!(script.requests().len(), 2);
 }
@@ -192,8 +192,8 @@ async fn redirect_uses_a_second_credential_free_description_after_an_allowlist()
 #[tokio::test(start_paused = true)]
 async fn drive_session_urls_keep_their_query_and_call_error_type() {
     use apis::drive::{send_chunk, DriveSessions};
-    use concord::error::Kind;
-    use concord::transfer::TransferError;
+    use concord_api::error::Kind;
+    use concord_api::transfer::TransferError;
     use std::error::Error as _;
 
     let script = Script::new();
@@ -202,7 +202,7 @@ async fn drive_session_urls_keep_their_query_and_call_error_type() {
     script.answer(503).read_upload();
     let sessions = DriveSessions::new().with_transport(script.clone());
     let url = "https://www.googleapis.com/upload/drive/v3/files?upload_id=a%2fb&x=1&x=2";
-    let body = || concord::Body::new("abc", "application/octet-stream");
+    let body = || concord_api::Body::new("abc", "application/octet-stream");
 
     let error = send_chunk(&sessions, "/relative", "bytes 0-2/6", body())
         .await

@@ -14,20 +14,20 @@ use std::task::{Context, Poll};
 /// Turns the body of a response into the value. One statement of the description names a
 /// reader: `read x;`.
 ///
-/// The core has no format of its own. `concord`'s readers (`Json`, `Text`, `Binary`, `Stream`,
+/// The core has no format of its own. `concord_api`'s readers (`Json`, `Text`, `Binary`, `Stream`,
 /// and `JsonLines` and `Sse` for records) are built with this trait, and your own reader is
 /// used in the same way.
 ///
 /// ```
-/// # use concord_core as concord;
-/// use concord::read::{Incoming, ReadError, Reader};
+/// # use concord_core as concord_api;
+/// use concord_api::read::{Incoming, ReadError, Reader};
 ///
 /// #[derive(Clone, Copy)]
 /// struct Upper;
 ///
 /// impl Reader<String> for Upper {
 ///     async fn read(&self, body: Incoming) -> Result<String, ReadError> {
-///         let bytes = body.bytes(concord::MIB).await?;
+///         let bytes = body.bytes(concord_api::MIB).await?;
 ///         match std::str::from_utf8(&bytes) {
 ///             Ok(text) => Ok(text.to_uppercase()),
 ///             Err(e) => Err(ReadError::not_the_type(bytes).with_details(e.to_string())),
@@ -36,17 +36,17 @@ use std::task::{Context, Poll};
 /// }
 /// # use futures_util::FutureExt;
 /// # async {
-/// let transport = concord::fake(|_| Ok(concord::reply(200, "hello")));
-/// let request = concord::reqwest::Request::new(concord::http::Method::GET,
+/// let transport = concord_api::fake(|_| Ok(concord_api::reply(200, "hello")));
+/// let request = concord_api::reqwest::Request::new(concord_api::http::Method::GET,
 ///     "https://example.test/".parse().unwrap());
-/// let response = concord::Transport::send(&transport, request,
-///     concord::transport::TryInfo::new("hello.get", 1)).await.unwrap();
+/// let response = concord_api::Transport::send(&transport, request,
+///     concord_api::transport::TryInfo::new("hello.get", 1)).await.unwrap();
 /// assert_eq!(Upper.read(Incoming::new(response)).await.unwrap(), "HELLO");
 /// # }.now_or_never().unwrap();
 /// ```
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot read a `{T}`",
-    note = "the value of `read` must be a reader of the endpoint's type: one of `concord::read`, or a type that implements `concord::Reader<{T}>`"
+    note = "the value of `read` must be a reader of the endpoint's type: one of `concord_api::read`, or a type that implements `concord_api::Reader<{T}>`"
 )]
 pub trait Reader<T>: Send + Sync {
     /// Consume the Incoming body once and return the declared value or a ReadError.
@@ -86,20 +86,20 @@ impl Incoming {
     /// Creates a response to read from a `reqwest::Response`, with no timeouts and zero attempts.
     ///
     /// ```
-    /// # use concord_core as concord;
-    /// # use concord::read::{Incoming, Reader};
+    /// # use concord_core as concord_api;
+    /// # use concord_api::read::{Incoming, Reader};
     /// # use futures_util::FutureExt;
     /// # struct Text;
     /// # impl Reader<String> for Text {
-    /// #     async fn read(&self, body: Incoming) -> Result<String, concord::read::ReadError> {
+    /// #     async fn read(&self, body: Incoming) -> Result<String, concord_api::read::ReadError> {
     /// #         Ok(String::from_utf8_lossy(&body.bytes(100).await?).into_owned())
     /// #     }
     /// # }
     /// # async {
     /// # let reader = Text;
-    /// let text = reader.read(Incoming::new(concord::reply(200, "<a/>"))).await?;
+    /// let text = reader.read(Incoming::new(concord_api::reply(200, "<a/>"))).await?;
     /// assert_eq!(text, "<a/>");
-    /// # Ok::<(), concord::read::ReadError>(())
+    /// # Ok::<(), concord_api::read::ReadError>(())
     /// # }.now_or_never().unwrap().unwrap();
     /// ```
     pub fn new(response: reqwest::Response) -> Incoming {
@@ -111,7 +111,13 @@ impl Incoming {
             .and_then(|value| value.to_str().ok())
             .filter(|text| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
             .and_then(|text| text.parse().ok())
-            .or_else(|| response.content_length());
+            .or_else(|| response.content_length())
+            // These statuses never have a body: the length is that of another response.
+            .filter(|_| {
+                !status.is_informational()
+                    && status != http::StatusCode::NO_CONTENT
+                    && status != http::StatusCode::NOT_MODIFIED
+            });
         Incoming {
             stream: ByteStream {
                 body: Some(Box::pin(response.bytes_stream())),
@@ -127,6 +133,21 @@ impl Incoming {
         }
     }
 
+    /// Says which method the request had, for a response that you sent for yourself. A call
+    /// knows it already.
+    ///
+    /// The response to a `HEAD` has no body, and its `Content-Length` is the size that a `GET`
+    /// would have: with this, the empty body is a whole one. [`headers`](Incoming::headers)
+    /// keeps the header. The same holds without it for the statuses that never have a body:
+    /// `1xx`, `204` and `304`.
+    #[must_use]
+    pub fn for_method(mut self, method: &http::Method) -> Incoming {
+        if method == http::Method::HEAD {
+            self.stream.announced = None;
+        }
+        self
+    }
+
     /// Attach the call engine's clocks. Pass this Incoming to an answer helper.
     /// A directly constructed Incoming deliberately has no clocks.
     #[doc(hidden)]
@@ -137,6 +158,9 @@ impl Incoming {
 
     pub(crate) fn with_info(mut self, info: &TryInfo) -> Self {
         self.stream.info = info.clone();
+        if info.head {
+            self.stream.announced = None;
+        }
         if self.stream.clock.is_none() {
             self.stream.clock = info
                 .run()
@@ -294,11 +318,11 @@ fn allocation_error(stream: &ByteStream, error: std::collections::TryReserveErro
 /// belong in optional diagnostics, never in an error's ordinary message or source.
 ///
 /// ```
-/// # use concord_core as concord;
-/// let message = concord::read::details("é".repeat(1000));
+/// # use concord_core as concord_api;
+/// let message = concord_api::read::details("é".repeat(1000));
 /// assert!(message.len() <= 1024);
 /// assert!(message.ends_with(" … [cut]"));
-/// assert_eq!(concord::read::details(message.clone()), message);
+/// assert_eq!(concord_api::read::details(message.clone()), message);
 /// ```
 pub fn details(message: String) -> String {
     const MARK: &str = " … [cut]";
@@ -475,8 +499,8 @@ impl ReadError {
     /// decoder cause.
     ///
     /// ```compile_fail
-    /// # use concord_core as concord;
-    /// use concord::{bytes::Bytes, read::ReadError};
+    /// # use concord_core as concord_api;
+    /// use concord_api::{bytes::Bytes, read::ReadError};
     /// let decoder_error = std::io::Error::other("private answer value");
     /// let _ = ReadError::not_the_type(Bytes::new(), decoder_error);
     /// ```
@@ -513,8 +537,8 @@ impl ReadError {
     /// Free text belongs in [`Self::with_details`].
     ///
     /// ```compile_fail
-    /// # use concord_core as concord;
-    /// use concord::{bytes::Bytes, read::ReadError};
+    /// # use concord_core as concord_api;
+    /// use concord_api::{bytes::Bytes, read::ReadError};
     /// let text = String::from("items[PRIVATE_SENTINEL].kind");
     /// let _ = ReadError::not_the_type(Bytes::new()).at(text);
     /// ```
@@ -633,6 +657,21 @@ impl ReadError {
             kept: self.kept,
             details: self.details,
         }
+    }
+
+    /// Why a complete body is not the API's own problem; `None` when reading it failed for
+    /// another reason than the body itself.
+    pub(crate) fn into_problem_failure(
+        self,
+        headers: &Headers,
+    ) -> Option<(MismatchFailure, Option<String>)> {
+        let failure = match self.kind {
+            ReadKind::Decode => decode_failure(self.source, &self.body, self.kept, headers),
+            ReadKind::ContentType => MismatchFailure::ContentType,
+            ReadKind::Limit => MismatchFailure::BodyLimit,
+            ReadKind::Transport(_) | ReadKind::Forward(_) => return None,
+        };
+        Some((failure, self.details))
     }
 
     pub(crate) fn into_refused<P>(
@@ -917,19 +956,19 @@ type ResponseBody = Pin<Box<dyn Stream<Item = Result<Bytes, reqwest::Error>> + S
 
 /// A body that is handed over to you, to read as it arrives.
 ///
-/// An endpoint returns it with `read concord::read::Stream;` and `-> ByteStream`:
+/// An endpoint returns it with `read concord_api::read::Stream;` and `-> ByteStream`:
 /// the call ends at the head, and the body is yours. The call's timeouts keep running while
 /// you read it: the call timeout (`with_timeout`) runs until the end of the stream, and the
 /// idle timeout (30 seconds by default) runs while a `try_next()` waits.
 ///
 /// ```
-/// # use concord_core as concord;
+/// # use concord_core as concord_api;
 /// mod files {
-/// #   use concord_core as concord;
+/// #   use concord_core as concord_api;
 ///     pub struct Problem;
-///     pub type Result<T> = std::result::Result<T, concord::Error<Problem>>;
+///     pub type Result<T> = std::result::Result<T, concord_api::Error<Problem>>;
 /// }
-/// async fn consume(mut body: concord::ByteStream) -> files::Result<usize> {
+/// async fn consume(mut body: concord_api::ByteStream) -> files::Result<usize> {
 ///     let mut length = 0;
 ///     while let Some(chunk) = body.try_next().await? {
 ///         length += chunk.len();
@@ -937,7 +976,7 @@ type ResponseBody = Pin<Box<dyn Stream<Item = Result<Bytes, reqwest::Error>> + S
 ///     Ok(length)
 /// }
 /// # use futures_util::FutureExt;
-/// let body = concord::read::Incoming::new(concord::reply(200, "hello")).stream();
+/// let body = concord_api::read::Incoming::new(concord_api::reply(200, "hello")).stream();
 /// assert_eq!(consume(body).now_or_never().unwrap().unwrap(), 5);
 /// ```
 pub struct ByteStream {
@@ -996,6 +1035,7 @@ impl BodyFailure {
                     BodyTimeout::IdleFromDescription(duration) => {
                         (Clock::DescriptionIdle, duration)
                     }
+                    BodyTimeout::Attempt(duration) => (Clock::Attempt, duration),
                     BodyTimeout::Total(duration) => (Clock::Total, duration),
                 };
                 Error::clock(info.endpoint(), info.number(), clock, duration)
@@ -1038,8 +1078,8 @@ impl ByteStream {
     /// them) calls this before it yields, so that the deadline ends it even when no read waits.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// fn late(body: &mut concord::ByteStream) -> bool {
+    /// # use concord_core as concord_api;
+    /// fn late(body: &mut concord_api::ByteStream) -> bool {
     ///     body.check_deadline().is_err()
     /// }
     /// ```
@@ -1194,12 +1234,12 @@ impl ByteStream {
     /// records is the framer's own, and each of its errors consumes it, so that a body gives
     /// at most one error, and a reader cannot report a fault of another body or a number of its
     /// own as this body's record. The generated code checks that an endpoint's declared
-    /// `RecordStream<T, concord::Error<P>>` names the client's own problem type, so a refusal
+    /// `RecordStream<T, concord_api::Error<P>>` names the client's own problem type, so a refusal
     /// that reaches a caller holds the client's problem type, whatever reader made it.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// fn records<P>(body: concord::read::Incoming) -> concord::read::RecordBody<P> {
+    /// # use concord_core as concord_api;
+    /// fn records<P>(body: concord_api::read::Incoming) -> concord_api::read::RecordBody<P> {
     ///     body.stream().into_records()
     /// }
     /// ```
@@ -1232,11 +1272,11 @@ impl ByteStream {
 /// `Debug` prints the status, the names of the headers and the count.
 ///
 /// ```no_run
-/// # use concord_core as concord;
-/// use concord::read::{RecordBody, RecordFault};
+/// # use concord_core as concord_api;
+/// use concord_api::read::{RecordBody, RecordFault};
 ///
 /// /// A reader of lines of your own: each chunk is one record here.
-/// async fn next_line<P>(mut body: RecordBody<P>) -> Result<(RecordBody<P>, Vec<u8>), concord::Error<P>> {
+/// async fn next_line<P>(mut body: RecordBody<P>) -> Result<(RecordBody<P>, Vec<u8>), concord_api::Error<P>> {
 ///     body.start_record();
 ///     match body.next_chunk().await? {
 ///         Some(chunk) if chunk.len() > 4096 => Err(body.fail(RecordFault::too_large())),
@@ -1257,8 +1297,8 @@ impl<P> RecordBody<P> {
     /// timer.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// async fn chunk(body: &mut concord::read::RecordBody<()>) -> Result<usize, concord::Error> {
+    /// # use concord_core as concord_api;
+    /// async fn chunk(body: &mut concord_api::read::RecordBody<()>) -> Result<usize, concord_api::Error> {
     ///     Ok(body.next_chunk().await?.map_or(0, |chunk| chunk.len()))
     /// }
     /// ```
@@ -1272,9 +1312,9 @@ impl<P> RecordBody<P> {
     /// does, for a framer that is itself polled.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
+    /// # use concord_core as concord_api;
     /// use std::task::{Context, Poll};
-    /// fn poll(body: &mut concord::read::RecordBody<()>, cx: &mut Context<'_>) -> bool {
+    /// fn poll(body: &mut concord_api::read::RecordBody<()>, cx: &mut Context<'_>) -> bool {
     ///     matches!(body.poll_chunk(cx), Poll::Ready(None))
     /// }
     /// ```
@@ -1286,8 +1326,8 @@ impl<P> RecordBody<P> {
     /// see [`ByteStream::check_deadline`].
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// fn late(body: &mut concord::read::RecordBody<()>) -> bool {
+    /// # use concord_core as concord_api;
+    /// fn late(body: &mut concord_api::read::RecordBody<()>) -> bool {
     ///     body.check_deadline().is_err()
     /// }
     /// ```
@@ -1298,8 +1338,8 @@ impl<P> RecordBody<P> {
     /// Counts one more record: the record that begins now, and that a later error names.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// fn begin(body: &mut concord::read::RecordBody<()>) {
+    /// # use concord_core as concord_api;
+    /// fn begin(body: &mut concord_api::read::RecordBody<()>) {
     ///     body.start_record();
     /// }
     /// ```
@@ -1310,8 +1350,8 @@ impl<P> RecordBody<P> {
     /// Returns the one-based position of the record that began last, or zero before the first.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// fn position(body: &concord::read::RecordBody<()>) -> usize {
+    /// # use concord_core as concord_api;
+    /// fn position(body: &concord_api::read::RecordBody<()>) -> usize {
     ///     body.record()
     /// }
     /// ```
@@ -1322,8 +1362,8 @@ impl<P> RecordBody<P> {
     /// Returns the status of the response.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// fn status(body: &concord::read::RecordBody<()>) -> concord::http::StatusCode {
+    /// # use concord_core as concord_api;
+    /// fn status(body: &concord_api::read::RecordBody<()>) -> concord_api::http::StatusCode {
     ///     body.status()
     /// }
     /// ```
@@ -1334,8 +1374,8 @@ impl<P> RecordBody<P> {
     /// Returns the headers of the response.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// fn headers(body: &concord::read::RecordBody<()>) -> &concord::Headers {
+    /// # use concord_core as concord_api;
+    /// fn headers(body: &concord_api::read::RecordBody<()>) -> &concord_api::Headers {
     ///     body.headers()
     /// }
     /// ```
@@ -1349,8 +1389,8 @@ impl<P> RecordBody<P> {
     /// events.watch`. The body is released.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// fn refuse(body: concord::read::RecordBody<u16>) -> concord::Error<u16> {
+    /// # use concord_core as concord_api;
+    /// fn refuse(body: concord_api::read::RecordBody<u16>) -> concord_api::Error<u16> {
     ///     body.refuse(410)
     /// }
     /// ```
@@ -1371,9 +1411,9 @@ impl<P> RecordBody<P> {
     /// released.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// use concord::read::RecordFault;
-    /// fn not_utf8(body: concord::read::RecordBody<()>) -> concord::Error {
+    /// # use concord_core as concord_api;
+    /// use concord_api::read::RecordFault;
+    /// fn not_utf8(body: concord_api::read::RecordBody<()>) -> concord_api::Error {
     ///     body.fail(RecordFault::not_utf8())
     /// }
     /// ```
@@ -1424,8 +1464,8 @@ impl<P> std::fmt::Debug for RecordBody<P> {
 /// `Debug` prints the kind of fault.
 ///
 /// ```no_run
-/// # use concord_core as concord;
-/// let fault = concord::read::RecordFault::not_decoded().at(1, 34);
+/// # use concord_core as concord_api;
+/// let fault = concord_api::read::RecordFault::not_decoded().at(1, 34);
 /// ```
 pub struct RecordFault {
     kind: FaultKind,
@@ -1455,8 +1495,8 @@ impl RecordFault {
     /// `record 7 exceeds the reader's size limit`.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// let fault = concord::read::RecordFault::too_large();
+    /// # use concord_core as concord_api;
+    /// let fault = concord_api::read::RecordFault::too_large();
     /// ```
     pub fn too_large() -> Self {
         Self::of(FaultKind::TooLarge)
@@ -1465,8 +1505,8 @@ impl RecordFault {
     /// The record is not valid UTF-8: `record 7 is not UTF-8`.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// let fault = concord::read::RecordFault::not_utf8();
+    /// # use concord_core as concord_api;
+    /// let fault = concord_api::read::RecordFault::not_utf8();
     /// ```
     pub fn not_utf8() -> Self {
         Self::of(FaultKind::NotUtf8)
@@ -1476,8 +1516,8 @@ impl RecordFault {
     /// `record 7 could not be decoded`.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// let fault = concord::read::RecordFault::not_decoded();
+    /// # use concord_core as concord_api;
+    /// let fault = concord_api::read::RecordFault::not_decoded();
     /// ```
     pub fn not_decoded() -> Self {
         Self::of(FaultKind::NotDecoded)
@@ -1489,8 +1529,8 @@ impl RecordFault {
     /// a line of zero, which a decoder gives when it does not know the place, keeps nothing.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// let fault = concord::read::RecordFault::not_decoded().at(1, 34);
+    /// # use concord_core as concord_api;
+    /// let fault = concord_api::read::RecordFault::not_decoded().at(1, 34);
     /// ```
     #[must_use]
     pub fn at(mut self, line: usize, column: usize) -> Self {
@@ -1504,8 +1544,8 @@ impl RecordFault {
     /// `record 7 does not fit the stream`.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// let fault = concord::read::RecordFault::does_not_fit();
+    /// # use concord_core as concord_api;
+    /// let fault = concord_api::read::RecordFault::does_not_fit();
     /// ```
     pub fn does_not_fit() -> Self {
         Self::of(FaultKind::DoesNotFit)
@@ -1517,8 +1557,8 @@ impl RecordFault {
     /// that the body itself finds, `reason()` is `None`.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// let fault = concord::read::RecordFault::rejected("message_stop before message_start");
+    /// # use concord_core as concord_api;
+    /// let fault = concord_api::read::RecordFault::rejected("message_stop before message_start");
     /// ```
     pub fn rejected(reason: &'static str) -> Self {
         Self {
@@ -1531,8 +1571,8 @@ impl RecordFault {
     /// `the body ended before its last record`.
     ///
     /// ```no_run
-    /// # use concord_core as concord;
-    /// let fault = concord::read::RecordFault::ended_early();
+    /// # use concord_core as concord_api;
+    /// let fault = concord_api::read::RecordFault::ended_early();
     /// ```
     pub fn ended_early() -> Self {
         Self::of(FaultKind::EndedEarly)

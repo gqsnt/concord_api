@@ -7,9 +7,9 @@
 //! log of the thread, so a test sees what was read, and in which order.
 #![allow(dead_code)]
 
-use concord::error::Kind;
-use concord::page::{by_offset_total, Call, IntoItems, Paging, Slot};
-use concord::{by_cursor, by_link, by_offset, mismatch, Answer, Fail, Json};
+use concord_api::error::Kind;
+use concord_api::page::{by_offset_total, Call, IntoItems, Paging, Slot};
+use concord_api::{by_cursor, by_link, by_offset, mismatch, Answer, Fail, Json};
 use concord_testkit::Script;
 use serde::Deserialize;
 use std::cell::RefCell;
@@ -244,7 +244,7 @@ where
     paging
 }
 
-concord::api! {
+concord_api::api! {
     /// A list whose pager is put together at run time.
     pub client Walk {
         base "https://walk.test";
@@ -419,7 +419,7 @@ pub struct Walked {
 }
 
 fn script(replies: &[Reply]) -> Script {
-    let script = Script::new();
+    let script = Script::new().lenient();
     for reply in replies {
         let mut answer = script
             .answer(200)
@@ -458,7 +458,7 @@ fn call(walk: &Walk, inputs: &Inputs) -> walk::Call<walk::List> {
     call
 }
 
-fn ended<E>(error: concord::Error<E>) -> End {
+fn ended<E>(error: concord_api::Error<E>) -> End {
     End::Failed {
         kind: error.kind(),
         line: error.to_string(),
@@ -581,7 +581,7 @@ pub async fn walk(spec: &Spec, inputs: &Inputs, replies: &[Reply]) -> Walked {
 }
 
 /// Every text an error shows: its line, its `Debug`, its reason and each `source()`.
-pub fn texts<E: std::fmt::Debug>(error: &concord::Error<E>) -> Vec<String> {
+pub fn texts<E: std::fmt::Debug>(error: &concord_api::Error<E>) -> Vec<String> {
     let mut texts = vec![error.to_string(), format!("{error:?}")];
     texts.extend(error.reason().map(str::to_owned));
     let mut source = error.source();

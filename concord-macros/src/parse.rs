@@ -32,6 +32,8 @@ pub(crate) struct Parsed {
 pub(crate) fn parse(tokens: TokenStream) -> Parsed {
     let mut diagnostics = Diagnostics::default();
     let mut pending_root = None;
+    let mut header = TokenStream::new();
+    let mut defaults = TokenStream::new();
     if let Err(error) = guard_tokens(tokens.clone(), 136, false) {
         diagnostics.push(error);
         return Parsed {
@@ -41,6 +43,7 @@ pub(crate) fn parse(tokens: TokenStream) -> Parsed {
     }
     let result = (|input: ParseStream<'_>| {
         let attrs = input.call(Attribute::parse_outer)?;
+        let start = input.cursor();
         let visibility = input.parse()?;
         let keyword = word(input, "client")?;
         pending_root = Some(declaration(
@@ -51,6 +54,11 @@ pub(crate) fn parse(tokens: TokenStream) -> Parsed {
             0,
             &mut Boundary::DeclarationHeader,
         )?);
+        // The only top-level brace group is the client body. Its children
+        // belong to this invocation, only the defaults travel to extensions.
+        header = written(start, input.cursor()).tokens().into_iter()
+            .take_while(|t| !matches!(t, TokenTree::Group(g) if g.delimiter() == proc_macro2::Delimiter::Brace))
+            .collect();
         // syn's Parser rejects any remaining tokens, including a second client.
         Ok(())
     })
@@ -59,8 +67,12 @@ pub(crate) fn parse(tokens: TokenStream) -> Parsed {
         diagnostics.push(error);
     }
     let client = pending_root
-        .and_then(|root| build_tree(root, &mut diagnostics))
-        .map(|node| Client { node });
+        .and_then(|root| build_tree(root, &mut diagnostics, &mut defaults))
+        .map(|node| Client {
+            node,
+            defaults: quote::quote!(#header { #defaults }),
+            extension: None,
+        });
     Parsed {
         client,
         diagnostics,
@@ -120,7 +132,11 @@ struct PendingNode {
 
 /// Parse each node on the work queue, then assemble the owned AST bottom-up.
 /// Neither DSL descent nor tree assembly consumes the Rust call stack.
-fn build_tree(root: PendingNode, diagnostics: &mut Diagnostics) -> Option<Node> {
+fn build_tree(
+    root: PendingNode,
+    diagnostics: &mut Diagnostics,
+    defaults: &mut TokenStream,
+) -> Option<Node> {
     let mut queue = VecDeque::from([(0usize, root)]);
     let mut records = Vec::new();
     let mut next_id = 1usize;
@@ -134,6 +150,7 @@ fn build_tree(root: PendingNode, diagnostics: &mut Diagnostics) -> Option<Node> 
                     pending.depth,
                     diagnostics,
                     &mut descendants,
+                    (id == 0).then_some(defaults),
                 );
                 Ok(())
             })
@@ -215,12 +232,20 @@ fn declaration(
     };
     let name = input.call(Ident::parse_any)?;
     *recovery = Boundary::DeclarationBody;
+    if input.peek(Token![<]) && matches!(kind, NodeKind::Scope | NodeKind::Endpoint(_)) {
+        return Err(input.error(
+            "generic scopes and endpoints are unsupported; use concrete input and response types",
+        ));
+    }
     let required = matches!(kind, NodeKind::Part | NodeKind::Endpoint(_));
     let signature = if required || input.peek(syn::token::Paren) {
         Some(signature(input)?)
     } else {
         None
     };
+    if matches!(kind, NodeKind::Endpoint(_)) && input.peek(Token![=>]) {
+        return Err(input.error("expected `->` before response type; found `=>`"));
+    }
     let output = if matches!(kind, NodeKind::Endpoint(_)) && input.peek(Token![->]) {
         Some(Output {
             arrow: input.parse()?,
@@ -230,6 +255,7 @@ fn declaration(
         None
     };
     let mut node = Node {
+        facade: None,
         parse_failed: false,
         signatures_uncertain: false,
         span: keyword.span(),
@@ -251,6 +277,20 @@ fn declaration(
             body: None,
             depth,
         });
+    }
+    if matches!(node.kind, NodeKind::Endpoint(_)) && !input.peek(syn::token::Brace) {
+        if input.peek(Token![,]) {
+            return Err(input.error("unexpected `,`; expected `;` or an endpoint body"));
+        }
+        let tail = node.output.as_ref().map_or_else(
+            || {
+                node.signature
+                    .as_ref()
+                    .map_or(node.name.span(), |s| s.parens.span.close())
+            },
+            |output| output.ty.span(),
+        );
+        return Err(syn::Error::new(tail, "expected `;` or an endpoint body"));
     }
     let content;
     node.braces = Some(braced!(content in input));
@@ -318,6 +358,7 @@ fn block(
     depth: usize,
     diagnostics: &mut Diagnostics,
     descendants: &mut Vec<PendingNode>,
+    mut defaults: Option<&mut TokenStream>,
 ) {
     let mut state = BlockState {
         phase: Phase::Statements,
@@ -329,19 +370,30 @@ fn block(
         let start = fork.cursor();
         state.recovery = Boundary::Node;
         match block_item(&fork, node, depth, &mut state, diagnostics, descendants) {
-            Ok(()) => input.advance_to(&fork),
+            Ok(()) => {
+                if state.phase != Phase::Children {
+                    if let Some(tokens) = defaults.as_deref_mut() {
+                        tokens.extend(written(start, fork.cursor()).tokens());
+                    }
+                }
+                input.advance_to(&fork);
+            }
             Err(error) => {
-                node.parse_failed = true;
-                node.signatures_uncertain |= matches!(
-                    state.recovery,
-                    Boundary::DeclarationHeader | Boundary::DeclarationBody
-                );
                 let boundary = if error_is_depth(&error) {
                     Boundary::DepthLine
                 } else {
                     state.recovery
                 };
-                diagnostics.push(error);
+                if matches!(
+                    state.recovery,
+                    Boundary::DeclarationHeader | Boundary::DeclarationBody
+                ) {
+                    node.signatures_uncertain = true;
+                    diagnostics.discarded_child(error);
+                } else {
+                    node.parse_failed = true;
+                    diagnostics.push(error);
+                }
                 recover(&fork, boundary, fork.cursor() != start);
                 resume_after_error(input, &fork);
             }
@@ -359,6 +411,7 @@ fn block_item(
 ) -> syn::Result<()> {
     let attrs = input.call(Attribute::parse_outer)?;
     let line_start = input.cursor();
+    let visibility: Visibility = input.parse()?;
     let mut keyword = input.call(Ident::parse_any)?;
     let edit = if matches!(keyword.to_string().as_str(), "override" | "remove")
         && next_word(input).is_some_and(|word| is_statement(&word))
@@ -370,14 +423,52 @@ fn block_item(
         None
     };
     let spelling = keyword.to_string();
+    if !matches!(visibility, Visibility::Inherited) && spelling != "scope" && !is_method(&spelling)
+    {
+        return Err(syn::Error::new_spanned(
+            visibility,
+            "visibility applies only to scopes and endpoints",
+        ));
+    }
+    if spelling == "crate" {
+        if !matches!(node.kind, NodeKind::Client)
+            || state.phase != Phase::Statements
+            || !attrs.is_empty()
+        {
+            return Err(syn::Error::new(
+                keyword.span(),
+                "put `crate path;` in the client before parts and children, without attributes",
+            ));
+        }
+        if node.facade.is_some() {
+            return Err(syn::Error::new(
+                keyword.span(),
+                "duplicate facade path; keep one `crate path;`",
+            ));
+        }
+        let mut path = input.call(syn::Path::parse_mod_style)?;
+        if let Some(first) = path.segments.first() {
+            if first.ident == "self" || first.ident == "super" {
+                return Err(syn::Error::new(
+                    first.ident.span(),
+                    "use an external crate name or a path starting with `crate::`",
+                ));
+            }
+            if first.ident != "crate" {
+                path.leading_colon.get_or_insert_with(Default::default);
+            }
+        }
+        input.parse::<Token![;]>()?;
+        node.facade = Some(path);
+        return Ok(());
+    }
     // A contextual word followed by parentheses is a missing-method endpoint
     // before it can be interpreted as a statement (status(), read(), ...).
     if !matches!(node.kind, NodeKind::Endpoint(_)) && missing_method(input, &spelling) {
         state.phase = Phase::Children;
         recover(input, Boundary::DeclarationHeader, true);
-        node.parse_failed = true;
         node.signatures_uncertain = true;
-        diagnostics.raise(
+        diagnostics.discarded_message(
             keyword.span(),
             diag::missing_method(&written(line_start, input.cursor())),
         );
@@ -472,7 +563,7 @@ fn block_item(
         let mut child = declaration(
             input,
             attrs,
-            Visibility::Inherited,
+            visibility,
             keyword,
             next_depth,
             &mut state.recovery,
@@ -501,6 +592,13 @@ fn block_item(
         }
         descendants.push(child);
         return Ok(());
+    }
+    if spelling.bytes().all(|c| c.is_ascii_uppercase())
+        && !matches!(node.kind, NodeKind::Endpoint(_))
+    {
+        state.phase = Phase::Children;
+        state.recovery = Boundary::DeclarationBody;
+        return Err(syn::Error::new(keyword.span(), format!("unknown HTTP method `{spelling}`\nhelp: write `METHOD \"{spelling}\"` for a custom method")));
     }
     let expected = "expected a statement, `part`, `scope`, or HTTP method";
     let help = match spelling.as_str() {
@@ -759,6 +857,10 @@ fn entry(input: ParseStream<'_>) -> syn::Result<Entry> {
 }
 
 fn arms(input: ParseStream<'_>, diagnostics: &mut Diagnostics) -> syn::Result<Arms> {
+    let exhaustive = next_word(input).as_deref() == Some("exhaustive");
+    if exhaustive {
+        word(input, "exhaustive")?;
+    }
     let content;
     let braces = braced!(content in input);
     guard_tokens(content.fork().parse()?, 64, true)?;
@@ -788,6 +890,7 @@ fn arms(input: ParseStream<'_>, diagnostics: &mut Diagnostics) -> syn::Result<Ar
         }
     }
     Ok(Arms {
+        exhaustive,
         parse_failed,
         braces,
         arms,
@@ -807,10 +910,17 @@ fn arm(input: ParseStream<'_>) -> syn::Result<Arm> {
             span,
             edit,
             key,
+            reader: None,
             fields: None,
             expression: None,
         });
     }
+    let reader = if next_word(input).as_deref() == Some("read") {
+        word(input, "read")?;
+        Some(input.call(Expr::parse_without_eager_brace)?)
+    } else {
+        None
+    };
     let fields = if input.peek(syn::token::Brace) {
         let content;
         let braces = braced!(content in input);
@@ -842,6 +952,7 @@ fn arm(input: ParseStream<'_>) -> syn::Result<Arm> {
         span,
         edit,
         key,
+        reader,
         fields,
         expression: Some(arm_expression(input)?),
     })
@@ -979,8 +1090,11 @@ fn recover(input: ParseStream<'_>, boundary: Boundary, mut progressed: bool) {
         }
         if progressed
             && matches!(boundary, Boundary::DeclarationBody)
-            && next_word(input)
-                .is_some_and(|word| is_method(&word) || matches!(word.as_str(), "scope" | "part"))
+            && (input.peek(Token![#])
+                || input.peek(Token![pub])
+                || next_word(input).is_some_and(|word| {
+                    is_method(&word) || matches!(word.as_str(), "scope" | "part")
+                }))
         {
             return;
         }
@@ -1160,7 +1274,11 @@ fn depth_error(span: Span) -> syn::Error {
 /// pass also protects syn's token-buffer construction; local Rust passes reset
 /// their depth at the expression boundary. Flat recursive operator/postfix
 /// chains are bounded too, including unary expressions without any delimiters.
-fn guard_tokens(tokens: TokenStream, group_limit: usize, expression: bool) -> syn::Result<()> {
+pub(crate) fn guard_tokens(
+    tokens: TokenStream,
+    group_limit: usize,
+    expression: bool,
+) -> syn::Result<()> {
     let mut pending = vec![(tokens, 0usize, 0usize, false)];
     while let Some((tokens, groups, inherited, opaque)) = pending.pop() {
         let mut operators = 0usize;

@@ -2,8 +2,8 @@
 
 #![cfg(feature = "json")]
 
-use concord::error::{Kept, Kind};
-use concord::Error;
+use concord_api::error::{Kept, Kind};
+use concord_api::Error;
 use concord_extras::read::Json;
 use concord_testkit::Script;
 use serde::Deserialize;
@@ -20,7 +20,7 @@ struct Problem {
     message: String,
 }
 
-concord::api! {
+concord_api::api! {
     client Api {
         base "https://envelopes.test";
         read Json;

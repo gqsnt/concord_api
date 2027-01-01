@@ -1,6 +1,6 @@
 // Rust puts an identifier in NFC before the macro reads it: `Kite`, written with
 // U+212A KELVIN SIGN, is the client `Kite`.
-concord::api! {
+concord_api::api! {
     pub client Kite {
         base "https://a.test";
         GET fly();

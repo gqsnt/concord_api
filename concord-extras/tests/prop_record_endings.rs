@@ -2,14 +2,14 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
-use concord::bytes::Bytes;
-use concord::error::{Class, Kind};
-use concord::http::HeaderMap;
-use concord::limit::Limit;
-use concord::read::{
+use concord_api::bytes::Bytes;
+use concord_api::error::{Class, Kind};
+use concord_api::http::HeaderMap;
+use concord_api::limit::Limit;
+use concord_api::read::{
     Incoming, JsonLine, JsonLines, Reader, RecordFail, RecordStream, Sse, SseEvent, Step,
 };
-use concord::Error;
+use concord_api::Error;
 use concord_testkit::Script;
 use futures_util::{FutureExt, StreamExt};
 use proptest::prelude::*;
@@ -64,7 +64,7 @@ type Records = RecordStream<Item, Error<String>>;
 
 fn map(
     mut item: Item,
-    decode: impl FnOnce() -> Result<String, concord::read::RecordError>,
+    decode: impl FnOnce() -> Result<String, concord_api::read::RecordError>,
 ) -> Mapped {
     Ok(match item.text.as_str() {
         text if text.trim_end_matches(' ') == "skip" => Step::Skip,
@@ -85,7 +85,7 @@ fn map(
 }
 
 fn unrelated_failure() -> RecordFail<String> {
-    let body = Incoming::new(concord::reply(200, "too long"));
+    let body = Incoming::new(concord_api::reply(200, "too long"));
     let mut other: RecordStream<()> = JsonLines::new(0)
         .read(body)
         .now_or_never()
@@ -125,10 +125,10 @@ fn event(record: SseEvent) -> Mapped {
     )
 }
 
-concord::api! {
+concord_api::api! {
     client Feed {
         base "https://feed.test";
-        problem String read concord::Json;
+        problem String read concord_api::Json;
         GET lines() -> Records { read JsonLines::new(BOUND).try_map(line).until_end_of_body(); }
         GET lines_last() -> Records { read JsonLines::new(BOUND).try_map(line).until_last_record(); }
         GET events() -> Records { read Sse::new(BOUND).try_map(event).until_end_of_body(); }
@@ -453,24 +453,24 @@ async fn check(
         }
         std::task::Poll::Ready(None)
     });
-    let mut reply = concord::reply(200, concord::reqwest::Body::wrap_stream(source));
+    let mut reply = concord_api::reply(200, concord_api::reqwest::Body::wrap_stream(source));
     *reply.headers_mut() = head.clone();
     let reply = Mutex::new(Some(reply));
     let sends = Arc::new(AtomicUsize::new(0));
     let sent = sends.clone();
     let attempts = if retry { 2 } else { 1 };
     let client = Feed::new()
-        .with_transport(concord::fake(move |_| {
+        .with_transport(concord_api::fake(move |_| {
             if sent.fetch_add(1, SeqCst) == 0 && retry {
-                return Ok(concord::reply(503, ""));
+                return Ok(concord_api::reply(503, ""));
             }
             Ok(reply
                 .lock()
                 .unwrap()
                 .take()
-                .unwrap_or_else(|| concord::reply(204, "")))
+                .unwrap_or_else(|| concord_api::reply(204, "")))
         }))
-        .with_retry(concord::Retry::standard())
+        .with_retry(concord_api::Retry::standard())
         .with_middleware(Limit::new().max_in_flight(1));
 
     let timeout = Duration::from_secs(if matches!(tail, Tail::Deadline) {
@@ -831,12 +831,12 @@ async fn final_frame_releases_the_place_before_buffered_records_are_read() {
 async fn zero_bound_admits_only_the_empty_crlf_record() {
     for (limit, wire) in [(0, "\r"), (1, "x\r\n")] {
         let mut raw: RecordStream<()> = JsonLines::new(limit)
-            .read(Incoming::new(concord::reply(200, wire)))
+            .read(Incoming::new(concord_api::reply(200, wire)))
             .await
             .unwrap();
         assert!(matches!(
             raw.try_next().await,
-            Err(concord::read::RecordError::TooLarge { limit: actual, .. }) if actual == limit
+            Err(concord_api::read::RecordError::TooLarge { limit: actual, .. }) if actual == limit
         ));
     }
     let script = Script::new();

@@ -31,7 +31,7 @@ macro_rules! next {
     };
 }
 
-concord::api! {
+concord_api::api! {
     client Probe {
         base "https://example.invalid";
         part finish() {
@@ -39,7 +39,7 @@ concord::api! {
         }
         part paging(offset?: u32) {
             query {offset;}
-            read concord::Json;
+            read concord_api::Json;
             paginate move |call, _| alternate!(pager (next!(call)) ({ let _ = call; None }));
         }
         GET text(..finish) -> FinishText { path "text"; }
@@ -64,9 +64,9 @@ impl probe::Call<probe::Second> {
 async fn main() {
     let requests = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&requests);
-    let api = Probe::new().with_transport(concord::fake(move |request| {
+    let api = Probe::new().with_transport(concord_api::fake(move |request| {
         log.lock().unwrap().push(request.url().to_string());
-        Ok(concord::reply(200, "[7]"))
+        Ok(concord_api::reply(200, "[7]"))
     }));
 
     let text: FinishText = api.text().await.unwrap();

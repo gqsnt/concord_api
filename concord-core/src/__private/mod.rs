@@ -11,13 +11,14 @@ mod client;
 mod data;
 mod output;
 mod page;
+mod raw;
 mod run;
 mod value;
 
 pub use answer::{
     answer_empty, answer_head, answer_read, arm, cut_details, frame_answer, no_arm, read_body,
-    reader, reader_for_problem, reader_for_response, refused, refused_plain, CheckedReader,
-    PlainRefusal, ProblemRefusal, Refusal,
+    read_info, reader, reader_for_problem, reader_for_response, refused, refused_plain,
+    CheckedReader, PlainRefusal, ProblemRefusal, Refusal,
 };
 pub use build::{
     build_error, evaluate_body, evaluate_entry, prepare_call, transfer_url_error, Draft, Piece,
@@ -28,10 +29,7 @@ pub use call::{
 };
 pub use client::{Core, Options};
 pub use data::{
-    CallData, ClientKey, ClientProblem, EndpointInputs1, EndpointInputs10, EndpointInputs11,
-    EndpointInputs12, EndpointInputs13, EndpointInputs14, EndpointInputs15, EndpointInputs16,
-    EndpointInputs2, EndpointInputs3, EndpointInputs4, EndpointInputs5, EndpointInputs6,
-    EndpointInputs7, EndpointInputs8, EndpointInputs9, EndpointType, InputSlot, OwnerView,
+    CallData, ClientKey, ClientProblem, EndpointStorage, EndpointType, InputSlot, OwnerView,
     StoredType,
 };
 pub use output::{

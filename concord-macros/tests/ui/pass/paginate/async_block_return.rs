@@ -1,10 +1,10 @@
 #![allow(dead_code, unused_braces, unused_imports, unused_macros, unreachable_code, clippy::all)]
 // A `return` inside a nested `async` block is that block's own: the expression is still a call at
 // its tail, and takes the pager path.
-use concord::{by_cursor, Json};
+use concord_api::{by_cursor, Json};
 #[derive(serde::Deserialize)]
 pub struct Page { pub next: Option<String> }
-concord::api! {
+concord_api::api! {
     pub client Probe {
         base "https://probe.example.test";
         read Json;

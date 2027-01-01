@@ -45,6 +45,16 @@ impl crate::page::Call for TestCall {
 }
 
 impl Call for TestCall {
+    fn links_from(mut self, base: Result<crate::Base, crate::base::BaseError>) -> Self {
+        self.options.links_from(base);
+        self
+    }
+
+    fn public_url(&self) -> Option<reqwest::Url> {
+        self.draft()
+            .public_url(&self.core, &self.options, Self::PATH)
+    }
+
     fn request(&self) -> Result<reqwest::Request, crate::Error> {
         self.draft().finish(&self.core, &self.options, Self::PATH)
     }

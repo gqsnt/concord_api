@@ -29,7 +29,10 @@ fn last_location(tokens: TokenStream) -> Option<proc_macro2::LineColumn> {
 }
 
 fn range(node: &Node) -> (proc_macro2::LineColumn, proc_macro2::LineColumn) {
-    let start = node.span.start();
+    let start = node
+        .attrs
+        .first()
+        .map_or_else(|| node.span.start(), |attr| attr.span().start());
     let end = if let Some(braces) = &node.braces {
         braces.span.close().end()
     } else if let Some(output) = &node.output {

@@ -1,13 +1,13 @@
-//! `concord::limit`: shared `Retry-After` gates, concurrency, windows, and budgets learned from
+//! `concord_api::limit`: shared `Retry-After` gates, concurrency, windows, and budgets learned from
 //! headers, on paused time.
 
 mod common;
 
 use common::engine::{http_date, DateForm};
-use concord::error::{Class, Kind};
-use concord::limit::{counts, remaining, Bucket, Limit, LimitError, Window};
-use concord::transport::TransportError;
-use concord::{ByteStream, Retry};
+use concord_api::error::{Class, Kind};
+use concord_api::limit::{counts, remaining, Bucket, Limit, LimitError, Window};
+use concord_api::transport::TransportError;
+use concord_api::{ByteStream, Retry};
 use concord_testkit::Script;
 use std::error::Error as _;
 use std::future::Future;
@@ -16,19 +16,19 @@ use std::task::Poll;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::time::{sleep, timeout, Instant};
 
-concord::api! {
+concord_api::api! {
     client Shop {
         base "https://shop.example.test/api";
-        read concord::Text;
+        read concord_api::Text;
         GET item(id: u64) -> String { path "items/{id}"; }
         GET search() -> String { path "search"; }
         POST order(text: String) -> String {
             path "orders";
-            body concord::Body::new(text.clone(), "text/plain");
+            body concord_api::Body::new(text.clone(), "text/plain");
         }
         GET download() -> ByteStream {
             path "download";
-            read concord::read::Stream;
+            read concord_api::read::Stream;
         }
     }
 }
@@ -88,7 +88,7 @@ fn one_key(key: &'static str) -> Bucket {
 }
 
 #[track_caller]
-fn success<T, E>(result: Result<T, concord::Error<E>>) -> T {
+fn success<T, E>(result: Result<T, concord_api::Error<E>>) -> T {
     match result {
         Ok(value) => value,
         Err(error) => panic!(
@@ -101,7 +101,7 @@ fn success<T, E>(result: Result<T, concord::Error<E>>) -> T {
 }
 
 #[track_caller]
-fn failure<T, E>(result: Result<T, concord::Error<E>>) -> concord::Error<E> {
+fn failure<T, E>(result: Result<T, concord_api::Error<E>>) -> concord_api::Error<E> {
     match result {
         Ok(_) => panic!("expected an error, got a value"),
         Err(error) => error,
@@ -110,7 +110,7 @@ fn failure<T, E>(result: Result<T, concord::Error<E>>) -> concord::Error<E> {
 
 /// The limit error that a call ended with, before anything was sent.
 #[track_caller]
-fn limit_error(error: &concord::Error) -> &LimitError {
+fn limit_error(error: &concord_api::Error) -> &LimitError {
     assert_eq!(error.kind(), Kind::Transport, "the kind of the error");
     assert_eq!(
         error.class(),
@@ -174,7 +174,7 @@ async fn panics<F: Future>(future: F) -> bool {
 
 /// The `MaxHold` of an error, as `(required, retry_after, waited)`.
 #[track_caller]
-fn max_hold(error: &concord::Error) -> (Option<Duration>, Option<Duration>, Duration) {
+fn max_hold(error: &concord_api::Error) -> (Option<Duration>, Option<Duration>, Duration) {
     match limit_error(error) {
         LimitError::MaxHold {
             required,
@@ -190,7 +190,7 @@ fn max_hold(error: &concord::Error) -> (Option<Duration>, Option<Duration>, Dura
 
 #[tokio::test(start_paused = true)]
 async fn a_429_is_returned_as_it_is_and_sent_once() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(429)
         .header("retry-after", "5")
@@ -397,7 +397,7 @@ async fn without_retry_after_uses_the_same_selectors_and_global_hold() {
 
 #[tokio::test(start_paused = true)]
 async fn without_retry_after_reports_its_wait_in_max_hold_and_no_retry_after() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(429);
     oks(&script, 1);
     let client = shop(
@@ -417,7 +417,7 @@ async fn limit_error_find_reaches_the_typed_error_from_any_level() {
     // From the error of a generated call, from the cause below it, from the limit error
     // itself, and through an error of the caller's that keeps the call error as its source.
     #[derive(Debug)]
-    struct App(concord::Error);
+    struct App(concord_api::Error);
     impl std::fmt::Display for App {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             f.write_str("the application failed")
@@ -429,7 +429,7 @@ async fn limit_error_find_reaches_the_typed_error_from_any_level() {
         }
     }
 
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(429).header("retry-after", "30");
     oks(&script, 1);
     let client = shop(&script, Limit::new().max_hold(secs(10)));
@@ -716,7 +716,7 @@ async fn a_valid_retry_after_still_holds_when_learning_fails() {
 #[tokio::test(start_paused = true)]
 async fn no_key_header_or_request_value_is_printed() {
     // Keys and headers that hold the mark; every error that the limit can give.
-    let key = |call: &concord::limit::RequestInfo<'_>| {
+    let key = |call: &concord_api::limit::RequestInfo<'_>| {
         Some(format!("{MARK}-{}", call.request().url().path()))
     };
     let script = Script::new();
@@ -802,7 +802,7 @@ async fn a_cost_equal_to_the_capacity_goes_and_one_above_is_refused() {
     success(client.item(1).await);
     assert_eq!(sent(&script, start), vec![secs(0), secs(10)]);
 
-    let script = Script::new();
+    let script = Script::new().lenient();
     oks(&script, 1);
     let limit = Limit::new().bucket(
         one_key("points")
@@ -1113,7 +1113,7 @@ async fn a_fixed_window_whose_reset_has_passed_is_whole_again() {
     // 2 until a reset at 10 s. At 10 s the budget is whole: two calls go together, not one
     // at a time as for a bucket with no known window (each response takes 1 s). Once that
     // budget is spent, no further reset is known: the wait is unknown and ends at `max_hold`.
-    let script = Script::new();
+    let script = Script::new().lenient();
     oks(&script, 2);
     script.answer(200).after(secs(1)).body("third");
     script.answer(200).after(secs(1)).body("fourth");
@@ -1213,7 +1213,7 @@ async fn a_learned_fixed_refill_too_small_for_the_cost_allows_discovery() {
 
 #[tokio::test(start_paused = true)]
 async fn a_cost_above_a_learned_fixed_capacity_is_still_refused() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script
         .answer(200)
         .header("x-limit", "3")
@@ -1521,7 +1521,7 @@ async fn a_window_that_cannot_hold_a_call_is_refused_before_sending() {
         Window::fixed(0, secs(60)),
         Window::fixed(5, secs(60)).remaining(6),
     ] {
-        let script = Script::new();
+        let script = Script::new().lenient();
         oks(&script, 1);
         let limit = Limit::new().bucket(one_key("all").window(window));
 
@@ -1636,7 +1636,7 @@ async fn a_spent_learned_fixed_refill_can_be_forgotten() {
 #[tokio::test(start_paused = true)]
 async fn the_default_is_1024_keys() {
     // Every key holds spent budget for a minute: 1024 keys fit, the 1025th is refused.
-    let script = Script::new();
+    let script = Script::new().lenient();
     oks(&script, 1025);
     let client = shop(
         &script,
@@ -1789,7 +1789,7 @@ async fn a_key_whose_first_call_is_not_answered_is_never_forgotten() {
 
 #[tokio::test(start_paused = true)]
 async fn when_every_key_holds_something_one_more_is_a_typed_error_before_sending() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     oks(&script, 4);
     let limit = Limit::new()
         .max_keys(3)
@@ -1812,7 +1812,7 @@ async fn when_every_key_holds_something_one_more_is_a_typed_error_before_sending
 #[tokio::test(start_paused = true)]
 async fn a_static_rule_that_is_broken_wins_over_one_key_too_many() {
     // Two keys for one key of room, and one bucket's window is invalid.
-    let script = Script::new();
+    let script = Script::new().lenient();
     oks(&script, 1);
     let limit = Limit::new()
         .max_keys(1)
@@ -1823,7 +1823,7 @@ async fn a_static_rule_that_is_broken_wins_over_one_key_too_many() {
     assert_eq!(script.requests().len(), 0);
 
     // The only room is held, and the new key is longer than 512 bytes.
-    let script = Script::new();
+    let script = Script::new().lenient();
     oks(&script, 2);
     let limit = Limit::new().max_keys(1).bucket(
         Bucket::new(|call| {
@@ -1845,7 +1845,7 @@ async fn a_static_rule_that_is_broken_wins_over_one_key_too_many() {
 #[tokio::test(start_paused = true)]
 async fn the_keys_of_two_buckets_count_together() {
     // The same text from two definitions is two keys.
-    let script = Script::new();
+    let script = Script::new().lenient();
     oks(&script, 1);
     let limit = Limit::new()
         .max_keys(1)
@@ -1864,7 +1864,7 @@ async fn the_keys_of_two_buckets_count_together() {
 
 #[tokio::test(start_paused = true)]
 async fn zero_max_keys_is_an_invalid_policy() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     oks(&script, 1);
 
     let error = failure(
@@ -1888,7 +1888,7 @@ async fn a_key_is_at_most_512_bytes_of_utf_8() {
     let limit = Limit::new().bucket(Bucket::new(move |_| Some(at_bound.clone())));
     success(shop(&script, limit).item(1).await);
 
-    let script = Script::new();
+    let script = Script::new().lenient();
     oks(&script, 1);
     let limit = Limit::new().bucket(Bucket::new(move |_| Some(over.clone())));
     let error = failure(shop(&script, limit).item(1).await);
@@ -1910,7 +1910,7 @@ async fn a_bucket_has_at_most_eight_windows() {
             .await,
     );
 
-    let script = Script::new();
+    let script = Script::new().lenient();
     oks(&script, 1);
     let ninth = bucket.window(Window::rolling(1000, secs(9)));
     let error = failure(shop(&script, Limit::new().bucket(ninth)).item(1).await);
@@ -2083,7 +2083,7 @@ async fn the_response_keeps_its_status_headers_url_and_body() {
 
 #[tokio::test(start_paused = true)]
 async fn a_wait_known_to_be_longer_than_max_hold_fails_at_once() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(429).header("retry-after", "30");
     oks(&script, 1);
     let client = shop(&script, Limit::new().max_hold(secs(10)));
@@ -2117,7 +2117,7 @@ async fn a_wait_known_to_be_longer_than_max_hold_fails_at_once() {
 #[tokio::test(start_paused = true)]
 async fn max_hold_reports_the_wait_that_is_left_now_and_the_retry_after_given() {
     // 15 s after a `Retry-After: 30`, 15 s are left; the server gave 30.
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(429).header("retry-after", "30");
     oks(&script, 1);
     let client = shop(&script, Limit::new().max_hold(secs(10)));
@@ -2149,7 +2149,7 @@ async fn a_wait_equal_to_max_hold_waits() {
 
 #[tokio::test(start_paused = true)]
 async fn max_hold_is_60_seconds_by_default() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.answer(429).header("retry-after", "60");
     script.answer(429).header("retry-after", "61");
     oks(&script, 1);
@@ -2167,7 +2167,7 @@ async fn max_hold_is_60_seconds_by_default() {
 
 #[tokio::test(start_paused = true)]
 async fn an_unknown_wait_fails_when_max_hold_ends() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     script.never();
     oks(&script, 1);
     let client = shop(&script, Limit::new().max_in_flight(1).max_hold(secs(4)));
@@ -2301,7 +2301,7 @@ async fn a_call_dropped_while_its_body_is_read_releases_its_permit() {
 
 #[tokio::test(start_paused = true)]
 async fn zero_max_in_flight_is_an_invalid_policy() {
-    let script = Script::new();
+    let script = Script::new().lenient();
     oks(&script, 1);
 
     let error = failure(shop(&script, Limit::new().max_in_flight(0)).item(1).await);

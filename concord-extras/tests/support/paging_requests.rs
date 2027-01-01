@@ -26,6 +26,7 @@ fn transcript(requests: &[Request]) -> Vec<u8> {
 }
 
 pub(super) fn assert_requests(data: &str, script: &Script, name: &str) {
+    let data = data.replace("\r\n", "\n");
     let section = format!("=== {name} ===\n");
     let (_, expected) = data.split_once(&section).unwrap();
     let expected = expected.split("=== ").next().unwrap().as_bytes();

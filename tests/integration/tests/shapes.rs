@@ -2,8 +2,8 @@
 #![allow(dead_code, unused_variables)]
 
 use clients::*;
-use concord::error::Kind;
-use concord::{reqwest, Body};
+use concord_api::error::Kind;
+use concord_api::{reqwest, Body};
 use std::future::IntoFuture;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -47,8 +47,8 @@ async fn every_endpoint(
     let holds: bool = shapes.wrapped().holds(&1).await?;
     let removed: () = shapes.remove(1).await?;
     let settled: Result<Item, Conflict> = shapes.settled(1).await?;
-    let part: Option<concord::ByteStream> = shapes.part(1).await?;
-    let file: concord::ByteStream = shapes.sealed().file(1).await?;
+    let part: Option<concord_api::ByteStream> = shapes.part(1).await?;
+    let file: concord_api::ByteStream = shapes.sealed().file(1).await?;
     Ok(())
 }
 
@@ -59,21 +59,22 @@ async fn every_surface(shapes: &Shapes, trace: Trace) -> shapes::Result<()> {
         .with_idle_timeout(Duration::from_secs(1));
     let request: reqwest::Request = order.request()?;
     let taken: reqwest::Request = order.clone().into_request()?;
-    let full: concord::Answer<Item> = order.clone().send_full().await?;
+    let full: concord_api::Answer<Item> = order.clone().send_full().await?;
     let raw: reqwest::Response = order.clone().send_raw().await?;
-    let future: concord::Sending<Item, ShapesProblem> = order.into_future();
+    let future: concord_api::Sending<Item, ShapesProblem> = order.into_future();
     owned_send(future);
 
     // A GET and a HEAD have a conditional send; their value is then an Option.
-    let ping: concord::Answer<Option<()>> = shapes.ping().send_if_none_match("e1").await?;
-    let present: concord::Answer<Option<bool>> = shapes.present(1).send_if_none_match("e1").await?;
-    let got: concord::Answer<Option<Item>> =
+    let ping: concord_api::Answer<Option<()>> = shapes.ping().send_if_none_match("e1").await?;
+    let present: concord_api::Answer<Option<bool>> =
+        shapes.present(1).send_if_none_match("e1").await?;
+    let got: concord_api::Answer<Option<Item>> =
         shapes.wrapped().get(1).send_if_none_match("e1").await?;
-    let outcome: concord::Answer<Option<Result<Item, Conflict>>> =
+    let outcome: concord_api::Answer<Option<Result<Item, Conflict>>> =
         shapes.outcome(1).send_if_none_match("e1").await?;
 
     // An answer that the caller got is read with the arms of the endpoint.
-    let response = concord::reply(201, "");
+    let response = concord_api::reply(201, "");
     let receipt: Receipt = shapes
         .create(Item {
             id: 1,
@@ -158,7 +159,7 @@ fn a_trace_notes_in_order_and_gives_what_was_chosen() {
 
 #[test]
 fn the_message_of_chatty_is_longer_than_1_kib() {
-    assert!(Chatty::message().len() > concord::KIB);
+    assert!(Chatty::message().len() > concord_api::KIB);
 }
 
 #[test]
@@ -405,7 +406,9 @@ fn request_with_an_entry_that_uses_the_question_mark() {
 
 /// A client whose every send gets this answer.
 fn answering(status: u16, body: &'static str) -> Shapes {
-    Shapes::new().with_transport(concord::fake(move |_| Ok(concord::reply(status, body))))
+    Shapes::new().with_transport(concord_api::fake(move |_| {
+        Ok(concord_api::reply(status, body))
+    }))
 }
 
 #[tokio::test]

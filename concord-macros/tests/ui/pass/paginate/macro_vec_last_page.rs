@@ -1,4 +1,4 @@
-use concord::Json;
+use concord_api::Json;
 macro_rules! last_page {
     () => {
         |call, page| {
@@ -10,7 +10,7 @@ macro_rules! last_page {
         }
     };
 }
-concord::api! {
+concord_api::api! {
     pub client Book {
         base "https://probe.test";
         read Json;

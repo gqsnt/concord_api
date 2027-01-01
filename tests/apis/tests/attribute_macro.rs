@@ -32,7 +32,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
-concord = {{ package = "concord-api", path = {:?}, default-features = false, features = ["json"] }}
+concord-api = {{ path = {:?}, default-features = false, features = ["json"] }}
 concord-attr-probe = {{ path = "probe" }}
 serde = {{ version = "1", features = ["derive"] }}
 tokio = {{ version = "1", features = ["macros", "rt"] }}
