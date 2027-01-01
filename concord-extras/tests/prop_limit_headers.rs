@@ -100,16 +100,26 @@ fn calendar(seconds: i64) -> (i64, i64, i64, i64, i64, i64) {
     let rest = seconds.rem_euclid(86_400);
     (year, month, day, rest / 3600, rest / 60 % 60, rest % 60)
 }
-fn system(nanos: i128) -> SystemTime {
+/// Earliest clock representable as a platform `SystemTime` (Windows FILETIME begins in 1601).
+const SYSTEM_FIRST: i64 = if cfg!(windows) {
+    -11_644_387_200
+} else {
+    FIRST
+};
+
+fn system_opt(nanos: i128) -> Option<SystemTime> {
     let size = Duration::new(
-        (nanos.unsigned_abs() / 1_000_000_000) as u64,
+        u64::try_from(nanos.unsigned_abs() / 1_000_000_000).ok()?,
         (nanos.unsigned_abs() % 1_000_000_000) as u32,
     );
     if nanos < 0 {
-        UNIX_EPOCH - size
+        UNIX_EPOCH.checked_sub(size)
     } else {
-        UNIX_EPOCH + size
+        UNIX_EPOCH.checked_add(size)
     }
+}
+fn system(nanos: i128) -> SystemTime {
+    system_opt(nanos).unwrap()
 }
 /// A wait of this many nanoseconds, zero when it is past.
 fn duration(nanos: i128) -> Duration {
@@ -290,10 +300,10 @@ fn mutate(text: &str, how: u8, at: usize, byte: u8) -> Vec<u8> {
 fn date_seconds() -> impl Strategy<Value = i64> {
     let now = nanos_of(SystemTime::now()).div_euclid(1_000_000_000) as i64;
     prop_oneof![
-        2 => FIRST..=LAST,
+        2 => SYSTEM_FIRST..=LAST,
         // Near this clock, where a two-digit year can be read.
         3 => (now - 60 * 31_557_600)..(now + 60 * 31_557_600),
-        1 => prop::sample::select(vec![FIRST, LAST, 0, -1, 951_782_400, 4_107_542_400]),
+        1 => prop::sample::select(vec![SYSTEM_FIRST, LAST, 0, -1, 951_782_400, 4_107_542_400]),
     ]
 }
 
@@ -348,8 +358,9 @@ proptest! {
         prop_assert_eq!(core, expected, "{:?}", text);
         if let Some(date) = model {
             // The exact date: from the second before it, the core waits one second.
-            let before = system((date as i128 - 1) * 1_000_000_000);
-            prop_assert_eq!(headers.retry_after_at(before), Some(sec(1)), "{:?}", text);
+            if let Some(before) = system_opt((date as i128 - 1) * 1_000_000_000) {
+                prop_assert_eq!(headers.retry_after_at(before), Some(sec(1)), "{:?}", text);
+            }
         }
         // The two readers agree, but for the bound of `Date`.
         prop_assert_eq!(core.is_some(), bounded.is_some() || written.len() > 4096 && model.is_some());
@@ -361,7 +372,7 @@ proptest! {
 
     #[test]
     fn an_rfc_850_year_reads_by_the_fifty_year_rule_on_any_clock(
-        clock in (FIRST + 86_400)..(LAST - 101 * 31_622_400), nanos in prop_oneof![Just(0u32), 0u32..1_000_000_000],
+        clock in (SYSTEM_FIRST + 86_400)..(LAST - 101 * 31_622_400), nanos in prop_oneof![Just(0u32), 0u32..1_000_000_000],
         near in prop_oneof![3 => -1i64..=1, 1 => -3_200_000_000i64..3_200_000_000],
     ) {
         // The date fifty calendar years after the clock, at the clock's time of day, and
@@ -371,7 +382,9 @@ proptest! {
         let edge = days_from_civil(y + 50, mo, day) * 86_400 + h * 3600 + mi * 60 + sec_;
         let at = edge + near;
         let text = http_text(at, 1, 0, false);
-        let now = system(i128::from(clock) * 1_000_000_000 + i128::from(nanos));
+        let Some(now) = system_opt(i128::from(clock) * 1_000_000_000 + i128::from(nanos)) else {
+            return Ok(());
+        };
         let model = http_date_model(&text, now);
         let mut map = HeaderMap::new();
         map.insert("retry-after", HeaderValue::from_str(&text).unwrap());
@@ -382,7 +395,9 @@ proptest! {
             "{:?} at {}", text, clock
         );
         if let Some(date) = model {
-            prop_assert_eq!(headers.retry_after_at(system((i128::from(date) - 1) * 1_000_000_000)), Some(sec(1)));
+            if let Some(before) = system_opt((i128::from(date) - 1) * 1_000_000_000) {
+                prop_assert_eq!(headers.retry_after_at(before), Some(sec(1)));
+            }
         }
     }
 }
@@ -494,10 +509,15 @@ struct Parts {
     leap: bool,
 }
 fn parts() -> impl Strategy<Value = Parts> {
+    let low = if cfg!(windows) {
+        SYSTEM_FIRST
+    } else {
+        -62_167_219_200i64
+    };
     (
         prop_oneof![
-            3 => -62_167_219_200i64..=LAST,
-            1 => prop::sample::select(vec![-62_167_219_200i64, FIRST, 0, -1, LAST, 1_483_228_799, 1_467_331_199]),
+            3 => low..=LAST,
+            1 => prop::sample::select(vec![low, SYSTEM_FIRST, 0, -1, LAST, 1_483_228_799, 1_467_331_199]),
         ],
         prop_oneof![
             3 => Just(String::new()),
@@ -548,7 +568,10 @@ proptest! {
         let model = std::str::from_utf8(&written).ok().and_then(rfc3339_model);
         // Count from a server date `back` seconds before the reset, or before what was written.
         let anchor = model.unwrap_or(i128::from(parts.seconds) * 1_000_000_000);
-        let base = (anchor.div_euclid(1_000_000_000) as i64 - back as i64).clamp(FIRST, LAST);
+        if cfg!(windows) && model.is_some_and(|at| system_opt(at).is_none()) {
+            return Ok(());
+        }
+        let base = (anchor.div_euclid(1_000_000_000) as i64 - back as i64).clamp(SYSTEM_FIRST, LAST);
         let mut headers = HeaderMap::new();
         header(&mut headers, "date", http_text(base, 0, 0, false).as_bytes());
         header(&mut headers, "x-reset", &written);
@@ -562,6 +585,7 @@ proptest! {
             return Ok(());
         };
         let expected = model.and_then(|at| {
+            let at = if cfg!(windows) { at - at.rem_euclid(100) } else { at };
             let ahead = (at - i128::from(base) * 1_000_000_000).max(0);
             (ahead <= i128::from(FIFTY_YEARS) * 1_000_000_000).then(|| Duration::from_nanos(ahead as u64))
         });
@@ -891,10 +915,10 @@ fn retry_after(
     let mut map = HeaderMap::new();
     map.insert("retry-after", value);
     let headers = Headers::from(map);
-    let before = system((i128::from(at.unwrap_or(FIRST + 1)) - 1) * 1_000_000_000);
+    let before = system_opt((i128::from(at.unwrap_or(SYSTEM_FIRST + 1)) - 1) * 1_000_000_000);
     (
         headers.retry_after_at(clock),
-        headers.retry_after_at(before),
+        before.and_then(|b| headers.retry_after_at(b)),
     )
 }
 
@@ -913,7 +937,14 @@ fn the_http_date_corpus_reads_alike_in_both_readers() {
                 .parse()
                 .unwrap()
         });
-        let clock = system(i128::from(clock) * 1_000_000_000);
+        let Some(clock) = system_opt(i128::from(clock) * 1_000_000_000) else {
+            continue;
+        };
+        if let Some(at_sec) = at {
+            if system_opt(i128::from(at_sec) * 1_000_000_000).is_none() {
+                continue;
+            }
+        }
         let text = corpus::text(&fields[1]);
         assert_eq!(http_date_model(text, clock), at, "line {line}");
         let (from_clock, from_before) = retry_after(&fields[1], at, clock);
@@ -1011,13 +1042,17 @@ fn a_reset_exactly_fifty_years_ahead_is_read_and_one_nanosecond_more_is_not() {
     let rt = runtime();
     let server = 1_893_456_000i64;
     let horizon = i128::from(server + FIFTY_YEARS as i64) * 1_000_000_000;
+    let tick: i128 = if cfg!(windows) { 100 } else { 1 };
     for (reset, expected) in [
         (
-            horizon - 1,
-            Some(Duration::new(FIFTY_YEARS - 1, 999_999_999)),
+            horizon - tick,
+            Some(Duration::new(
+                FIFTY_YEARS - 1,
+                (1_000_000_000 - tick) as u32,
+            )),
         ),
         (horizon, Some(sec(FIFTY_YEARS))),
-        (horizon + 1, None),
+        (horizon + tick, None),
     ] {
         let mut headers = HeaderMap::new();
         header(
@@ -1061,8 +1096,18 @@ fn the_rfc3339_corpus_reads_as_written() {
             seconds * 1_000_000_000 + nanos.parse::<i128>().unwrap() * seconds.signum().max(1)
         });
         // Ninety seconds before the reset, as an HTTP date can write it.
+        if let Some(at) = expected {
+            if system_opt(at).is_none() {
+                assert_eq!(
+                    expected,
+                    rfc3339_model(corpus::text(&fields[1])),
+                    "line {line}"
+                );
+                continue;
+            }
+        }
         let base = expected.map_or(1_893_456_000, |at| {
-            (at.div_euclid(1_000_000_000) as i64 - 90).max(FIRST)
+            (at.div_euclid(1_000_000_000) as i64 - 90).max(SYSTEM_FIRST)
         });
         let mut headers = HeaderMap::new();
         header(
@@ -1074,11 +1119,16 @@ fn the_rfc3339_corpus_reads_as_written() {
         let until = seen(&rt, headers, |seen| {
             seen.until_rfc3339(seen.header("x-reset").unwrap())
         });
-        assert_eq!(
-            until,
-            expected.map(|at| duration(at - i128::from(base) * 1_000_000_000)),
-            "line {line}"
-        );
+        let expected_until = expected.map(|at| {
+            let delta = at - i128::from(base) * 1_000_000_000;
+            let delta = if cfg!(windows) {
+                delta - delta.rem_euclid(100)
+            } else {
+                delta
+            };
+            duration(delta)
+        });
+        assert_eq!(until, expected_until, "line {line}");
         assert_eq!(
             expected,
             rfc3339_model(corpus::text(&fields[1])),
