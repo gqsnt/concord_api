@@ -190,13 +190,21 @@ where
 
 /// A port of `127.0.0.1` on which every connection is refused, for as long as the socket is
 /// kept: it is bound and does not listen, so no other process can take the port meanwhile.
-pub fn refusing_port() -> (tokio::net::TcpSocket, u16) {
+pub fn refusing_port() -> (Option<tokio::net::TcpSocket>, u16) {
     let socket = tokio::net::TcpSocket::new_v4().expect("a socket");
     socket
         .bind("127.0.0.1:0".parse().expect("an address"))
         .expect("a port");
     let port = socket.local_addr().expect("its address").port();
-    (socket, port)
+    #[cfg(target_os = "linux")]
+    {
+        (Some(socket), port)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        drop(socket);
+        (None, port)
+    }
 }
 
 /// An answer made in memory, as an HTTP library of the caller would give it.
