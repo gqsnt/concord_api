@@ -585,7 +585,7 @@ proptest! {
             return Ok(());
         };
         let expected = model.and_then(|at| {
-            let at = if cfg!(windows) { at - at.rem_euclid(100) } else { at };
+            let at = if cfg!(windows) { (at / 100) * 100 } else { at };
             let ahead = (at - i128::from(base) * 1_000_000_000).max(0);
             (ahead <= i128::from(FIFTY_YEARS) * 1_000_000_000).then(|| Duration::from_nanos(ahead as u64))
         });
@@ -1120,13 +1120,8 @@ fn the_rfc3339_corpus_reads_as_written() {
             seen.until_rfc3339(seen.header("x-reset").unwrap())
         });
         let expected_until = expected.map(|at| {
-            let delta = at - i128::from(base) * 1_000_000_000;
-            let delta = if cfg!(windows) {
-                delta - delta.rem_euclid(100)
-            } else {
-                delta
-            };
-            duration(delta)
+            let at = if cfg!(windows) { (at / 100) * 100 } else { at };
+            duration(at - i128::from(base) * 1_000_000_000)
         });
         assert_eq!(until, expected_until, "line {line}");
         assert_eq!(
