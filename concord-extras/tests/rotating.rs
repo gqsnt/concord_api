@@ -1379,7 +1379,9 @@ impl CredentialStore for FileStore {
         let mut file = std::fs::File::create(&temporary).map_err(RenewalError::failed)?;
         file.write_all(&bytes).map_err(RenewalError::failed)?;
         file.sync_all().map_err(RenewalError::failed)?;
+        drop(file);
         std::fs::rename(temporary, &self.path).map_err(RenewalError::failed)?;
+        #[cfg(unix)]
         std::fs::File::open(self.path.parent().unwrap())
             .and_then(|f| f.sync_all())
             .map_err(RenewalError::failed)?;
